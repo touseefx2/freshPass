@@ -1,5 +1,26 @@
 {
   "parameters": {
+    "force_update_ios": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "description": "When true on iOS, force update screen is shown if app version is below min_version_ios",
+      "valueType": "BOOLEAN"
+    },
+    "maintenance_mode": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "description": "When true, app shows a full-screen maintenance screen and blocks usage until turned off",
+      "valueType": "BOOLEAN"
+    },
+    "tutorial_video_tryon_uri": {
+      "defaultValue": {
+        "value": "https://freshpass-media.nyc3.cdn.digitaloceanspaces.com/media/FreshPass_AI_Hair_TryOn_Tutorial_Privacy_Edited.mp4"
+      },
+      "description": "Tutorial video URL for AI hair try-on feature",
+      "valueType": "STRING"
+    },
     "ios_store_url": {
       "defaultValue": {
         "value": "https://apps.apple.com/us/app/fresh-pass/id6758720531"
@@ -14,48 +35,6 @@
       "description": "Message shown on the force update screen",
       "valueType": "STRING"
     },
-    "android_store_url": {
-      "defaultValue": {
-        "value": "https://play.google.com/store/apps/details?id=com.freshpass"
-      },
-      "description": "Google Play Store listing URL for Android",
-      "valueType": "STRING"
-    },
-    "force_update_ios": {
-      "defaultValue": {
-        "value": "false"
-      },
-      "description": "When true on iOS, force update screen is shown if app version is below min_version_ios",
-      "valueType": "BOOLEAN"
-    },
-    "min_version_ios": {
-      "defaultValue": {
-        "value": "1.0.1"
-      },
-      "description": "Minimum required iOS app version (semver)",
-      "valueType": "STRING"
-    },
-    "min_version_android": {
-      "defaultValue": {
-        "value": "1.0.1"
-      },
-      "description": "Minimum required Android app version (semver)",
-      "valueType": "STRING"
-    },
-    "force_update_android": {
-      "defaultValue": {
-        "value": "false"
-      },
-      "description": "When true on Android, force update screen is shown if app version is below min_version_android",
-      "valueType": "BOOLEAN"
-    },
-    "maintenance_mode": {
-      "defaultValue": {
-        "value": "false"
-      },
-      "description": "When true, app shows a full-screen maintenance screen and blocks usage until turned off",
-      "valueType": "BOOLEAN"
-    },
     "maintenance_message": {
       "defaultValue": {
         "value": "FreshPass is temporarily under maintenance. Please try again in a little while."
@@ -63,11 +42,11 @@
       "description": "Message shown on the maintenance mode screen",
       "valueType": "STRING"
     },
-    "trial_days": {
+    "android_store_url": {
       "defaultValue": {
-        "value": "14"
+        "value": "https://play.google.com/store/apps/details?id=com.freshpass"
       },
-      "description": "Business plan free trial length in days (UI copy + Stripe payment sheet label)",
+      "description": "Google Play Store listing URL for Android",
       "valueType": "STRING"
     },
     "default_ai_requests_image": {
@@ -77,11 +56,32 @@
       "description": "Default placeholder image for AI requests",
       "valueType": "STRING"
     },
+    "trial_days": {
+      "defaultValue": {
+        "value": "14"
+      },
+      "description": "Business plan free trial length in days (UI copy + Stripe payment sheet label)",
+      "valueType": "STRING"
+    },
     "default_avatar_image": {
       "defaultValue": {
         "value": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400&h=400&fit=crop&auto=format"
       },
       "description": "Default user/staff avatar image URL",
+      "valueType": "STRING"
+    },
+    "min_version_ios": {
+      "defaultValue": {
+        "value": "1.0.7"
+      },
+      "description": "Minimum required iOS app version (semver)",
+      "valueType": "STRING"
+    },
+    "min_version_android": {
+      "defaultValue": {
+        "value": "1.0.8"
+      },
+      "description": "Minimum required Android app version (semver)",
       "valueType": "STRING"
     },
     "default_business_image": {
@@ -91,13 +91,6 @@
       "description": "Default business cover/hero image URL",
       "valueType": "STRING"
     },
-    "default_business_logo": {
-      "defaultValue": {
-        "value": "https://images.unsplash.com/photo-1562322140-8baeececf3df?w=400&h=400&fit=crop&auto=format"
-      },
-      "description": "Default business logo URL",
-      "valueType": "STRING"
-    },
     "default_category_image": {
       "defaultValue": {
         "value": "https://images.unsplash.com/photo-1552664730-d307ca884978?w=400&h=400&fit=crop&auto=format"
@@ -105,12 +98,26 @@
       "description": "Default category image URL",
       "valueType": "STRING"
     },
-    "tutorial_video_tryon_uri": {
+    "force_update_android": {
       "defaultValue": {
-        "value": "https://getfreshpass.com/videos/hair-tryon.MP4"
+        "value": "false"
       },
-      "description": "Tutorial video URL for AI hair try-on feature",
+      "description": "When true on Android, force update screen is shown if app version is below min_version_android",
+      "valueType": "BOOLEAN"
+    },
+    "default_business_logo": {
+      "defaultValue": {
+        "value": "https://images.unsplash.com/photo-1562322140-8baeececf3df?w=400&h=400&fit=crop&auto=format"
+      },
+      "description": "Default business logo URL",
       "valueType": "STRING"
+    },
+    "force_update_dev_test": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "description": "TESTING ONLY: true = dev builds (dev API test APK / dev iOS) always show the force update screen. Live store builds ignore this. Keep false.",
+      "valueType": "BOOLEAN"
     }
   }
 }
