@@ -2,7 +2,10 @@
 /**
  * Sync iOS metadata from app.json → Info.plist + Xcode project:
  *   version, buildNumber, display name, app category
- * If ios/ does NOT exist, runs `npx expo prebuild --clean --platform ios`.
+ * If ios/ does NOT exist, or its OTA channel doesn't match the API in .env
+ * (live → "production", dev → "development"), runs
+ * `npx expo prebuild --clean --platform ios` first.
+ * After Xcode → Archive, run `npm run ios:verify` before uploading.
  *
  * Usage:
  *   npm run ios:sync
@@ -12,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { readBuildEnv, printBuildEnv, nativeChannel } = require("./release-env");
 
 const ROOT = path.resolve(__dirname, "..");
 const APP_JSON_PATH = path.join(ROOT, "app.json");
@@ -174,11 +178,25 @@ function main() {
   );
   console.log(`📦 app category → Business (${APP_CATEGORY})`);
 
-  if (!fs.existsSync(IOS_DIR)) {
-    console.log("\n📁 ios/ not found — running expo prebuild --clean (ios)…");
+  const env = readBuildEnv();
+  printBuildEnv(env);
+
+  // Expo.plist keeps the OTA channel (and the entitlements the dev links)
+  // from the LAST prebuild — switching .env alone doesn't change them.
+  const expoPlist = path.join(IOS_DIR, "FreshPass", "Supporting", "Expo.plist");
+  const channel = nativeChannel(expoPlist);
+  let prebuilt = false;
+  if (!fs.existsSync(IOS_DIR) || channel !== env.channel) {
+    console.log(
+      fs.existsSync(IOS_DIR)
+        ? `\n📁 ios/ was prebuilt for channel "${channel}", .env needs "${env.channel}" — running expo prebuild --clean (ios)…`
+        : "\n📁 ios/ not found — running expo prebuild --clean (ios)…"
+    );
     run("npx", ["expo", "prebuild", "--clean", "--platform", "ios"]);
-    console.log("\n✅ Done. Native ios/ created from app.json.");
-    return;
+    if (nativeChannel(expoPlist) !== env.channel) {
+      fail(`Expo.plist OTA channel is still not "${env.channel}" after prebuild`);
+    }
+    prebuilt = true;
   }
 
   const meta = {
@@ -188,7 +206,10 @@ function main() {
   };
   updateInfoPlist(meta);
   updatePbxproj(meta);
-  console.log("\n✅ Done. (ios/ already exists — skipped prebuild)");
+  console.log(
+    `\n✅ Done. ${prebuilt ? "ios/ prebuilt fresh" : "ios/ already matches .env — skipped prebuild"}`
+  );
+  console.log("   After Xcode → Archive: npm run ios:verify (before upload)\n");
 }
 
 main();

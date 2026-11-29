@@ -4,9 +4,13 @@
  *
  * - Reads expo.version + android.versionCode from app.json (no auto-bump)
  * - Syncs versionName / versionCode into build.gradle
- * - If android/ missing → expo prebuild --clean --platform android
+ * - Reads the API from .env (live or dev) and prints it
+ * - If android/ missing OR its OTA channel doesn't match .env → expo prebuild --clean
  * - Re-applies release signing from credentials/
- * - Runs assembleRelease or bundleRelease
+ * - Deletes old JS bundles, old APK/AAB and the Metro cache
+ * - Runs assembleRelease or bundleRelease, always re-making the JS bundle
+ *   (Gradle doesn't see .env changes and would reuse an old bundle)
+ * - Checks the built APK/AAB contains the .env API (no dev URLs in a live build)
  *
  * Usage:
  *   node scripts/android-release.js apk
@@ -18,8 +22,15 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const {
+  readBuildEnv,
+  printBuildEnv,
+  nativeChannel,
+  checkBundleText,
+} = require("./release-env");
 
 const ROOT = path.resolve(__dirname, "..");
+const MANIFEST_PATH = path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml");
 const APP_JSON_PATH = path.join(ROOT, "app.json");
 const BUILD_GRADLE_PATH = path.join(ROOT, "android", "app", "build.gradle");
 const CREDENTIALS_DIR = path.join(ROOT, "credentials");
@@ -81,6 +92,33 @@ function readVersionsFromAppJson() {
   return { versionName: String(versionName), versionCode: Number(versionCode) };
 }
 
+/**
+ * Delete everything an old build could leave behind, so APK and AAB always
+ * get a fresh JS bundle from the current .env: old outputs, Gradle's
+ * generated bundle, and the Metro transform cache.
+ */
+function cleanOldBundles(target) {
+  const os = require("os");
+  const targets = [
+    path.join(ROOT, "android/app/build/generated/assets"),
+    path.join(ROOT, "android/app/build/generated/sourcemaps"),
+    path.join(ROOT, "android/app/build/intermediates/assets"),
+    // Only the output being rebuilt — an APK build must not delete an AAB not yet uploaded.
+    path.join(
+      ROOT,
+      target === "aab" ? "android/app/build/outputs/bundle/release" : "android/app/build/outputs/apk/release"
+    ),
+    path.join(ROOT, "node_modules/.cache"),
+  ];
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (name.startsWith("metro-")) targets.push(path.join(os.tmpdir(), name));
+  }
+  for (const dir of targets) {
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(`🧹 Old JS bundles, old ${target.toUpperCase()} and Metro cache deleted`);
+}
+
 function ensureCredentials() {
   if (!fs.existsSync(KEYSTORE_JKS)) {
     fail(`Missing keystore: ${KEYSTORE_JKS}`);
@@ -90,11 +128,14 @@ function ensureCredentials() {
   }
 }
 
-function ensureAndroidProject() {
-  if (fs.existsSync(BUILD_GRADLE_PATH)) return;
+function ensureAndroidProject(env) {
+  const channel = nativeChannel(MANIFEST_PATH);
+  if (fs.existsSync(BUILD_GRADLE_PATH) && channel === env.channel) return;
 
   console.log(
-    "📁 android/ not found — running expo prebuild --clean (android)…"
+    fs.existsSync(BUILD_GRADLE_PATH)
+      ? `📁 android/ was prebuilt for channel "${channel}", .env needs "${env.channel}" — running expo prebuild --clean (android)…`
+      : "📁 android/ not found — running expo prebuild --clean (android)…"
   );
   const result = spawnSync(
     "npx",
@@ -104,6 +145,9 @@ function ensureAndroidProject() {
   if (result.status !== 0) fail("expo prebuild failed");
   if (!fs.existsSync(BUILD_GRADLE_PATH)) {
     fail("android/app/build.gradle still missing after prebuild");
+  }
+  if (nativeChannel(MANIFEST_PATH) !== env.channel) {
+    fail(`AndroidManifest OTA channel is still not "${env.channel}" after prebuild`);
   }
 }
 
@@ -159,12 +203,15 @@ function syncVersionsToGradle(versionName, versionCode) {
   );
 }
 
-function runGradle(target) {
+function runGradle(target, env) {
   const task = target === "aab" ? "bundleRelease" : "assembleRelease";
   const gradlew = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
 
   console.log(`\n🏗️  Running ${task}...\n`);
-  const result = spawnSync(gradlew, [task, "--no-daemon"], {
+  // --rerun on the JS bundle task: .env is not a Gradle input, so without it
+  // Gradle keeps the bundle from the previous build (old API values).
+  const args = [":app:createBundleReleaseJsAndAssets", "--rerun", task, "--no-daemon"];
+  const result = spawnSync(gradlew, args, {
     cwd: path.join(ROOT, "android"),
     stdio: "inherit",
     shell: true,
@@ -183,13 +230,23 @@ function runGradle(target) {
           "android/app/build/outputs/apk/release/app-release.apk"
         );
 
-  if (fs.existsSync(output)) {
-    const sizeMb = (fs.statSync(output).size / (1024 * 1024)).toFixed(1);
-    console.log(`\n✅ Release ${target.toUpperCase()} ready (${sizeMb} MB)`);
-    console.log(`   ${output}\n`);
-  } else {
-    console.log(`\n✅ Build finished, but output not found at:\n   ${output}\n`);
+  if (!fs.existsSync(output)) {
+    fail(`Build finished, but output not found at:\n   ${output}`);
   }
+
+  // Check the bundle that is really inside the APK/AAB.
+  const entry = target === "aab" ? "base/assets/index.android.bundle" : "assets/index.android.bundle";
+  const unzip = spawnSync("unzip", ["-p", output, entry], { maxBuffer: 512 * 1024 * 1024 });
+  if (unzip.status !== 0 || !unzip.stdout.length) {
+    fail(`Could not read ${entry} from ${output}`);
+  }
+  console.log("");
+  checkBundleText(unzip.stdout.toString("latin1"), env, target.toUpperCase());
+
+  const sizeMb = (fs.statSync(output).size / (1024 * 1024)).toFixed(1);
+  console.log(`\n✅ Release ${target.toUpperCase()} ready (${sizeMb} MB)`);
+  printBuildEnv(env);
+  console.log(`   ${output}\n`);
 }
 
 function main() {
@@ -200,12 +257,16 @@ function main() {
 
   console.log(`\n🚀 Android release (${target.toUpperCase()})\n`);
 
+  const env = readBuildEnv();
+  printBuildEnv(env);
+
   ensureCredentials();
   const { versionName, versionCode } = readVersionsFromAppJson();
-  ensureAndroidProject();
+  ensureAndroidProject(env);
+  cleanOldBundles(target);
   syncVersionsToGradle(versionName, versionCode);
   applyReleaseSigning();
-  runGradle(target);
+  runGradle(target, env);
 }
 
 main();
