@@ -21,7 +21,9 @@ import {
   BackHandler,
   Keyboard,
   useWindowDimensions,
+  I18nManager,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import {
   useRouter,
   useLocalSearchParams,
@@ -346,6 +348,14 @@ const createStyles = (theme: Theme) =>
     },
     section: {
       gap: moderateHeightScale(12),
+    },
+    // Date & time fits one screen (client 11-30): tighter gaps there.
+    calendarSection: {
+      gap: moderateHeightScale(8),
+    },
+    timesSection: {
+      // pulls "Available times" up toward the time zone line
+      marginTop: -moderateHeightScale(8),
     },
     list: {
       gap: moderateHeightScale(12),
@@ -821,7 +831,7 @@ const createStyles = (theme: Theme) =>
       gap: moderateWidthScale(12),
     },
     timeHeaderTitle: {
-      fontSize: fontSize.size16,
+      fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
@@ -832,7 +842,7 @@ const createStyles = (theme: Theme) =>
       flexDirection: "row",
       paddingHorizontal: PAGE_PAD,
       // room for the "% off" badge that sits on the pill's top edge
-      paddingTop: moderateHeightScale(12),
+      paddingTop: moderateHeightScale(13),
       paddingBottom: moderateHeightScale(2),
       gap: SLOT_GAP,
     },
@@ -857,8 +867,8 @@ const createStyles = (theme: Theme) =>
     },
     slotBtn: {
       width: SLOT_PILL_W,
-      height: heightScale(48),
-      borderRadius: heightScale(24),
+      height: heightScale(44),
+      borderRadius: heightScale(22),
       borderWidth: 1.5,
       borderColor: theme.borderNormal,
       backgroundColor: theme.white,
@@ -880,8 +890,8 @@ const createStyles = (theme: Theme) =>
     },
     slotSkeleton: {
       width: SLOT_PILL_W,
-      height: heightScale(48),
-      borderRadius: heightScale(24),
+      height: heightScale(44),
+      borderRadius: heightScale(22),
       backgroundColor: theme.lightGreen07,
     },
     inlineBtn: {
@@ -2528,10 +2538,14 @@ export default function BookingNow() {
     return weeks;
   }, [visibleMonth]);
 
+  // Direction of the last month change: the new month slides in from it.
+  const [monthDir, setMonthDir] = useState<0 | 1 | -1>(0);
+
   /** Show another month and pick its first open day (or just show it). */
   const changeMonth = (delta: 1 | -1) => {
     const month = visibleMonth.add(delta, "month").startOf("month");
     if (month.isBefore(salonToday, "month")) return;
+    setMonthDir(delta);
     const today = salonToday;
     let day = month.isSame(today, "month") ? today : month;
     while (day.isSame(month, "month")) {
@@ -2543,6 +2557,29 @@ export default function BookingNow() {
     }
     setVisibleMonth(month);
   };
+
+  // Swipe the calendar left / right for the next / previous month (client
+  // 11-30, like Booksy). Vertical drags still scroll the page; taps on days
+  // still work.
+  const changeMonthRef = useRef(changeMonth);
+  changeMonthRef.current = changeMonth;
+  const monthSwipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-20, 20])
+        .failOffsetY([-14, 14])
+        .onEnd((e) => {
+          const far = Math.abs(e.translationX) > 50;
+          const fast = Math.abs(e.velocityX) > 500;
+          if (!far && !fast) return;
+          const towardLeft = (far ? e.translationX : e.velocityX) < 0;
+          // Swipe left = next month (mirrored in right-to-left languages).
+          const next = I18nManager.isRTL ? !towardLeft : towardLeft;
+          changeMonthRef.current(next ? 1 : -1);
+        }),
+    [],
+  );
 
   const nextOpenDay = useMemo(() => {
     for (let i = 1; i <= NEXT_DAY_LOOKAHEAD; i++) {
@@ -2583,7 +2620,7 @@ export default function BookingNow() {
   );
   const dayCell = Math.floor(contentWidth / 7);
   const dayCircle = Math.min(dayCell - moderateWidthScale(8), widthScale(42));
-  const dayRowH = dayCircle + moderateHeightScale(8);
+  const dayRowH = dayCircle + moderateHeightScale(6);
   const photoSize = Math.floor((contentWidth - PHOTO_GAP * 2) / 3);
 
   const showTotalBar = !isSubscriptionBooking && !isReschedule;
@@ -3364,88 +3401,103 @@ export default function BookingNow() {
   );
 
   const renderMonthGrid = () => (
-    <View style={styles.calendar}>
-      <View style={styles.weekRow}>
-        {WEEKDAY_INDEXES.map((i) => (
-          <Text
-            key={i}
-            style={[styles.weekLabel, { width: dayCell }]}
-            numberOfLines={1}
-            importantForAccessibility="no"
-          >
-            {dayjs().day(i).format("ddd")}
-          </Text>
-        ))}
-      </View>
-      {monthWeeks.map((week, w) => (
-        <View key={w} style={styles.weekRow}>
-          {week.map((day, d) => {
-            if (!day) {
+    <GestureDetector gesture={monthSwipe}>
+      <Animated.View
+        key={visibleMonth.format("YYYY-MM")}
+        entering={
+          monthDir === 0
+            ? undefined
+            : (monthDir === 1 ? FadeInRight : FadeInLeft)
+                .duration(220)
+                .reduceMotion(ReduceMotion.System)
+        }
+        style={styles.calendar}
+      >
+        <View style={styles.weekRow}>
+          {WEEKDAY_INDEXES.map((i) => (
+            <Text
+              key={i}
+              style={[styles.weekLabel, { width: dayCell }]}
+              numberOfLines={1}
+              importantForAccessibility="no"
+            >
+              {dayjs().day(i).format("ddd")}
+            </Text>
+          ))}
+        </View>
+        {monthWeeks.map((week, w) => (
+          <View key={w} style={styles.weekRow}>
+            {week.map((day, d) => {
+              if (!day) {
+                return (
+                  <View
+                    key={`blank-${d}`}
+                    style={{ width: dayCell, height: dayRowH }}
+                  />
+                );
+              }
+              const isSelected = day.isSame(selectedDate, "day");
+              const isDisabled = isDateDisabled(day);
+              const isToday = day.isSame(salonToday, "day");
+              const label = day.format("dddd, MMMM D");
               return (
-                <View
-                  key={`blank-${d}`}
-                  style={{ width: dayCell, height: dayRowH }}
-                />
-              );
-            }
-            const isSelected = day.isSame(selectedDate, "day");
-            const isDisabled = isDateDisabled(day);
-            const isToday = day.isSame(salonToday, "day");
-            const label = day.format("dddd, MMMM D");
-            return (
-              <TouchableOpacity
-                key={day.format("YYYY-MM-DD")}
-                onPress={() => handleDateSelect(day)}
-                disabled={isDisabled}
-                activeOpacity={0.7}
-                style={[styles.dayCell, { width: dayCell, height: dayRowH }]}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isDisabled
-                    ? `${label}, ${t("bkFlowClosed")}`
-                    : isToday
-                      ? `${t("bkFlowToday")}, ${label}`
-                      : label
-                }
-                accessibilityState={{
-                  selected: isSelected,
-                  disabled: isDisabled,
-                }}
-              >
-                <View
-                  style={[
-                    styles.dayCircle,
-                    {
-                      width: dayCircle,
-                      height: dayCircle,
-                      borderRadius: dayCircle / 2,
-                    },
-                    isToday && styles.dayCircleToday,
-                    isDisabled && styles.dayCircleOff,
-                    isSelected && styles.dayCircleOn,
-                  ]}
+                <TouchableOpacity
+                  key={day.format("YYYY-MM-DD")}
+                  onPress={() => handleDateSelect(day)}
+                  disabled={isDisabled}
+                  activeOpacity={0.7}
+                  style={[styles.dayCell, { width: dayCell, height: dayRowH }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isDisabled
+                      ? `${label}, ${t("bkFlowClosed")}`
+                      : isToday
+                        ? `${t("bkFlowToday")}, ${label}`
+                        : label
+                  }
+                  accessibilityState={{
+                    selected: isSelected,
+                    disabled: isDisabled,
+                  }}
                 >
-                  <Text
+                  <View
                     style={[
-                      styles.dayNum,
-                      isDisabled && styles.dayNumOff,
-                      isSelected && styles.dayNumOn,
+                      styles.dayCircle,
+                      {
+                        width: dayCircle,
+                        height: dayCircle,
+                        borderRadius: dayCircle / 2,
+                      },
+                      isToday && styles.dayCircleToday,
+                      isDisabled && styles.dayCircleOff,
+                      isSelected && styles.dayCircleOn,
                     ]}
                   >
-                    {day.format("D")}
-                  </Text>
-                  {isToday ? (
-                    <View
-                      style={[styles.todayDot, isSelected && styles.todayDotOn]}
-                    />
-                  ) : null}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ))}
-    </View>
+                    <Text
+                      style={[
+                        styles.dayNum,
+                        isDisabled && styles.dayNumOff,
+                        isSelected && styles.dayNumOn,
+                      ]}
+                    >
+                      {day.format("D")}
+                    </Text>
+                    {isToday ? (
+                      <View
+                        style={[
+                          styles.todayDot,
+                          isSelected && styles.todayDotOn,
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
+      </Animated.View>
+    </GestureDetector>
   );
 
   const renderSlots = () => {
@@ -3556,7 +3608,7 @@ export default function BookingNow() {
         subtitle={isReschedule ? t("bkFlowRescheduleSubtitle") : null}
       />
 
-      <View style={styles.section}>
+      <View style={styles.calendarSection}>
         <View style={styles.monthNav}>
           <Text style={styles.monthNavText} accessibilityRole="header">
             {visibleMonth.format("MMMM YYYY")}
@@ -3594,7 +3646,7 @@ export default function BookingNow() {
         <Text style={styles.timezone}>{getTimezoneText()}</Text>
       </View>
 
-      <View style={styles.section}>
+      <View style={styles.timesSection}>
         <View style={styles.timeHeaderRow}>
           <Text style={[styles.timeHeaderTitle, styles.flexShrink]}>
             {t("bkFlowAvailableTimes")}
