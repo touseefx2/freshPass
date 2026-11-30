@@ -71,7 +71,7 @@ function checkBundleText(text, env, where) {
     fail(`${where}: JS bundle does not contain ${env.api} — it was built with a different .env. Do NOT upload.`);
   }
   if (!env.isDev) {
-    const dev = DEV_HOSTS.find((h) => text.includes(`//${h}`));
+    const dev = DEV_HOSTS.find((h) => text.includes(`https://${h}/`));
     if (dev) fail(`${where}: LIVE build but JS bundle contains ${dev}. Do NOT upload.`);
   }
   console.log(`✅ ${where}: JS bundle uses ${env.api}`);
@@ -113,7 +113,7 @@ function verifyLatestIosArchive() {
   const text = fs.readFileSync(bundle, "latin1");
 
   // Dev builds contain the dev host; live builds must not contain it at all.
-  const devHost = DEV_HOSTS.find((h) => text.includes(`//${h}`));
+  const devHost = DEV_HOSTS.find((h) => text.includes(`https://${h}/`));
   const isDev = Boolean(devHost);
   const api = isDev ? `https://${devHost}/` : "https://getfreshpass.com/";
   if (!isDev && !text.includes(api)) fail("Could not find the FreshPass API in the archive JS bundle");
@@ -179,7 +179,7 @@ function verifyAndroidFile(file) {
   const m = manifest.match(/expo-channel-name":"([a-z]+)"/);
   const channel = m ? m[1] : null;
 
-  const devHost = DEV_HOSTS.find((h) => js.includes(`//${h}`));
+  const devHost = DEV_HOSTS.find((h) => js.includes(`https://${h}/`));
   const isDev = Boolean(devHost);
   const api = isDev ? `https://${devHost}/` : "https://getfreshpass.com/";
   if (!isDev && !js.includes(api)) {
