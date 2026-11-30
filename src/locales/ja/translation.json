@@ -5144,6 +5144,7 @@
   "pbkCheckingOffer": "オファーを確認しています…",
   "pbkOfferApplied": "オファー適用済み",
   "pbkOfferLine": "オファー割引",
+  "bkTimeDealLine": "直前割 · {{percent}}%オフ",
   "pbkOfferNotApplied": "このオファーはこの予約には適用されません。",
   "pbkOfferUnavailableQuestion": "代わりに通常価格でこの来店を予約しますか？",
   "pbkOfferUnavailableTitle": "オファーを利用できません",

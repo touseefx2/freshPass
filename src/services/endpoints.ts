@@ -383,10 +383,23 @@ export interface AvailableSlotStaff {
   name: string | null;
 }
 
+/** Deal or profile offer on one free time (server-priced). */
+export interface AvailableSlotOffer {
+  type: "slot_offer" | "promotion";
+  /** slot_offer_id or promotion_id to send back when booking */
+  id: number;
+  /** Staff the offer is for (always set for slot_offer). */
+  staff_id: number | null;
+  percent_off: number;
+  offer_price: number;
+  normal_price: number;
+}
+
 export interface AvailableSlot {
   start: string;
   end: string;
   available_staff?: AvailableSlotStaff[];
+  offer?: AvailableSlotOffer | null;
 }
 
 /**

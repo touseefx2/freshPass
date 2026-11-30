@@ -5172,6 +5172,7 @@
   "pbkCheckingOffer": "Vérification de votre offre…",
   "pbkOfferApplied": "Offre appliquée",
   "pbkOfferLine": "Remise de l'offre",
+  "bkTimeDealLine": "Offre de dernière minute · {{percent}} % de réduction",
   "pbkOfferNotApplied": "Cette offre ne s'applique pas à cette réservation.",
   "pbkOfferUnavailableQuestion": "Réserver cette visite au prix normal à la place ?",
   "pbkOfferUnavailableTitle": "Offre non utilisable",

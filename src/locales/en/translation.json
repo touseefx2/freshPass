@@ -5147,6 +5147,7 @@
   "pbkCheckingOffer": "Checking your offer…",
   "pbkOfferApplied": "Offer applied",
   "pbkOfferLine": "Offer discount",
+  "bkTimeDealLine": "Last-minute deal · {{percent}}% off",
   "pbkOfferNotApplied": "This offer doesn't apply to this booking.",
   "pbkOfferUnavailableQuestion": "Book this visit at the regular price instead?",
   "pbkOfferUnavailableTitle": "Offer can't be used",

@@ -663,6 +663,10 @@ function CheckoutContent() {
     reel_id?: string;
     saved_look_id?: string;
     slot_offer_id?: string;
+    /** Deal picked from a "% off" time on Pick a date & time (server prices) */
+    time_offer_percent?: string;
+    time_offer_price?: string;
+    time_offer_normal_price?: string;
     auto_open_policy?: string;
     /** Profile Promotion picked on the business profile (service bookings). */
     promotion_id?: string;
@@ -1014,18 +1018,44 @@ function CheckoutContent() {
     const line = promoQuote!.services.find((s) => s.id === serviceId);
     return line && line.discount > 0 ? line : null;
   };
+  // Last-minute deal picked from a "% off" time: the saving the server gave
+  // for that time (its deal / normal price), off the services.
+  const timeDealPercent = Number(resolveRouteParam(params.time_offer_percent));
+  const timeDealNormal = Number(resolveRouteParam(params.time_offer_normal_price));
+  const timeDealDiscount = (() => {
+    if (!params.slot_offer_id) return 0;
+    const price = Number(resolveRouteParam(params.time_offer_price));
+    if (!Number.isFinite(price) || !Number.isFinite(timeDealNormal)) return 0;
+    return Math.min(totalPrice, Math.max(0, timeDealNormal - price));
+  })();
+  // The deal's service: the one at the deal's normal price, else the first.
+  const timeDealServiceId =
+    timeDealDiscount > 0
+      ? (selectedServices.find((s) => Math.abs(s.price - timeDealNormal) < 0.01) ??
+          selectedServices[0])?.id
+      : undefined;
   /** Services as booked: offer price as `price`, old price as `originalPrice`. */
   const servicesForReceipt = () =>
     JSON.stringify(
       selectedServices.map((s) => {
         const line = promoServiceLine(s.id);
-        return line
-          ? { ...s, price: line.finalPrice, originalPrice: line.originalPrice }
+        if (line) {
+          return { ...s, price: line.finalPrice, originalPrice: line.originalPrice };
+        }
+        return s.id === timeDealServiceId
+          ? {
+              ...s,
+              price: Math.max(0, s.price - timeDealDiscount),
+              originalPrice: s.price,
+            }
           : s;
       }),
     );
   // Service total after the offer (tips are never discounted).
-  const serviceTotal = Math.max(0, totalPrice - promoDiscount);
+  const serviceTotal = Math.max(
+    0,
+    totalPrice - promoDiscount - timeDealDiscount,
+  );
   const tax = serviceTotal * taxRate;
   const estimatedTotal = serviceTotal + tax;
 
@@ -2111,7 +2141,9 @@ function CheckoutContent() {
   };
 
   // A deal's time and staff are fixed: those rows show without edit.
-  const isDealBooking = Boolean(params.slot_offer_id);
+  // A deal picked from a "% off" time stays editable (back to the picker).
+  const isDealBooking =
+    Boolean(params.slot_offer_id) && !params.time_offer_price;
 
   const summaryRow = (
     key: ReviewEditTarget,
@@ -2356,6 +2388,23 @@ function CheckoutContent() {
                 ${totalPrice.toFixed(2)} USD
               </Text>
             </View>
+            {timeDealDiscount > 0 ? (
+              <View
+                style={styles.ckLine}
+                accessible
+                accessibilityLabel={`${t("bkTimeDealLine", { percent: timeDealPercent })}, \u2212$${timeDealDiscount.toFixed(2)} USD`}
+              >
+                <Text
+                  style={[styles.ckLineLabel, styles.pbkOfferLabel]}
+                  numberOfLines={2}
+                >
+                  {t("bkTimeDealLine", { percent: timeDealPercent })}
+                </Text>
+                <Text style={[styles.ckLineValue, styles.ckRewardValue]}>
+                  {"\u2212"}${timeDealDiscount.toFixed(2)} USD
+                </Text>
+              </View>
+            ) : null}
             {promoApplied && promoDiscount > 0 ? (
               <>
                 <View

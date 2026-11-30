@@ -63,6 +63,7 @@ import {
   businessEndpoints,
   appointmentsEndpoints,
   type AvailableSlot,
+  type AvailableSlotOffer,
   resolveAppointmentStaffId,
 } from "@/src/services/endpoints";
 import { assignAnyoneStaff } from "@/src/services/anyoneStaffService";
@@ -196,6 +197,29 @@ const sortTimeSlots = (slots: string[]): string[] =>
     return ah * 60 + am - (bh * 60 + bm);
   });
 
+/** A slot's `offer` (deal / profile offer); anything incomplete = none. */
+const parseSlotOffer = (raw: unknown): AvailableSlotOffer | null => {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const type = row.type;
+  if (type !== "slot_offer" && type !== "promotion") return null;
+  const id = Number(row.id);
+  const percent = Math.round(Number(row.percent_off));
+  const offerPrice = Number(row.offer_price);
+  const normalPrice = Number(row.normal_price);
+  if (!(id > 0) || !(percent > 0)) return null;
+  if (!Number.isFinite(offerPrice) || !Number.isFinite(normalPrice)) return null;
+  const staffId = Number(row.staff_id);
+  return {
+    type,
+    id,
+    staff_id: row.staff_id != null && staffId > 0 ? staffId : null,
+    percent_off: percent,
+    offer_price: offerPrice,
+    normal_price: normalPrice,
+  };
+};
+
 /** Normalize available-slots API payloads (string | start | start_time). */
 const normalizeAvailableSlots = (raw: unknown): AvailableSlot[] => {
   if (!Array.isArray(raw)) return [];
@@ -219,6 +243,7 @@ const normalizeAvailableSlots = (raw: unknown): AvailableSlot[] => {
       start: startRaw,
       end: isValidTimeSlot(endRaw) ? endRaw : startRaw,
       available_staff: availableStaff,
+      offer: parseSlotOffer(row.offer),
     });
   }
   return slots;
@@ -806,8 +831,28 @@ const createStyles = (theme: Theme) =>
     slotRowContent: {
       flexDirection: "row",
       paddingHorizontal: PAGE_PAD,
-      paddingVertical: moderateHeightScale(2),
+      // room for the "% off" badge that sits on the pill's top edge
+      paddingTop: moderateHeightScale(12),
+      paddingBottom: moderateHeightScale(2),
       gap: SLOT_GAP,
+    },
+    // Booksy-style "20%" tag on a pill's top-right edge
+    slotBadge: {
+      position: "absolute",
+      top: -moderateHeightScale(11),
+      right: moderateWidthScale(10),
+      paddingHorizontal: moderateWidthScale(8),
+      paddingVertical: moderateHeightScale(2),
+      borderRadius: moderateWidthScale(999),
+      backgroundColor: theme.orangeBrown,
+      borderWidth: 2,
+      borderColor: theme.background,
+    },
+    slotBadgeText: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      fontVariant: ["tabular-nums"],
     },
     slotBtn: {
       width: SLOT_PILL_W,
@@ -1039,6 +1084,16 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
+      fontVariant: ["tabular-nums"],
+    },
+    totalPriceCol: {
+      alignItems: "flex-end",
+    },
+    totalStruck: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.lightGreen,
+      textDecorationLine: "line-through",
       fontVariant: ["tabular-nums"],
     },
   });
@@ -2261,13 +2316,27 @@ export default function BookingNow() {
     return showAnyone ? [anyoneItem, ...filteredStaff] : filteredStaff;
   }, [staffMembers, staffSearchQuery, t]);
 
+  // "% off" on a free time (last-minute deal or profile offer), for a new
+  // service booking only. Deal / offer links and memberships use their own.
+  const timeOffersOn =
+    !isReschedule && !isDealBooking && !isSubscriptionBooking && promotionId == null;
+  const slotOfferAt = (slot: string): AvailableSlotOffer | null =>
+    timeOffersOn
+      ? (apiSlots.find((s) => s.start === slot)?.offer ?? null)
+      : null;
+  const timeOffer = selectedTimeSlot ? slotOfferAt(selectedTimeSlot) : null;
+  const timeOfferSaving = timeOffer
+    ? Math.max(0, timeOffer.normal_price - timeOffer.offer_price)
+    : 0;
+
   const totalPrice = selectedServices.reduce(
     (sum, service) => sum + shownPrice(service).price,
     0,
   );
   const taxRate = 0.0;
-  const tax = totalPrice * taxRate;
-  const estimatedTotal = totalPrice + tax;
+  const discountedTotal = Math.max(0, totalPrice - timeOfferSaving);
+  const tax = discountedTotal * taxRate;
+  const estimatedTotal = discountedTotal + tax;
 
   const handleDeleteService = (serviceId: number) => {
     const updatedServices = selectedServices.filter(
@@ -2895,7 +2964,10 @@ export default function BookingNow() {
       return;
     }
 
-    if (selectedStaff === "anyone" && !isSoloPlan) {
+    if (selectedStaff === "anyone" && !isSoloPlan && timeOffer?.staff_id) {
+      // The deal is for one pro: book that person.
+      dispatch(setAssignedStaffId(timeOffer.staff_id));
+    } else if (selectedStaff === "anyone" && !isSoloPlan) {
       setContinueLoading(true);
       try {
         const assigned = await assignAnyoneStaff({
@@ -2947,6 +3019,23 @@ export default function BookingNow() {
           : {}),
         ...(params.slot_offer_id
           ? { slot_offer_id: params.slot_offer_id }
+          : {}),
+        ...(timeOffer?.type === "slot_offer"
+          ? {
+              slot_offer_id: String(timeOffer.id),
+              time_offer_percent: String(timeOffer.percent_off),
+              time_offer_price: String(timeOffer.offer_price),
+              time_offer_normal_price: String(timeOffer.normal_price),
+            }
+          : {}),
+        ...(timeOffer?.type === "promotion"
+          ? {
+              promotion_id: String(timeOffer.id),
+              promotion_source: "profile",
+              promotion_label: t("sdPercentOffShort", {
+                percent: timeOffer.percent_off,
+              }),
+            }
           : {}),
         ...(promotionId != null
           ? {
@@ -3421,12 +3510,18 @@ export default function BookingNow() {
       >
         {openSlots.map((slot) => {
           const isSelected = selectedTimeSlot === slot;
+          const offer = slotOfferAt(slot);
           return (
             <TouchableOpacity
               key={slot}
               activeOpacity={0.75}
               style={[styles.slotBtn, isSelected && styles.slotBtnSelected]}
               onPress={() => handleSlotSelect(slot)}
+              accessibilityLabel={
+                offer
+                  ? `${convertTo12Hour(slot)}, ${t("sdPercentOffShort", { percent: offer.percent_off })}`
+                  : undefined
+              }
               accessibilityRole="radio"
               accessibilityState={{
                 selected: isSelected,
@@ -3441,6 +3536,11 @@ export default function BookingNow() {
               >
                 {convertTo12Hour(slot)}
               </Text>
+              {offer ? (
+                <View style={styles.slotBadge} importantForAccessibility="no">
+                  <Text style={styles.slotBadgeText}>{offer.percent_off}%</Text>
+                </View>
+              ) : null}
             </TouchableOpacity>
           );
         })}
@@ -3947,7 +4047,19 @@ export default function BookingNow() {
         {showTotalBar ? (
           <View style={styles.totalBar}>
             <Text style={styles.totalLabel}>{t("bkFlowEstimatedTotal")}</Text>
-            <Text style={styles.totalValue}>{formatMoney(estimatedTotal)}</Text>
+            <View style={styles.totalPriceCol}>
+              <Text style={styles.totalValue}>{formatMoney(estimatedTotal)}</Text>
+              {timeOfferSaving > 0 ? (
+                <Text
+                  style={styles.totalStruck}
+                  accessibilityLabel={t("pbkWasPrice", {
+                    price: formatMoney(totalPrice + tax),
+                  })}
+                >
+                  {formatMoney(totalPrice + tax)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         ) : null}
         <FlowFooter primary={footerPrimary} hint={blockedHint} />

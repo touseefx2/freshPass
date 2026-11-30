@@ -5255,6 +5255,7 @@
   "pbkCheckingOffer": "جارٍ التحقق من عرضك…",
   "pbkOfferApplied": "تم تطبيق العرض",
   "pbkOfferLine": "خصم العرض",
+  "bkTimeDealLine": "عرض اللحظة الأخيرة · خصم {{percent}}%",
   "pbkOfferNotApplied": "هذا العرض لا ينطبق على هذا الحجز.",
   "pbkOfferUnavailableQuestion": "هل تريد حجز هذه الزيارة بالسعر العادي بدلاً من ذلك؟",
   "pbkOfferUnavailableTitle": "لا يمكن استخدام العرض",
