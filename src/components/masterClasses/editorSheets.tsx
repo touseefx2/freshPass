@@ -32,6 +32,7 @@ import {
   DAY_PERIODS,
   getDayPeriod,
   PeriodTabs,
+  SlotLengthMenu,
   TimeChips,
   type DayPeriod,
 } from "@/src/components/ownerBooking/ownerBookingParts";
@@ -61,12 +62,15 @@ export function EditorSheet({
   children,
   footer,
   scroll = false,
+  headerAccessory,
 }: {
   visible: boolean;
   title: string;
   subtitle?: string | null;
   onClose: () => void;
   children: React.ReactNode;
+  /** Shown left of the close button (e.g. the "5 min slots" menu). */
+  headerAccessory?: React.ReactNode;
   /** Pinned under the content (e.g. a Done button). */
   footer?: React.ReactNode;
   /** Long content scrolls inside the sheet. */
@@ -102,6 +106,9 @@ export function EditorSheet({
               </Text>
               {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
             </View>
+            {headerAccessory ? (
+              <View style={styles.headAccessory}>{headerAccessory}</View>
+            ) : null}
             <TouchableOpacity
               onPress={onClose}
               style={styles.close}
@@ -474,12 +481,29 @@ const WHEEL_VISIBLE = 5;
 const WHEEL_PAD = WHEEL_ITEM_H * 2;
 
 const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
-const MINUTES = [0, 15, 30, 45];
 const AMPM = ["AM", "PM"];
+
+/** Minute-wheel step choices ("5 min slots ⌄" menu in the sheet header). */
+const WHEEL_STEP_OPTIONS = [5, 10, 15, 30] as const;
+type WheelStep = (typeof WHEEL_STEP_OPTIONS)[number];
+const DEFAULT_WHEEL_STEP: WheelStep = 5;
+
+const minutesForStep = (step: number) =>
+  Array.from({ length: Math.floor(60 / step) }, (_, i) => i * step);
+
+/** Index of the wheel minute closest to `m`. */
+const nearestMinuteIdx = (minutes: number[], m: number) =>
+  minutes.reduce(
+    (best, v, i) => (Math.abs(v - m) < Math.abs(minutes[best] - m) ? i : best),
+    0,
+  );
 
 const padTwo = (n: number) => String(n).padStart(2, "0");
 
-function parseHHmm(value: string | null): {
+function parseHHmm(
+  value: string | null,
+  minutes: number[],
+): {
   hourIdx: number;
   minuteIdx: number;
   ampmIdx: number;
@@ -490,19 +514,17 @@ function parseHHmm(value: string | null): {
   const m = parseInt(mStr, 10) || 0;
   const h12 = h24 % 12 || 12;
   const ampmIdx = h24 >= 12 ? 1 : 0;
-  let minuteIdx = MINUTES.indexOf(m);
-  if (minuteIdx < 0) {
-    minuteIdx = MINUTES.reduce(
-      (best, v, i) => (Math.abs(v - m) < Math.abs(MINUTES[best] - m) ? i : best),
-      0,
-    );
-  }
-  return { hourIdx: h12 - 1, minuteIdx, ampmIdx };
+  return { hourIdx: h12 - 1, minuteIdx: nearestMinuteIdx(minutes, m), ampmIdx };
 }
 
-function toHHmm(hourIdx: number, minuteIdx: number, ampmIdx: number): string {
+function toHHmm(
+  hourIdx: number,
+  minuteIdx: number,
+  ampmIdx: number,
+  minutes: number[],
+): string {
   const h12 = HOURS[hourIdx] ?? 9;
-  const m = MINUTES[minuteIdx] ?? 0;
+  const m = minutes[minuteIdx] ?? 0;
   const h24 = ampmIdx === 0 ? (h12 === 12 ? 0 : h12) : h12 === 12 ? 12 : h12 + 12;
   return `${padTwo(h24)}:${padTwo(m)}`;
 }
@@ -608,7 +630,11 @@ export function WheelTimePickerSheet({
   const theme = colors as Theme;
   const ws = useMemo(() => createWheelStyles(theme), [colors]);
 
-  const initial = parseHHmm(value);
+  // Step stays as picked while this screen is open (sheet stays mounted).
+  const [step, setStep] = useState<WheelStep>(DEFAULT_WHEEL_STEP);
+  const minutes = useMemo(() => minutesForStep(step), [step]);
+
+  const initial = parseHHmm(value, minutes);
   const [hourIdx, setHourIdx] = useState(initial.hourIdx);
   const [minuteIdx, setMinuteIdx] = useState(initial.minuteIdx);
   const [ampmIdx, setAmpmIdx] = useState(initial.ampmIdx);
@@ -616,7 +642,7 @@ export function WheelTimePickerSheet({
 
   useEffect(() => {
     if (visible) {
-      const p = parseHHmm(value);
+      const p = parseHHmm(value, minutes);
       setHourIdx(p.hourIdx);
       setMinuteIdx(p.minuteIdx);
       setAmpmIdx(p.ampmIdx);
@@ -625,17 +651,32 @@ export function WheelTimePickerSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  const changeStep = (next: WheelStep) => {
+    // Keep the picked minute (nearest on the new wheel); remount to re-scroll.
+    const current = minutes[minuteIdx] ?? 0;
+    setMinuteIdx(nearestMinuteIdx(minutesForStep(next), current));
+    setStep(next);
+    setKey((k) => k + 1);
+  };
+
   const hourItems = useMemo(() => HOURS.map((h) => padTwo(h)), []);
-  const minuteItems = useMemo(() => MINUTES.map((m) => padTwo(m)), []);
+  const minuteItems = useMemo(() => minutes.map((m) => padTwo(m)), [minutes]);
   const ampmItems = useMemo(() => [...AMPM], []);
 
-  const result = toHHmm(hourIdx, minuteIdx, ampmIdx);
+  const result = toHHmm(hourIdx, minuteIdx, ampmIdx, minutes);
 
   return (
     <EditorSheet
       visible={visible}
       title={t("mcSelectTime")}
       onClose={onClose}
+      headerAccessory={
+        <SlotLengthMenu<WheelStep>
+          value={step}
+          onChange={changeStep}
+          options={WHEEL_STEP_OPTIONS}
+        />
+      }
       footer={
         <SheetPrimaryButton
           label={`${t("done")} · ${formatClassTime(result)}`}
@@ -1039,6 +1080,10 @@ const createStyles = (theme: Theme) =>
     headText: {
       flex: 1,
       gap: moderateHeightScale(4),
+    },
+    headAccessory: {
+      height: widthScale(40),
+      justifyContent: "center",
     },
     title: {
       fontSize: fontSize.size20,

@@ -420,12 +420,15 @@ const createSlotMenuStyles = (theme: Theme) =>
   });
 
 /** "30 min slots ⌄" link with its dropdown, placed under the link. */
-export function SlotLengthMenu({
+export function SlotLengthMenu<T extends number = SlotMinutes>({
   value,
   onChange,
+  options = SLOT_MINUTE_OPTIONS as unknown as readonly T[],
 }: {
-  value: SlotMinutes;
-  onChange: (minutes: SlotMinutes) => void;
+  value: T;
+  onChange: (minutes: T) => void;
+  /** Menu choices; defaults to the booking slot lengths. */
+  options?: readonly T[];
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -483,7 +486,7 @@ export function SlotLengthMenu({
             accessibilityRole="menu"
           >
             <View style={styles.menuInner}>
-              {SLOT_MINUTE_OPTIONS.map((minutes, index) => {
+              {options.map((minutes, index) => {
                 const on = value === minutes;
                 return (
                   <TouchableOpacity
