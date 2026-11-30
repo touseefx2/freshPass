@@ -963,7 +963,7 @@
   "tryOnModalDescription1": "عاين الإطلالات فورًا. احجز بثقة. شاهد إطلالتك الجديدة قبل الحجز.",
   "tryOnModalDescription2": "تخيّل واختر قصة الشعر المثالية.",
   "tryOnModalPricing": "وصول كامل: 2.99 دولار لكل تجربة أو مع الخطة المميزة",
-  "tryOnModalDynamicPricing": "افتح FRESHY TRY-ON بـ {{credits}} رصيد مقابل ${{price}}.",
+  "tryOnModalDynamicPricing": "افتح FRESHY TRY-ON بـ {{credits}} رصيد مقابل {{price}}.",
   "limitExceeded": "تم تجاوز الحد",
   "collageLimitMessage": "يمكنك اختيار 6 صور كحد أقصى. سيتم إضافة أول 6 فقط.",
   "validationError": "خطأ في التحقق",

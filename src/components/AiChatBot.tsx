@@ -151,8 +151,7 @@ const createStyles = (
         moderateHeightScale(chatBottomOffset) +
         bottomInset +
         (widthScale(45) - widthScale(20)) / 2,
-      right:
-        moderateWidthScale(16) + widthScale(45) + moderateWidthScale(2),
+      right: moderateWidthScale(16) + widthScale(45) + moderateWidthScale(2),
       width: widthScale(20),
       height: widthScale(20),
       borderRadius: widthScale(20 / 2),
@@ -667,9 +666,13 @@ const AiChatBot: React.FC = () => {
   );
   const aiQuota = useAppSelector((state) => state.user.ai_quota);
   const aiService = useAppSelector((state) => state.general.aiService);
-  const { userRole, isGuest, accessToken } = useAppSelector(
-    (state) => state.user,
-  );
+  const {
+    userRole,
+    isGuest,
+    accessToken,
+    name: userName,
+    location: userLocation,
+  } = useAppSelector((state) => state.user);
 
   const hairTryOnService =
     aiService?.find((s) => s.name === "AI Hair Try-On") ??
@@ -850,13 +853,7 @@ const AiChatBot: React.FC = () => {
       onBackPress,
     );
     return () => subscription.remove();
-  }, [
-    isOpen,
-    menuExpanded,
-    canShowMenu,
-    handleCloseChat,
-    handleCloseMenu,
-  ]);
+  }, [isOpen, menuExpanded, canShowMenu, handleCloseChat, handleCloseMenu]);
 
   const handleDeleteChat = useCallback(() => {
     Alert.alert(t("clearChat"), t("clearChatConfirm"), [
@@ -884,6 +881,9 @@ const AiChatBot: React.FC = () => {
         sessionId,
         messageText,
         null,
+        !isGuest && accessToken ? userName : null,
+        userLocation?.lat ?? null,
+        userLocation?.long ?? null,
         (token: string) => {
           dispatch(appendTokenToLastMessage(token));
         },
@@ -898,7 +898,16 @@ const AiChatBot: React.FC = () => {
         },
       );
     },
-    [dispatch, sessionId, t],
+    [
+      dispatch,
+      sessionId,
+      t,
+      isGuest,
+      accessToken,
+      userName,
+      userLocation?.lat,
+      userLocation?.long,
+    ],
   );
 
   const handleSendMessage = async () => {
@@ -947,12 +956,7 @@ const AiChatBot: React.FC = () => {
         openAssistantChat("ai_receptionist");
       }
     }
-  }, [
-    consentModalVariant,
-    dispatch,
-    openAssistantChat,
-    sendChatMessageToAi,
-  ]);
+  }, [consentModalVariant, dispatch, openAssistantChat, sendChatMessageToAi]);
 
   const handleConsentDecline = useCallback(() => {
     setConsentModalVariant(null);
@@ -1228,7 +1232,11 @@ const AiChatBot: React.FC = () => {
               activeOpacity={0.9}
             >
               <View style={styles.menuOptionIcon}>
-                <Ionicons name="mic-outline" size={iconScale(22)} color={theme.white} />
+                <Ionicons
+                  name="mic-outline"
+                  size={iconScale(22)}
+                  color={theme.white}
+                />
               </View>
               <Text style={styles.menuOptionLabel}>
                 {t("talkWithFreshy") || "Talk with Freshy"}

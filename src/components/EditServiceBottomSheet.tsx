@@ -54,7 +54,7 @@ interface EditServiceBottomSheetProps {
 // Same slot lengths the customer picks from on the booking time step.
 const SLOT_MINUTE_OPTIONS = [5, 15, 30, 45] as const;
 type SlotMinutes = (typeof SLOT_MINUTE_OPTIONS)[number];
-const DEFAULT_STEP: SlotMinutes = 15;
+const DEFAULT_STEP: SlotMinutes = 5;
 const DEFAULT_MINUTES = 30;
 // Old hour/minute steppers allowed up to 12 h 59 min.
 const MAX_MINUTES = 12 * 60 + 59;

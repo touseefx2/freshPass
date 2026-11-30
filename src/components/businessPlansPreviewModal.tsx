@@ -23,6 +23,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Skeleton } from "@/src/components/skeletons";
 import RetryButton from "@/src/components/retryButton";
+import { useApplePlanPrices } from "@/src/hooks/useApplePrices";
+import type { AppleAddonProduct } from "@/src/services/iapService";
 import {
   PlanIncludesSection,
   PromotionAddOnBox,
@@ -54,6 +56,8 @@ export interface SubscriptionPlan {
   createdAt: string;
   services: any[];
   app_store_product_id?: string | null;
+  appleProductId?: string | null;
+  appleAddonProducts?: AppleAddonProduct[] | null;
   is_solo?: boolean;
 }
 
@@ -460,6 +464,8 @@ function BusinessPlansPreviewModalContent({
       ? moderateHeightScale(60)
       : 0;
   const [activeTab, setActiveTab] = useState<PlanTab>("solo");
+  /** iPhone: Apple's local price (CAD in Canada...), backend USD otherwise */
+  const applePrices = useApplePlanPrices(plans);
 
   const standardPlans = useMemo(
     () => plans.filter((plan) => !isUnlimitedPlan(plan)),
@@ -611,7 +617,8 @@ function BusinessPlansPreviewModalContent({
                     <Text style={styles.planName}>{plan.name}</Text>
                     <View style={styles.planPriceContainer}>
                       <Text style={styles.planPrice}>
-                        {formatPlanMoney(plan.price)}
+                        {applePrices.planPrice(plan) ??
+                          formatPlanMoney(plan.price)}
                       </Text>
                       <Text style={styles.planPricePeriod}>
                         {t("businessPlanPerMonth")}
@@ -643,7 +650,10 @@ function BusinessPlansPreviewModalContent({
                       {activeAddOns.map((service) => (
                         <PromotionAddOnBox
                           key={service.id}
-                          price={formatPlanMoney(service.price)}
+                          price={
+                            applePrices.addOnPrice(plan, service.id) ??
+                            formatPlanMoney(service.price)
+                          }
                           title={
                             activeAddOns.length === 1 ? undefined : service.name
                           }

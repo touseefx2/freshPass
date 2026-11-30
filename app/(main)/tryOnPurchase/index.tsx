@@ -50,6 +50,7 @@ import {
 } from "@/src/state/slices/generalSlice";
 import type { AdditionalServiceItem } from "@/src/state/slices/generalSlice";
 import Logger from "@/src/services/logger";
+import { useAppleProductPrice } from "@/src/hooks/useApplePrices";
 import RewardBalanceToggle from "@/src/components/rewards/RewardBalanceToggle";
 import {
   pickInviteRewardDetails,
@@ -249,13 +250,17 @@ export default function TryOnPurchase() {
         card: formatRewardMoney(rewardEstimate.card),
       });
 
+  // iPhone: what Apple charges in the user's country (Canada = CAD...)
+  const applePackPrice = useAppleProductPrice(
+    isIos ? service?.appleProductId : null,
+  );
   const pricingText =
     service && service.price && service.ai_requests
       ? t("tryOnModalDynamicPricing", {
         credits: service.ai_requests,
-        price: service.price.startsWith("$")
-          ? service.price.slice(1)
-          : service.price,
+        price:
+          applePackPrice ??
+          (service.price.startsWith("$") ? service.price : `$${service.price}`),
       })
       : t("tryOnModalPricing");
 

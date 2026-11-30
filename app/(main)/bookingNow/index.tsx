@@ -209,7 +209,7 @@ const TIME_SLOT_CATEGORIES: TimeSlotCategory[] = [
 
 const SLOT_MINUTE_OPTIONS = [5, 15, 30, 45] as const;
 type SlotMinutes = (typeof SLOT_MINUTE_OPTIONS)[number];
-const DEFAULT_SLOT_MINUTES: SlotMinutes = 30;
+const DEFAULT_SLOT_MINUTES: SlotMinutes = 5;
 
 const getSlotHour = (slot: string): number => {
   if (!isValidTimeSlot(slot)) return 0;

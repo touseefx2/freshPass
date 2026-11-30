@@ -963,7 +963,7 @@
   "tryOnModalDescription1": "スタイルをすぐにプレビュー。安心してご予約ください。",
   "tryOnModalDescription2": "理想のヘアスタイルを可視化して選択。",
   "tryOnModalPricing": "フルアクセス: 1回.99またはプレミアムで",
-  "tryOnModalDynamicPricing": "{{credits}}クレジット（${{price}}）でFRESHY TRY-ONを解除。",
+  "tryOnModalDynamicPricing": "{{credits}}クレジット（{{price}}）でFRESHY TRY-ONを解除。",
   "limitExceeded": "上限を超えました",
   "collageLimitMessage": "最大6画像まで選択できます。最初の6枚のみ追加されます。",
   "validationError": "検証エラー",

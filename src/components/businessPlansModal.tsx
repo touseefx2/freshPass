@@ -49,6 +49,7 @@ import {
   setSuppressBusinessPlansAutoOpen,
 } from "@/src/state/slices/generalSlice";
 import WebViewModal from "@/src/components/webViewModal";
+import { useApplePlanPrices } from "@/src/hooks/useApplePrices";
 import {
   PlanIncludesSection,
   PromotionAddOnBox,
@@ -537,6 +538,8 @@ function BusinessPlansModalContent({
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const user = useAppSelector((state: any) => state.user);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  /** iPhone: Apple's local price (CAD in Canada...), backend USD otherwise */
+  const applePrices = useApplePlanPrices(plans);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [apiError, setApiError] = useState(false);
@@ -1127,19 +1130,26 @@ function BusinessPlansModalContent({
             ]}
           >
             {visiblePlans.map((plan) => {
-              const totalText = formatPlanMoney(getTotalPriceForPlan(plan));
               const planIsSolo = isSoloPlan(plan);
               const selectedAddOns = activeAddOns.filter((service) =>
                 isServiceSelectedForPlan(plan.id, service.id),
               );
+              const planPriceText =
+                applePrices.planPrice(plan) ?? formatPlanMoney(plan.price);
+              const addOnPriceText = (service: AdditionalService) =>
+                applePrices.addOnPrice(plan, service.id) ??
+                formatPlanMoney(service.price);
+              const totalText =
+                applePrices.totalPrice(
+                  plan,
+                  selectedAddOns.map((service) => service.id),
+                ) ?? formatPlanMoney(getTotalPriceForPlan(plan));
               return (
                 <View key={plan.id} style={[styles.planCard, styles.shadow]}>
                   <View style={styles.planHeader}>
                     <Text style={styles.planName}>{plan.name}</Text>
                     <View style={styles.planPriceContainer}>
-                      <Text style={styles.planPrice}>
-                        {formatPlanMoney(plan.price)}
-                      </Text>
+                      <Text style={styles.planPrice}>{planPriceText}</Text>
                       <Text style={styles.planPricePeriod}>
                         {t("businessPlanPerMonth")}
                       </Text>
@@ -1168,7 +1178,7 @@ function BusinessPlansModalContent({
                       {activeAddOns.map((service) => (
                         <PromotionAddOnBox
                           key={service.id}
-                          price={formatPlanMoney(service.price)}
+                          price={addOnPriceText(service)}
                           title={
                             activeAddOns.length === 1 ? undefined : service.name
                           }
@@ -1191,9 +1201,7 @@ function BusinessPlansModalContent({
                           ? t("soloPlanLabel")
                           : t("businessPlanLabel")}
                       </Text>
-                      <Text style={styles.priceRowText}>
-                        {formatPlanMoney(plan.price)}
-                      </Text>
+                      <Text style={styles.priceRowText}>{planPriceText}</Text>
                     </View>
                     {selectedAddOns.map((service) => (
                       <View key={service.id} style={styles.priceRow}>
@@ -1203,7 +1211,7 @@ function BusinessPlansModalContent({
                             : service.name}
                         </Text>
                         <Text style={styles.priceRowText}>
-                          {formatPlanMoney(service.price)}
+                          {addOnPriceText(service)}
                         </Text>
                       </View>
                     ))}

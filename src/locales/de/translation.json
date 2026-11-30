@@ -963,7 +963,7 @@
   "tryOnModalDescription1": "Stile sofort ansehen. Mit Vertrauen buchen.",
   "tryOnModalDescription2": "Visualisieren und perfekte Frisur wählen.",
   "tryOnModalPricing": "Vollzugriff: 2,99€ pro Versuch oder mit Premium",
-  "tryOnModalDynamicPricing": "FRESHY TRY-ON mit {{credits}} Credits für ${{price}} freischalten.",
+  "tryOnModalDynamicPricing": "FRESHY TRY-ON mit {{credits}} Credits für {{price}} freischalten.",
   "limitExceeded": "Limit überschritten",
   "collageLimitMessage": "Maximal 6 Bilder. Nur die ersten 6 werden hinzugefügt.",
   "validationError": "Validierungsfehler",

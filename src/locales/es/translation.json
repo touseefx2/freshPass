@@ -963,7 +963,7 @@
   "tryOnModalDescription1": "Vista previa de estilos al instante. Reserva con confianza. Ve tu nuevo look antes de reservar.",
   "tryOnModalDescription2": "Visualiza y elige tu peinado perfecto.",
   "tryOnModalPricing": "Acceso completo: $2.99 por prueba o con Premium",
-  "tryOnModalDynamicPricing": "Desbloquea FRESHY TRY-ON con {{credits}} créditos por ${{price}}.",
+  "tryOnModalDynamicPricing": "Desbloquea FRESHY TRY-ON con {{credits}} créditos por {{price}}.",
   "limitExceeded": "Límite excedido",
   "collageLimitMessage": "Puedes seleccionar máximo 6 imágenes. Solo se añadirán las primeras 6.",
   "validationError": "Error de validación",

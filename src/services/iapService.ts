@@ -227,6 +227,40 @@ export const resolveIosAppleProductId = (
   return productId;
 };
 
+/** Apple's price for one SKU in the user's App Store country (e.g. CAD in Canada). */
+export type AppleStorePrice = {
+  /** Ready to show, already in local currency — the same text Apple's sheet shows */
+  displayPrice: string;
+  price: number | null;
+  currency: string | null;
+};
+
+/**
+ * Apple sets its own price per country, so the backend USD price is wrong
+ * outside the US. iOS only; SKUs Apple doesn't return are left out.
+ * type: "subs" = business plans, "in-app" = AI credit packs.
+ */
+export const fetchAppleStorePrices = async (
+  productIds: string[],
+  type: "subs" | "in-app",
+): Promise<Record<string, AppleStorePrice>> => {
+  const skus = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
+  if (Platform.OS !== "ios" || skus.length === 0) return {};
+
+  await ensureIapConnection();
+  const products = (await fetchProducts({ skus, type })) ?? [];
+  const prices: Record<string, AppleStorePrice> = {};
+  for (const product of products) {
+    if (!product?.id || !product.displayPrice) continue;
+    prices[product.id] = {
+      displayPrice: product.displayPrice,
+      price: typeof product.price === "number" ? product.price : null,
+      currency: product.currency || null,
+    };
+  }
+  return prices;
+};
+
 const getProductOrThrow = async (
   productId: string,
   kind: IapPurchaseKind,

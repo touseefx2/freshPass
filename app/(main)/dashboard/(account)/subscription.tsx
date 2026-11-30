@@ -2286,7 +2286,8 @@ export default function SubscriptionScreen() {
                 title={
                   promoCardMode === "keep"
                     ? t("keepMyBusinessFeatured")
-                    : promotionPriceText
+                    : // USD price is wrong for Apple local-currency owners (Canada…)
+                      promotionPriceText && !localCurrencyBilling
                       ? t("promoteMyBusinessPrice", {
                           price: promotionPriceText,
                         })

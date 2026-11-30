@@ -292,8 +292,7 @@ export const normalizeGenerateSubscriptionResponse = (
   raw: any,
 ): GenerateSubscriptionResponse => ({
   status: String(raw?.status ?? ""),
-  business_id:
-    raw?.business_id != null ? Number(raw.business_id) : undefined,
+  business_id: raw?.business_id != null ? Number(raw.business_id) : undefined,
   generated_plans: Array.isArray(raw?.generated_plans)
     ? raw.generated_plans.map(normalizeGeneratedPlan)
     : [],
@@ -651,10 +650,10 @@ export class AiToolsService {
         fileExtension === "mp3"
           ? "audio/mpeg"
           : fileExtension === "wav"
-          ? "audio/wav"
-          : fileExtension === "m4a"
-          ? "audio/mp4"
-          : "audio/mpeg";
+            ? "audio/wav"
+            : fileExtension === "m4a"
+              ? "audio/mp4"
+              : "audio/mpeg";
 
       formData.append("background_music", {
         uri: backgroundMusicUri,
@@ -740,6 +739,9 @@ export class AiToolsService {
     sessionId: string,
     message: string,
     businessId: string | null,
+    userName: string | null,
+    latitude: number | null,
+    longitude: number | null,
     onToken: (token: string) => void,
     onComplete: (fullResponse: string, newSessionId: string) => void,
     onError: (error: Error) => void,
@@ -771,6 +773,19 @@ export class AiToolsService {
       formData.append("business_id", businessId);
     }
 
+    // Logged-in user's name — Freshy uses it for appointment lookups; guests send none
+    const trimmedUserName = userName?.trim();
+    if (trimmedUserName) {
+      formData.append("user_name", trimmedUserName);
+    }
+
+    // Saved app location (same as Home/Deals) — never asks permission here
+    const hasLocation = latitude != null && longitude != null;
+    if (hasLocation) {
+      formData.append("latitude", String(latitude));
+      formData.append("longitude", String(longitude));
+    }
+
     if (__DEV__) {
       const bodyObj: any = {
         session_id: sessionId,
@@ -778,6 +793,11 @@ export class AiToolsService {
       };
       if (businessId && businessId.trim() !== "") {
         bodyObj.business_id = businessId;
+      }
+      if (trimmedUserName) bodyObj.user_name = trimmedUserName;
+      if (hasLocation) {
+        bodyObj.latitude = latitude;
+        bodyObj.longitude = longitude;
       }
       Logger.log(
         `🚀 AI Stream Chat Request:`,

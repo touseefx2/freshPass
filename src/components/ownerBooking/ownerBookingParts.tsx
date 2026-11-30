@@ -364,7 +364,7 @@ export function TimeChipsSkeleton() {
 
 export const SLOT_MINUTE_OPTIONS = [5, 15, 30, 45] as const;
 export type SlotMinutes = (typeof SLOT_MINUTE_OPTIONS)[number];
-export const DEFAULT_SLOT_MINUTES: SlotMinutes = 30;
+export const DEFAULT_SLOT_MINUTES: SlotMinutes = 5;
 
 const createSlotMenuStyles = (theme: Theme) =>
   StyleSheet.create({
