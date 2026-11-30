@@ -15,6 +15,7 @@
     "android:release:aab": "node scripts/android-release.js aab",
     "ios:sync": "node scripts/ios-version.js",
     "ios:verify": "node scripts/release-env.js ios",
+    "android:verify": "node scripts/release-env.js android",
     "update:dev": "node scripts/ota-update.js dev",
     "update:prod": "node scripts/ota-update.js prod"
   },

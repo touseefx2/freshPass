@@ -76,10 +76,12 @@ function run(cmd, args, cwd = ROOT) {
   if (result.status !== 0) fail(`Command failed: ${cmd} ${args.join(" ")}`);
 }
 
-/** CLI: check the newest .xcarchive (run after Xcode → Archive, before upload). */
+/**
+ * CLI: tells which env the newest FreshPass .xcarchive was built with
+ * (DEV or LIVE — both are fine, your choice). Fails only when the JS and the
+ * native OTA channel disagree (e.g. live JS on a dev prebuild, like 11-26).
+ */
 function verifyLatestIosArchive() {
-  const env = readBuildEnv();
-  printBuildEnv(env);
   const root = path.join(os.homedir(), "Library/Developer/Xcode/Archives");
   const archives = [];
   for (const day of fs.existsSync(root) ? fs.readdirSync(root) : []) {
@@ -101,15 +103,105 @@ function verifyLatestIosArchive() {
 
   const bundle = path.join(latest.app, "main.jsbundle");
   if (!fs.existsSync(bundle)) fail(`main.jsbundle missing in ${latest.app}`);
-  checkBundleText(fs.readFileSync(bundle, "latin1"), env, "iOS archive");
+  const text = fs.readFileSync(bundle, "latin1");
 
+  // Dev builds contain the dev host; live builds must not contain it at all.
+  const devHost = DEV_HOSTS.find((h) => text.includes(`//${h}`));
+  const isDev = Boolean(devHost);
+  const api = isDev ? `https://${devHost}/` : "https://getfreshpass.com/";
+  if (!isDev && !text.includes(api)) fail("Could not find the FreshPass API in the archive JS bundle");
+  const expectedChannel = isDev ? "development" : "production";
   const channel = nativeChannel(path.join(latest.app, "Expo.plist"));
-  if (channel !== env.channel) {
-    fail(`iOS archive OTA channel is "${channel}", expected "${env.channel}". Run npm run ios:sync, then archive again.`);
+
+  console.log("");
+  console.log(isDev ? "🧪 This archive is a DEV build" : "🟢 This archive is a LIVE (prod) build");
+  console.log(`   API         ${api}`);
+  console.log(`   OTA channel ${channel}`);
+
+  if (channel !== expectedChannel) {
+    fail(
+      `JS is ${isDev ? "DEV" : "LIVE"} but OTA channel is "${channel}" (should be "${expectedChannel}"). ` +
+        "ios/ is from an old prebuild — run npm run ios:sync, then archive again. Do NOT upload.",
+    );
   }
-  console.log(`✅ iOS archive: OTA channel "${channel}"\n`);
+  console.log("\n✅ JS and native config match — OK to upload\n");
+}
+
+/**
+ * CLI: tells which env the release AAB AND the release APK in android/ were
+ * built with (or only the file given as argument). Same rule as iOS: fails
+ * only when a file's JS and OTA channel disagree.
+ */
+function verifyAndroidBuild(fileArg) {
+  const files = fileArg
+    ? [path.resolve(fileArg)]
+    : [
+        path.join(ROOT, "android/app/build/outputs/bundle/release/app-release.aab"),
+        path.join(ROOT, "android/app/build/outputs/apk/release/app-release.apk"),
+      ];
+  let found = 0;
+  let bad = 0;
+  for (const file of files) {
+    if (!fs.existsSync(file)) {
+      console.log(`\n➖ ${path.relative(ROOT, file)} — not built`);
+      continue;
+    }
+    found += 1;
+    if (!verifyAndroidFile(file)) bad += 1;
+  }
+  if (!found) fail("No release AAB / APK found — build first");
+  if (bad) fail(`${bad} file(s) have JS and OTA channel from different envs — do NOT upload / share them`);
+  console.log("");
+}
+
+/** Prints the env of one APK/AAB; false when its JS and channel disagree. */
+function verifyAndroidFile(file) {
+  const isAab = file.endsWith(".aab");
+
+  const unzip = (entry) =>
+    spawnSync("unzip", ["-p", file, entry], { maxBuffer: 512 * 1024 * 1024 }).stdout || Buffer.alloc(0);
+  const js = unzip(isAab ? "base/assets/index.android.bundle" : "assets/index.android.bundle").toString("latin1");
+  if (!js.length) {
+    console.log(`\n❌ ${path.relative(ROOT, file)} — no JS bundle inside`);
+    return false;
+  }
+  // Binary manifest (UTF-16 in APK) — drop the zero bytes to read the channel.
+  const manifest = unzip(isAab ? "base/manifest/AndroidManifest.xml" : "AndroidManifest.xml")
+    .toString("latin1")
+    .replace(/\0/g, "");
+  const m = manifest.match(/expo-channel-name":"([a-z]+)"/);
+  const channel = m ? m[1] : null;
+
+  const devHost = DEV_HOSTS.find((h) => js.includes(`//${h}`));
+  const isDev = Boolean(devHost);
+  const api = isDev ? `https://${devHost}/` : "https://getfreshpass.com/";
+  if (!isDev && !js.includes(api)) {
+    console.log(`\n❌ ${path.relative(ROOT, file)} — FreshPass API not found in the JS bundle`);
+    return false;
+  }
+  const expectedChannel = isDev ? "development" : "production";
+
+  const stat = fs.statSync(file);
+  console.log(`\n📦 ${path.relative(ROOT, file)}  (${new Date(stat.mtimeMs).toLocaleString()})`);
+  console.log(isDev ? "🧪 This is a DEV build" : "🟢 This is a LIVE (prod) build");
+  console.log(`   API         ${api}`);
+  console.log(`   OTA channel ${channel}`);
+
+  if (channel !== expectedChannel) {
+    console.log(
+      `   ❌ JS is ${isDev ? "DEV" : "LIVE"} but OTA channel is "${channel}" (should be "${expectedChannel}"). ` +
+        `Do NOT upload / share — run npm run android:release:${isAab ? "aab" : "apk"} again.`,
+    );
+    return false;
+  }
+  console.log("   ✅ JS and native config match");
+  return true;
 }
 
 module.exports = { readBuildEnv, printBuildEnv, nativeChannel, checkBundleText, run, fail };
 
-if (require.main === module && process.argv[2] === "ios") verifyLatestIosArchive();
+if (require.main === module) {
+  if (process.argv[2] === "ios") verifyLatestIosArchive();
+  else if (process.argv[2] === "android") verifyAndroidBuild(process.argv[3]);
+  else fail("Use: node scripts/release-env.js ios | android [file.apk|file.aab]");
+}
