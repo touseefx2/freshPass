@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Theme } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 import { CloseIcon, SendIcon, AiRobotIcon } from "@/assets/icons";
 import { ChatMessage } from "@/src/state/slices/chatSlice";
 
@@ -131,10 +132,22 @@ const TypingIndicator: React.FC<{
   );
 };
 
-const InlineTypingIndicator: React.FC<{ theme: Theme; styles: ChatBoxStyles }> = ({
-  theme,
-  styles,
-}) => {
+/** Freshy replies use **bold** markdown — show it bold instead of raw stars. */
+const renderBold = (text: string) =>
+  text.split(/\*\*(.+?)\*\*/g).map((part, i) =>
+    i % 2 === 1 ? (
+      <Text key={i} style={{ fontFamily: fonts.fontBold }}>
+        {part}
+      </Text>
+    ) : (
+      part
+    ),
+  );
+
+const InlineTypingIndicator: React.FC<{
+  theme: Theme;
+  styles: ChatBoxStyles;
+}> = ({ theme, styles }) => {
   const dot1Anim = useRef(new Animated.Value(0.3)).current;
   const dot2Anim = useRef(new Animated.Value(0.3)).current;
   const dot3Anim = useRef(new Animated.Value(0.3)).current;
@@ -261,7 +274,7 @@ export const AiChatContent: React.FC<AiChatContentProps> = ({
             {isEmptyAndStreaming ? (
               <InlineTypingIndicator theme={theme} styles={styles} />
             ) : (
-              <Text style={styles.aiMessageText}>{item.text}</Text>
+              <Text style={styles.aiMessageText}>{renderBold(item.text)}</Text>
             )}
           </View>
         </View>

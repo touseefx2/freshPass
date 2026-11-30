@@ -840,18 +840,19 @@ const createStyles = (theme: Theme) =>
     slotBadge: {
       position: "absolute",
       top: -moderateHeightScale(11),
-      right: moderateWidthScale(10),
+      right: -moderateWidthScale(4),
       paddingHorizontal: moderateWidthScale(8),
       paddingVertical: moderateHeightScale(2),
       borderRadius: moderateWidthScale(999),
-      backgroundColor: theme.orangeBrown,
+      // deep rust + white: reads on the white pill and the dark green one
+      backgroundColor: theme.orangeBrownText,
       borderWidth: 2,
       borderColor: theme.background,
     },
     slotBadgeText: {
       fontSize: fontSize.size12,
       fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
+      color: theme.white,
       fontVariant: ["tabular-nums"],
     },
     slotBtn: {
