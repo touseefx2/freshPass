@@ -1968,6 +1968,14 @@ export default function BookingNow() {
     dispatch(setAssignedStaffId(null));
   }, [selectedDate, dispatch]);
 
+  // Services being booked: the server checks each time for their full
+  // length (no ids = it assumes 30 min).
+  const slotServiceIdsKey = (
+    isSubscriptionBooking
+      ? selectedSubscriptionServiceIds
+      : selectedServices.map((s) => s.id)
+  ).join(",");
+
   const fetchAvailableSlots = useCallback(() => {
     const businessId = resolveBusinessIdParam(
       reduxBusinessId,
@@ -2005,6 +2013,9 @@ export default function BookingNow() {
         date: dateStr,
         staff_id: staffId,
         slot_minutes: SLOT_MINUTES,
+        service_ids: slotServiceIdsKey
+          ? slotServiceIdsKey.split(",").map(Number)
+          : undefined,
         // The visit being moved doesn't block times overlapping its own slot.
         exclude_appointment_id: excludeAppointmentId,
         // Offer: only its visit dates, weekdays, hours and staff come back.
@@ -2050,6 +2061,7 @@ export default function BookingNow() {
     selectedStaff,
     isReschedule,
     promotionId,
+    slotServiceIdsKey,
   ]);
 
   const availableTimeSlots = useMemo(
