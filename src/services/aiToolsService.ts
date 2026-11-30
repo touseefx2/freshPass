@@ -1,6 +1,10 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
 import { Platform } from "react-native";
-import { checkInternetConnection } from "./api";
+import {
+  API_BASE_URL,
+  checkInternetConnection,
+  getApiBearerToken,
+} from "./api";
 import {
   hairTryonEndpoints,
   socialMediaEndpoints,
@@ -739,7 +743,6 @@ export class AiToolsService {
     sessionId: string,
     message: string,
     businessId: string | null,
-    chatUser: { id: number; name: string } | null,
     latitude: number | null,
     longitude: number | null,
     onToken: (token: string) => void,
@@ -757,9 +760,9 @@ export class AiToolsService {
 
     const endpoint = clientChatEndpoints.chatStream;
     // Fix double slash in URL
-    const baseUrl = AI_TOOL_BASE_URL.endsWith("/")
-      ? AI_TOOL_BASE_URL.slice(0, -1)
-      : AI_TOOL_BASE_URL;
+    // Goes through the Laravel proxy (not the AI API) so the server fills
+    // user_id/user_name from the user's own token — they can't be faked.
+    const baseUrl = API_BASE_URL;
     const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
     const fullUrl = `${baseUrl}${cleanEndpoint}`;
 
@@ -771,13 +774,6 @@ export class AiToolsService {
     // Add business_id only if provided and not null
     if (businessId && businessId.trim() !== "") {
       formData.append("business_id", businessId);
-    }
-
-    // Logged-in user: user_id = appointment lookups, user_name = greeting only.
-    // Guests send neither, so Freshy asks them to log in.
-    if (chatUser) {
-      formData.append("user_id", String(chatUser.id));
-      formData.append("user_name", chatUser.name.trim());
     }
 
     // Saved app location (same as Home/Deals) — never asks permission here
@@ -794,10 +790,6 @@ export class AiToolsService {
       };
       if (businessId && businessId.trim() !== "") {
         bodyObj.business_id = businessId;
-      }
-      if (chatUser) {
-        bodyObj.user_id = chatUser.id;
-        bodyObj.user_name = chatUser.name.trim();
       }
       if (hasLocation) {
         bodyObj.latitude = latitude;
@@ -828,7 +820,7 @@ export class AiToolsService {
           "application/x-www-form-urlencoded",
         );
         xhr.setRequestHeader("Accept", "text/event-stream");
-        xhr.setRequestHeader("Authorization", `Bearer ${AI_API_BEARER_TOKEN}`);
+        xhr.setRequestHeader("Authorization", `Bearer ${getApiBearerToken()}`);
         xhr.responseType = "text";
 
         // Polling interval to check for new data (React Native doesn't support streaming events)

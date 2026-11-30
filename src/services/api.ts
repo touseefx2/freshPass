@@ -486,6 +486,15 @@ const getErrorMessage = (error: AxiosError): string => {
   }
 };
 
+/** Same token every API call uses: user's login token, else the guest token. */
+export const getApiBearerToken = (): string | null =>
+  getAccessToken() || getGuestToken();
+
+/** Main FreshPass API base URL (no trailing slash). */
+export const API_BASE_URL = BASE_URL.endsWith("/")
+  ? BASE_URL.slice(0, -1)
+  : BASE_URL;
+
 // Request interceptor - Add access token or guest token to headers
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
