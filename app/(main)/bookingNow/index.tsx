@@ -77,12 +77,7 @@ import {
   moderateHeightScale,
   widthScale,
 } from "@/src/theme/dimensions";
-import {
-  SearchIcon,
-  MorningIcon,
-  EveningIcon,
-  NightIcon,
-} from "@/assets/icons";
+import { SearchIcon } from "@/assets/icons";
 import FloatingInput from "@/src/components/floatingInput";
 import { MaterialIcons, Feather } from "@expo/vector-icons";
 import Animated, {
@@ -141,9 +136,9 @@ const PAGE_PAD = moderateWidthScale(20);
 const SLOT_GAP = moderateWidthScale(8);
 const STAFF_TILE_GAP = moderateWidthScale(10);
 const STAFF_TILE_PAD = moderateWidthScale(6);
-const SLOT_COLUMNS = 4;
-const DATE_CHIP_W = widthScale(54);
-const DATE_CHIP_GAP = moderateWidthScale(8);
+// Booksy-style picker: month grid (Sun-first) + one swipeable row of pills.
+const SLOT_PILL_W = widthScale(104);
+const WEEKDAY_INDEXES = [0, 1, 2, 3, 4, 5, 6];
 const NEXT_DAY_LOOKAHEAD = 60;
 const PHOTO_GAP = moderateWidthScale(10);
 
@@ -177,13 +172,6 @@ const STEP_LABEL_KEYS: Record<StepKey, string> = {
   confirm: "bkFlowStepConfirm",
 };
 
-const PERIOD_LABEL_KEYS: Record<TimeSlotCategory, string> = {
-  morning: "bkFlowMorning",
-  afternoon: "bkFlowAfternoon",
-  evening: "bkFlowEvening",
-  night: "bkFlowNight",
-};
-
 const getWeekDays = (date: dayjs.Dayjs) => {
   const startOfWeek = date.startOf("week");
   return Array.from({ length: 7 }).map((_, i) => startOfWeek.add(i, "day"));
@@ -198,23 +186,8 @@ const convertTo12Hour = (time24: string): string => {
   return dayjs().hour(hours).minute(minutes).format("h:mm A");
 };
 
-type TimeSlotCategory = "morning" | "afternoon" | "evening" | "night";
-
-const TIME_SLOT_CATEGORIES: TimeSlotCategory[] = [
-  "morning",
-  "afternoon",
-  "evening",
-  "night",
-];
-
-const SLOT_MINUTE_OPTIONS = [5, 15, 30, 45] as const;
-type SlotMinutes = (typeof SLOT_MINUTE_OPTIONS)[number];
-const DEFAULT_SLOT_MINUTES: SlotMinutes = 5;
-
-const getSlotHour = (slot: string): number => {
-  if (!isValidTimeSlot(slot)) return 0;
-  return Number(slot.split(":")[0] ?? 0);
-};
+// Free times every 5 min (client 11-30: no interval picker / day tabs).
+const SLOT_MINUTES = 5;
 
 const sortTimeSlots = (slots: string[]): string[] =>
   [...slots].filter(isValidTimeSlot).sort((a, b) => {
@@ -274,23 +247,6 @@ const resolveBusinessIdParam = (
     return String(Math.trunc(numeric));
   }
   return "";
-};
-
-/** Canonical section for a slot hour (null = before morning, e.g. 12 AM – 4:59 AM). */
-const getSlotCategoryFromHour = (
-  hours: number,
-): TimeSlotCategory | null => {
-  if (hours >= 5 && hours < 12) return "morning";
-  if (hours >= 12 && hours < 17) return "afternoon";
-  if (hours >= 17 && hours < 20) return "evening";
-  if (hours >= 20) return "night";
-  return null;
-};
-
-/** Tab highlight while scrolling — early-day slots map to Morning. */
-const getSlotCategory = (slot: string): TimeSlotCategory => {
-  const category = getSlotCategoryFromHour(getSlotHour(slot));
-  return category ?? "morning";
 };
 
 interface Service {
@@ -769,46 +725,64 @@ const createStyles = (theme: Theme) =>
     flexShrink: {
       flexShrink: 1,
     },
-    dateStrip: {
-      marginHorizontal: -PAGE_PAD,
+    calendar: {
+      alignSelf: "center",
     },
-    dateStripContent: {
-      paddingHorizontal: PAGE_PAD,
-      gap: DATE_CHIP_GAP,
-      paddingVertical: moderateHeightScale(2),
+    weekRow: {
+      flexDirection: "row",
     },
-    dateChip: {
-      width: DATE_CHIP_W,
-      paddingVertical: moderateHeightScale(7),
-      borderRadius: moderateWidthScale(14),
-      borderWidth: 1.5,
-      borderColor: theme.borderLight,
-      backgroundColor: theme.white,
-      alignItems: "center",
-      gap: moderateHeightScale(2),
-    },
-    dateChipSelected: {
-      backgroundColor: theme.orangeBrown30,
-      borderColor: theme.selectCard,
-    },
-    dateChipDisabled: {
-      opacity: 0.35,
-      backgroundColor: "transparent",
-    },
-    dateChipDay: {
+    weekLabel: {
+      textAlign: "center",
       fontSize: fontSize.size12,
       fontFamily: fonts.fontMedium,
       color: theme.lightGreen,
+      paddingBottom: moderateHeightScale(6),
     },
-    dateChipDayOn: {
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
+    dayCell: {
+      alignItems: "center",
+      justifyContent: "center",
     },
-    dateChipNum: {
-      fontSize: fontSize.size17,
+    dayCircle: {
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: theme.borderLight,
+      backgroundColor: theme.white,
+    },
+    dayCircleToday: {
+      borderColor: theme.orangeBrown,
+    },
+    dayCircleOff: {
+      backgroundColor: "transparent",
+      borderColor: theme.lightGreen07,
+    },
+    dayCircleOn: {
+      backgroundColor: theme.darkGreen,
+      borderColor: theme.darkGreen,
+    },
+    dayNum: {
+      fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       fontVariant: ["tabular-nums"],
+    },
+    dayNumOff: {
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen5,
+    },
+    dayNumOn: {
+      color: theme.white,
+    },
+    todayDot: {
+      position: "absolute",
+      bottom: moderateHeightScale(5),
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.orangeBrown,
+    },
+    todayDotOn: {
+      backgroundColor: theme.white,
     },
     timezone: {
       fontSize: fontSize.size13,
@@ -826,64 +800,19 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    intervalLink: {
+    slotRow: {
+      marginHorizontal: -PAGE_PAD,
+    },
+    slotRowContent: {
       flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(2),
-      minHeight: heightScale(32),
-    },
-    intervalLinkText: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
-      color: theme.orangeBrownText,
-    },
-    periodIcon: {
-      height: moderateHeightScale(18),
-      justifyContent: "center",
-    },
-    periodTabs: {
-      flexDirection: "row",
-      borderBottomWidth: 1,
-      borderBottomColor: theme.lightGreen2,
-    },
-    periodTab: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: moderateWidthScale(5),
-      minHeight: heightScale(44),
-      paddingHorizontal: moderateWidthScale(2),
-    },
-    periodTabDisabled: {
-      opacity: 0.4,
-    },
-    periodText: {
-      flexShrink: 1,
-      fontSize: fontSize.size13,
-      fontFamily: fonts.fontBold,
-      color: theme.lightGreen,
-    },
-    periodTextSelected: {
-      color: theme.darkGreen,
-    },
-    periodUnderline: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: -1,
-      height: 3,
-      borderRadius: 2,
-      backgroundColor: theme.orangeBrown,
-    },
-    slotsGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
+      paddingHorizontal: PAGE_PAD,
+      paddingVertical: moderateHeightScale(2),
       gap: SLOT_GAP,
     },
     slotBtn: {
-      height: heightScale(44),
-      borderRadius: moderateWidthScale(12),
+      width: SLOT_PILL_W,
+      height: heightScale(48),
+      borderRadius: heightScale(24),
       borderWidth: 1.5,
       borderColor: theme.borderNormal,
       backgroundColor: theme.white,
@@ -904,8 +833,9 @@ const createStyles = (theme: Theme) =>
       color: theme.white,
     },
     slotSkeleton: {
-      height: heightScale(44),
-      borderRadius: moderateWidthScale(12),
+      width: SLOT_PILL_W,
+      height: heightScale(48),
+      borderRadius: heightScale(24),
       backgroundColor: theme.lightGreen07,
     },
     inlineBtn: {
@@ -952,53 +882,11 @@ const createStyles = (theme: Theme) =>
     },
     monthNavText: {
       flex: 1,
-      textAlign: "center",
-      fontSize: fontSize.size16,
+      fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
     // Shadow on the outer view: iOS drops shadows on overflow:hidden views.
-    menu: {
-      position: "absolute",
-      minWidth: widthScale(170),
-      borderRadius: moderateWidthScale(14),
-      backgroundColor: theme.white,
-      shadowColor: theme.darkGreen,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.18,
-      shadowRadius: 16,
-      elevation: 8,
-    },
-    menuInner: {
-      borderRadius: moderateWidthScale(14),
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
-      overflow: "hidden",
-    },
-    menuItem: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: moderateWidthScale(12),
-      minHeight: heightScale(44),
-      paddingHorizontal: moderateWidthScale(16),
-    },
-    menuItemBorder: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.borderNormal,
-    },
-    menuItemOn: {
-      backgroundColor: theme.upcomingCard,
-    },
-    menuText: {
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontMedium,
-      color: theme.darkGreen,
-      fontVariant: ["tabular-nums"],
-    },
-    menuTextOn: {
-      fontFamily: fonts.fontBold,
-    },
     // ── Photos & note
     photoGrid: {
       flexDirection: "row",
@@ -1488,8 +1376,6 @@ export default function BookingNow() {
   const [selectedTimeSlot, setSelectedTimeSlotState] = useState<string | null>(
     null,
   );
-  const [slotMinutes, setSlotMinutes] =
-    useState<SlotMinutes>(DEFAULT_SLOT_MINUTES);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [apiSlots, setApiSlots] = useState<AvailableSlot[]>([]);
   const slotsRequest = useRef(0);
@@ -2118,7 +2004,7 @@ export default function BookingNow() {
         business_id: parseInt(businessId, 10),
         date: dateStr,
         staff_id: staffId,
-        slot_minutes: slotMinutes,
+        slot_minutes: SLOT_MINUTES,
         // The visit being moved doesn't block times overlapping its own slot.
         exclude_appointment_id: excludeAppointmentId,
         // Offer: only its visit dates, weekdays, hours and staff come back.
@@ -2163,7 +2049,6 @@ export default function BookingNow() {
     params.booking_id,
     selectedStaff,
     isReschedule,
-    slotMinutes,
     promotionId,
   ]);
 
@@ -2528,15 +2413,9 @@ export default function BookingNow() {
     }, [onHeaderBack]),
   );
 
-  // Only times still open, grouped by part of the day (past ones hidden).
-  const openSlotGroups = useMemo(
-    () =>
-      TIME_SLOT_CATEGORIES.map((category) => ({
-        category,
-        slots: sortedTimeSlots.filter(
-          (slot) => getSlotCategory(slot) === category && !isSlotDisabled(slot),
-        ),
-      })).filter((group) => group.slots.length > 0),
+  // Only times still open (past ones hidden), all in one row.
+  const openSlots = useMemo(
+    () => sortedTimeSlots.filter((slot) => !isSlotDisabled(slot)),
     // isSlotDisabled depends on the selected date and the salon clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sortedTimeSlots, selectedDate, salonClock, salonTimezone],
@@ -2551,20 +2430,21 @@ export default function BookingNow() {
     setVisibleMonth(selectedDate.startOf("month"));
   }, [selectedDate]);
 
-  // The strip starts on the salon's today.
-  const salonTodayKey = salonToday.format("YYYY-MM-DD");
   const isCurrentMonth = visibleMonth.isSame(salonToday, "month");
 
-  const stripDays = useMemo(() => {
-    const today = dayjs(salonTodayKey);
-    const start = isCurrentMonth ? today : visibleMonth.startOf("month");
-    const end = visibleMonth.endOf("month");
-    const days: dayjs.Dayjs[] = [];
-    for (let d = start; !d.isAfter(end, "day"); d = d.add(1, "day")) {
-      days.push(d);
-    }
-    return days;
-  }, [visibleMonth, isCurrentMonth, salonTodayKey]);
+  // Whole month as weeks (Sunday first); null = blank cell outside the month.
+  const monthWeeks = useMemo(() => {
+    const first = visibleMonth.startOf("month");
+    const cells: (dayjs.Dayjs | null)[] = Array.from(
+      { length: first.day() },
+      () => null,
+    );
+    for (let i = 0; i < first.daysInMonth(); i++) cells.push(first.add(i, "day"));
+    while (cells.length % 7 !== 0) cells.push(null);
+    const weeks: (dayjs.Dayjs | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+    return weeks;
+  }, [visibleMonth]);
 
   /** Show another month and pick its first open day (or just show it). */
   const changeMonth = (delta: 1 | -1) => {
@@ -2592,69 +2472,36 @@ export default function BookingNow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, selectedStaff, selectedStaffMember, staffMembers, businessHours]);
 
-  const dateStripRef = useRef<ScrollView>(null);
-  // "30 min slots ⌄" dropdown, placed under the link it opens from.
-  const intervalLinkRef = useRef<View>(null);
-  const [intervalMenu, setIntervalMenu] = useState<{
-    top: number;
-    right: number;
-  } | null>(null);
-  const openIntervalMenu = () => {
-    // measure (page coords), not measureInWindow: the latter is off by the
-    // status bar on edge-to-edge Android.
-    intervalLinkRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
-      setIntervalMenu({
-        top: pageY + h + moderateHeightScale(4),
-        right: Math.max(PAGE_PAD, windowWidth - (pageX + w)),
-      });
-    });
-  };
-
-  // Morning / Afternoon / Evening / Night tab; falls back to the picked
-  // time's period, then to the first period that has open times.
-  const [activePeriod, setActivePeriod] = useState<TimeSlotCategory | null>(
-    null,
-  );
-  const activeSlotGroup =
-    openSlotGroups.find((g) => g.category === activePeriod) ??
-    (selectedTimeSlot
-      ? openSlotGroups.find(
-          (g) => g.category === getSlotCategory(selectedTimeSlot),
-        )
-      : undefined) ??
-    openSlotGroups[0];
-
-  // A new day starts from its own first open period, not the last tab.
-  const selectedDayKey = selectedDate.format("YYYY-MM-DD");
-  useEffect(() => {
-    setActivePeriod(null);
-  }, [selectedDayKey]);
-
-  // Keep the picked day in view in the strip.
+  const slotRowRef = useRef<ScrollView>(null);
+  // Keep the picked time in view in the pill row (start of row otherwise).
   useEffect(() => {
     if (stepKey !== "time") return;
-    const index = stripDays.findIndex((d) => d.isSame(selectedDate, "day"));
+    const index = selectedTimeSlot
+      ? openSlots.indexOf(selectedTimeSlot)
+      : -1;
     if (index < 0) {
-      dateStripRef.current?.scrollTo({ x: 0, animated: false });
+      slotRowRef.current?.scrollTo({ x: 0, animated: false });
       return;
     }
     const timer = setTimeout(() => {
-      dateStripRef.current?.scrollTo({
-        x: Math.max(0, index * (DATE_CHIP_W + DATE_CHIP_GAP) - DATE_CHIP_W),
+      slotRowRef.current?.scrollTo({
+        x: Math.max(0, index * (SLOT_PILL_W + SLOT_GAP) - SLOT_PILL_W),
         animated: true,
       });
     }, 80);
     return () => clearTimeout(timer);
-  }, [stepKey, selectedDate, stripDays]);
+    // only re-centre when the list or step changes, not on every tap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepKey, openSlots]);
 
 
   const contentWidth = windowWidth - PAGE_PAD * 2;
   const staffTileWidth = Math.floor(
     (contentWidth - STAFF_TILE_GAP * 2) / 3,
   );
-  const slotWidth = Math.floor(
-    (contentWidth - SLOT_GAP * (SLOT_COLUMNS - 1)) / SLOT_COLUMNS,
-  );
+  const dayCell = Math.floor(contentWidth / 7);
+  const dayCircle = Math.min(dayCell - moderateWidthScale(8), widthScale(42));
+  const dayRowH = dayCircle + moderateHeightScale(8);
   const photoSize = Math.floor((contentWidth - PHOTO_GAP * 2) / 3);
 
   const showTotalBar = !isSubscriptionBooking && !isReschedule;
@@ -3414,124 +3261,97 @@ export default function BookingNow() {
     </>
   );
 
-  const renderPeriodIcon = (category: TimeSlotCategory) => {
-    switch (category) {
-      case "morning":
-        return (
-          <MorningIcon
-            width={moderateWidthScale(20)}
-            height={moderateHeightScale(14)}
-          />
-        );
-      case "afternoon":
-        return (
-          <MaterialIcons
-            name="wb-sunny"
-            size={moderateWidthScale(18)}
-            color={theme.darkGreen}
-          />
-        );
-      case "evening":
-        return (
-          <EveningIcon
-            width={moderateWidthScale(20)}
-            height={moderateHeightScale(11)}
-          />
-        );
-      case "night":
-        return (
-          <NightIcon
-            width={moderateWidthScale(16)}
-            height={moderateHeightScale(16)}
-          />
-        );
-    }
-  };
-
-  const renderDateStrip = () => (
-    <ScrollView
-      ref={dateStripRef}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.dateStrip}
-      contentContainerStyle={styles.dateStripContent}
-    >
-      {stripDays.map((day) => {
-        const isSelected = day.isSame(selectedDate, "day");
-        const isDisabled = isDateDisabled(day);
-        const isToday = day.isSame(salonToday, "day");
-        return (
-          <TouchableOpacity
-            key={day.format("YYYY-MM-DD")}
-            onPress={() => handleDateSelect(day)}
-            disabled={isDisabled}
-            activeOpacity={0.75}
-            style={[
-              styles.dateChip,
-              isSelected && styles.dateChipSelected,
-              isDisabled && styles.dateChipDisabled,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isDisabled
-                ? `${day.format("dddd, MMMM D")}, ${t("bkFlowClosed")}`
-                : day.format("dddd, MMMM D")
+  const renderMonthGrid = () => (
+    <View style={styles.calendar}>
+      <View style={styles.weekRow}>
+        {WEEKDAY_INDEXES.map((i) => (
+          <Text
+            key={i}
+            style={[styles.weekLabel, { width: dayCell }]}
+            numberOfLines={1}
+            importantForAccessibility="no"
+          >
+            {dayjs().day(i).format("ddd")}
+          </Text>
+        ))}
+      </View>
+      {monthWeeks.map((week, w) => (
+        <View key={w} style={styles.weekRow}>
+          {week.map((day, d) => {
+            if (!day) {
+              return (
+                <View
+                  key={`blank-${d}`}
+                  style={{ width: dayCell, height: dayRowH }}
+                />
+              );
             }
-            accessibilityState={{ selected: isSelected, disabled: isDisabled }}
-          >
-            <Text
-              style={[styles.dateChipDay, isSelected && styles.dateChipDayOn]}
-              numberOfLines={1}
-            >
-              {isToday ? t("bkFlowToday") : day.format("ddd")}
-            </Text>
-            <Text style={styles.dateChipNum}>{day.format("D")}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-  );
-
-  const renderPeriodTabs = () => (
-    <View style={styles.periodTabs} accessibilityRole="tablist">
-      {TIME_SLOT_CATEGORIES.map((category) => {
-        const hasSlots = openSlotGroups.some((g) => g.category === category);
-        const isSelected = activeSlotGroup?.category === category;
-        return (
-          <TouchableOpacity
-            key={category}
-            activeOpacity={0.7}
-            style={[styles.periodTab, !hasSlots && styles.periodTabDisabled]}
-            disabled={!hasSlots}
-            onPress={() => setActivePeriod(category)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isSelected, disabled: !hasSlots }}
-          >
-            <View style={styles.periodIcon}>{renderPeriodIcon(category)}</View>
-            <Text
-              style={[styles.periodText, isSelected && styles.periodTextSelected]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-            >
-              {t(PERIOD_LABEL_KEYS[category])}
-            </Text>
-            {isSelected ? <View style={styles.periodUnderline} /> : null}
-          </TouchableOpacity>
-        );
-      })}
+            const isSelected = day.isSame(selectedDate, "day");
+            const isDisabled = isDateDisabled(day);
+            const isToday = day.isSame(salonToday, "day");
+            const label = day.format("dddd, MMMM D");
+            return (
+              <TouchableOpacity
+                key={day.format("YYYY-MM-DD")}
+                onPress={() => handleDateSelect(day)}
+                disabled={isDisabled}
+                activeOpacity={0.7}
+                style={[styles.dayCell, { width: dayCell, height: dayRowH }]}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isDisabled
+                    ? `${label}, ${t("bkFlowClosed")}`
+                    : isToday
+                      ? `${t("bkFlowToday")}, ${label}`
+                      : label
+                }
+                accessibilityState={{
+                  selected: isSelected,
+                  disabled: isDisabled,
+                }}
+              >
+                <View
+                  style={[
+                    styles.dayCircle,
+                    {
+                      width: dayCircle,
+                      height: dayCircle,
+                      borderRadius: dayCircle / 2,
+                    },
+                    isToday && styles.dayCircleToday,
+                    isDisabled && styles.dayCircleOff,
+                    isSelected && styles.dayCircleOn,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayNum,
+                      isDisabled && styles.dayNumOff,
+                      isSelected && styles.dayNumOn,
+                    ]}
+                  >
+                    {day.format("D")}
+                  </Text>
+                  {isToday ? (
+                    <View
+                      style={[styles.todayDot, isSelected && styles.todayDotOn]}
+                    />
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 
   const renderSlots = () => {
     if (slotsLoading) {
       return (
-        <View style={styles.slotsGrid}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <View
-              key={`skeleton-${i}`}
-              style={[styles.slotSkeleton, { width: slotWidth }]}
-            />
+        <View style={[styles.slotRow, styles.slotRowContent]}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <View key={`skeleton-${i}`} style={styles.slotSkeleton} />
           ))}
         </View>
       );
@@ -3556,7 +3376,7 @@ export default function BookingNow() {
         </View>
       );
     }
-    if (openSlotGroups.length === 0) {
+    if (openSlots.length === 0) {
       return (
         <View style={styles.emptySlots}>
           <MaterialIcons
@@ -3579,18 +3399,21 @@ export default function BookingNow() {
       );
     }
     return (
-      <View style={styles.slotsGrid}>
-        {(activeSlotGroup?.slots ?? []).map((slot) => {
+      <ScrollView
+        ref={slotRowRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.slotRow}
+        contentContainerStyle={styles.slotRowContent}
+        accessibilityRole="radiogroup"
+      >
+        {openSlots.map((slot) => {
           const isSelected = selectedTimeSlot === slot;
           return (
             <TouchableOpacity
               key={slot}
               activeOpacity={0.75}
-              style={[
-                styles.slotBtn,
-                { width: slotWidth },
-                isSelected && styles.slotBtnSelected,
-              ]}
+              style={[styles.slotBtn, isSelected && styles.slotBtnSelected]}
               onPress={() => handleSlotSelect(slot)}
               accessibilityRole="radio"
               accessibilityState={{
@@ -3609,7 +3432,7 @@ export default function BookingNow() {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
     );
   };
 
@@ -3622,6 +3445,9 @@ export default function BookingNow() {
 
       <View style={styles.section}>
         <View style={styles.monthNav}>
+          <Text style={styles.monthNavText} accessibilityRole="header">
+            {visibleMonth.format("MMMM YYYY")}
+          </Text>
           <TouchableOpacity
             onPress={() => changeMonth(-1)}
             disabled={isCurrentMonth}
@@ -3637,9 +3463,6 @@ export default function BookingNow() {
               color={theme.darkGreen}
             />
           </TouchableOpacity>
-          <Text style={styles.monthNavText} accessibilityRole="header">
-            {visibleMonth.format("MMMM YYYY")}
-          </Text>
           <TouchableOpacity
             onPress={() => changeMonth(1)}
             style={styles.monthNavBtn}
@@ -3654,7 +3477,7 @@ export default function BookingNow() {
             />
           </TouchableOpacity>
         </View>
-        {renderDateStrip()}
+        {renderMonthGrid()}
         <Text style={styles.timezone}>{getTimezoneText()}</Text>
       </View>
 
@@ -3663,30 +3486,8 @@ export default function BookingNow() {
           <Text style={[styles.timeHeaderTitle, styles.flexShrink]}>
             {t("bkFlowAvailableTimes")}
           </Text>
-          <TouchableOpacity
-            ref={intervalLinkRef}
-            style={styles.intervalLink}
-            onPress={openIntervalMenu}
-            activeOpacity={0.6}
-            hitSlop={{ top: 8, bottom: 8, left: 12, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel={t("bkFlowSlotLength", { count: slotMinutes })}
-            accessibilityState={{ expanded: intervalMenu != null }}
-          >
-            <Text style={styles.intervalLinkText}>
-              {t("bkFlowSlotLength", { count: slotMinutes })}
-            </Text>
-            <MaterialIcons
-              name={intervalMenu ? "expand-less" : "expand-more"}
-              size={moderateWidthScale(18)}
-              color={theme.orangeBrownText}
-            />
-          </TouchableOpacity>
         </View>
 
-        {!slotsLoading && !slotsError && openSlotGroups.length > 0
-          ? renderPeriodTabs()
-          : null}
         {renderSlots()}
       </View>
     </>
@@ -4168,71 +3969,6 @@ export default function BookingNow() {
             <Text style={styles.anyoneHintText}>{t("bkFlowAnyoneHint")}</Text>
           </View>
         </View>
-      </Modal>
-
-      <Modal
-        visible={intervalMenu != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIntervalMenu(null)}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFillObject}
-          onPress={() => setIntervalMenu(null)}
-          accessibilityLabel={t("close")}
-        />
-        {intervalMenu ? (
-          <View
-            style={[
-              styles.menu,
-              {
-                top: intervalMenu.top,
-                right: intervalMenu.right,
-              },
-            ]}
-            accessibilityRole="menu"
-          >
-            <View style={styles.menuInner}>
-              {SLOT_MINUTE_OPTIONS.map((minutes, index) => {
-                const isSelected = slotMinutes === minutes;
-                return (
-                  <TouchableOpacity
-                    key={minutes}
-                    activeOpacity={0.7}
-                    style={[
-                      styles.menuItem,
-                      index > 0 && styles.menuItemBorder,
-                      isSelected && styles.menuItemOn,
-                    ]}
-                    onPress={() => {
-                      setIntervalMenu(null);
-                      if (minutes === slotMinutes) return;
-                      setSlotMinutes(minutes);
-                      setSelectedTimeSlotState(null);
-                      dispatch(setSelectedTimeSlot(null));
-                      dispatch(setAssignedStaffId(null));
-                    }}
-                    accessibilityRole="menuitem"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={[styles.menuText, isSelected && styles.menuTextOn]}
-                    >
-                      {t("bkFlowSlotLength", { count: minutes })}
-                    </Text>
-                    {isSelected ? (
-                      <MaterialIcons
-                        name="check"
-                        size={moderateWidthScale(18)}
-                        color={theme.selectCard}
-                      />
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
       </Modal>
 
       <OutcomeConfirmSheet
