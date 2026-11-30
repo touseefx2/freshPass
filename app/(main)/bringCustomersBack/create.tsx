@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -47,9 +48,12 @@ import {
 import {
   EditorDateSheet,
   EditorOptionSheet,
-  EditorTimeSheet,
+  WheelTimePickerSheet,
 } from "@/src/components/masterClasses/editorSheets";
-import { formatClassTime } from "@/src/utils/masterClassHelpers";
+import {
+  formatClassTime,
+  isClassDateTimeInFuture,
+} from "@/src/utils/masterClassHelpers";
 import { PromotionInfoNote } from "@/src/components/promotions/ownerParts";
 import {
   CAMPAIGN_DETAIL_ROUTE,
@@ -168,6 +172,12 @@ export default function CampaignCreateScreen() {
   const [services, setServices] = useState<OwnerBookingService[]>([]);
   const [staff, setStaff] = useState<OwnerBookingStaff[]>([]);
   const [timeZone, setTimeZone] = useState<string | null>(null);
+  /** The wheel shows every time; a passed one today is refused with a message. */
+  const timeIsAhead = (date: string | null, time: string) => {
+    if (!date || isClassDateTimeInFuture(date, time, timeZone)) return true;
+    Alert.alert(t("mcErrorFutureDateTime"), t("mcPastTimeMessage"));
+    return false;
+  };
   const [templates, setTemplates] = useState<CampaignTemplates | null>(null);
   const [offers, setOffers] = useState<Promotion[]>([]);
 
@@ -1306,12 +1316,11 @@ export default function CampaignCreateScreen() {
         }}
         onClose={() => setSheet(null)}
       />
-      <EditorTimeSheet
+      <WheelTimePickerSheet
         visible={sheet === "bookByTime"}
         value={offerForm.bookByTime}
-        date={offerForm.bookByDate}
-        timeZone={timeZone}
         onConfirm={(time) => {
+          if (!timeIsAhead(offerForm.bookByDate, time)) return;
           setOffer("bookByTime", time);
           setSheet(null);
         }}
@@ -1365,12 +1374,11 @@ export default function CampaignCreateScreen() {
         }}
         onClose={() => setSheet(null)}
       />
-      <EditorTimeSheet
+      <WheelTimePickerSheet
         visible={sheet === "scheduleTime"}
         value={scheduleTime}
-        date={scheduleDate}
-        timeZone={timeZone}
         onConfirm={(time) => {
+          if (!timeIsAhead(scheduleDate, time)) return;
           setScheduleTime(time);
           setSheet(null);
           setConfirm("schedule");
