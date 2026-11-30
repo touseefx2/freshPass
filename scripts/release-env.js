@@ -51,6 +51,13 @@ function printBuildEnv(env) {
 /** Channel baked into native config by the last prebuild (null if not found). */
 function nativeChannel(file) {
   if (!fs.existsSync(file)) return null;
+  // Xcode stores Expo.plist inside the built .app as a BINARY plist — read it with plutil.
+  if (file.endsWith(".plist") && process.platform === "darwin") {
+    const r = spawnSync("plutil", ["-extract", "EXUpdatesRequestHeaders.expo-channel-name", "raw", file], {
+      encoding: "utf8",
+    });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
   const text = fs.readFileSync(file, "utf8");
   const m =
     text.match(/expo-channel-name&quot;:&quot;([a-z]+)&quot;/) || // AndroidManifest.xml
