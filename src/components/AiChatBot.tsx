@@ -670,6 +670,7 @@ const AiChatBot: React.FC = () => {
     userRole,
     isGuest,
     accessToken,
+    id: userId,
     name: userName,
     location: userLocation,
   } = useAppSelector((state) => state.user);
@@ -881,7 +882,9 @@ const AiChatBot: React.FC = () => {
         sessionId,
         messageText,
         null,
-        !isGuest && accessToken ? userName : null,
+        !isGuest && accessToken && userId != null
+          ? { id: userId, name: userName ?? "" }
+          : null,
         userLocation?.lat ?? null,
         userLocation?.long ?? null,
         (token: string) => {
@@ -904,6 +907,7 @@ const AiChatBot: React.FC = () => {
       t,
       isGuest,
       accessToken,
+      userId,
       userName,
       userLocation?.lat,
       userLocation?.long,

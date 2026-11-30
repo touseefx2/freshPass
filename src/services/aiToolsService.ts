@@ -739,7 +739,7 @@ export class AiToolsService {
     sessionId: string,
     message: string,
     businessId: string | null,
-    userName: string | null,
+    chatUser: { id: number; name: string } | null,
     latitude: number | null,
     longitude: number | null,
     onToken: (token: string) => void,
@@ -773,10 +773,11 @@ export class AiToolsService {
       formData.append("business_id", businessId);
     }
 
-    // Logged-in user's name — Freshy uses it for appointment lookups; guests send none
-    const trimmedUserName = userName?.trim();
-    if (trimmedUserName) {
-      formData.append("user_name", trimmedUserName);
+    // Logged-in user: user_id = appointment lookups, user_name = greeting only.
+    // Guests send neither, so Freshy asks them to log in.
+    if (chatUser) {
+      formData.append("user_id", String(chatUser.id));
+      formData.append("user_name", chatUser.name.trim());
     }
 
     // Saved app location (same as Home/Deals) — never asks permission here
@@ -794,7 +795,10 @@ export class AiToolsService {
       if (businessId && businessId.trim() !== "") {
         bodyObj.business_id = businessId;
       }
-      if (trimmedUserName) bodyObj.user_name = trimmedUserName;
+      if (chatUser) {
+        bodyObj.user_id = chatUser.id;
+        bodyObj.user_name = chatUser.name.trim();
+      }
       if (hasLocation) {
         bodyObj.latitude = latitude;
         bodyObj.longitude = longitude;
