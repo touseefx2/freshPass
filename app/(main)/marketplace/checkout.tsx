@@ -14,7 +14,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -520,6 +520,7 @@ export default function MarketplaceCheckoutScreen() {
 
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: "FreshPass",
+        link: { display: PaymentSheet.LinkDisplay.NEVER },
         customerId: result.customerId,
         customerSessionClientSecret: result.customerSessionClientSecret,
         paymentIntentClientSecret: result.paymentIntentClientSecret,

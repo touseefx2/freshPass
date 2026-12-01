@@ -16,7 +16,7 @@ import {
 import { usePreventRemove } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
@@ -530,6 +530,7 @@ export default function ViewAndPayScreen() {
       await setStripeAccount(sheet.connectedAccountId ?? null);
       const config: Record<string, unknown> = {
         merchantDisplayName: sheet.merchantName,
+        link: { display: PaymentSheet.LinkDisplay.NEVER },
         customerId: sheet.customer,
         allowsDelayedPaymentMethods: false,
         defaultBillingDetails: {

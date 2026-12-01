@@ -19,6 +19,7 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import AppImage from "@/src/components/AppImage";
+import AppVersionLabel from "@/src/components/AppVersionLabel";
 import {
   ManagementTileGrid,
   type ManagementTile,
@@ -487,6 +488,7 @@ export default function SoloProfileView({
           styles={styles}
         />
       </View>
+      <AppVersionLabel />
     </ScrollView>
   );
 }

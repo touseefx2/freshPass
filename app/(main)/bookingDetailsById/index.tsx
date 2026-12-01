@@ -43,7 +43,7 @@ import {
   appointmentsEndpoints,
   chatEndpoints,
 } from "@/src/services/endpoints";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import {
   fetchAppointmentPaymentSheetParams,
   getStripeModeHeaders,
@@ -2137,6 +2137,7 @@ export default function BookingDetailsById() {
 
         const paymentConfig: any = {
           merchantDisplayName: "Fresh Pass",
+          link: { display: PaymentSheet.LinkDisplay.NEVER },
           customerId: customer,
           allowsDelayedPaymentMethods: false,
           defaultBillingDetails: {

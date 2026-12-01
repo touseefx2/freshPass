@@ -39,6 +39,7 @@ import {
 import SoloProfileView from "@/src/components/SoloProfileView";
 import BusinessManagementGrid from "@/src/components/BusinessManagementGrid";
 import AppImage from "@/src/components/AppImage";
+import AppVersionLabel from "@/src/components/AppVersionLabel";
 import { resolveApiImageUrl } from "@/src/utils/media";
 
 const CARD_WIDTH_PERCENT = "48%";
@@ -1105,6 +1106,7 @@ export default function AccountScreen() {
               );
             })}
           </View>
+          <AppVersionLabel />
         </ScrollView>
 
         <BuyBusinessPlanModal
@@ -1243,6 +1245,7 @@ export default function AccountScreen() {
             );
           })}
         </View>
+        <AppVersionLabel />
       </ScrollView>
 
       <BuyBusinessPlanModal

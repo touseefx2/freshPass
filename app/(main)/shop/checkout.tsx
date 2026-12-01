@@ -55,7 +55,7 @@ import {
   useStripeAccount,
   startProductCheckout,
 } from "@/src/services/stripeService";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import { isPaymentsEnabled } from "@/src/utils/paymentsEnabled";
 
 /** Shop flow: 1 product (productDetail) → 2 delivery → 3 review & pay. */
@@ -457,6 +457,7 @@ export default function ShopCheckoutScreen() {
 
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: "FreshPass",
+        link: { display: PaymentSheet.LinkDisplay.NEVER },
         customerId: result.customerId,
         customerSessionClientSecret: result.customerSessionClientSecret,
         paymentIntentClientSecret: result.paymentIntentClientSecret,

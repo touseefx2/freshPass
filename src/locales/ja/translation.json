@@ -6706,5 +6706,10 @@
   "tzMountainPhoenix": "山岳部時間・夏時間なし（フェニックス）",
   "tzPacificLosAngeles": "太平洋時間（ロサンゼルス）",
   "tzAlaskaAnchorage": "アラスカ時間（アンカレッジ）",
-  "tzHawaiiHonolulu": "ハワイ時間（ホノルル）"
+  "tzHawaiiHonolulu": "ハワイ時間（ホノルル）",
+  "otaUpdateReady": "新しいアップデートの準備ができました",
+  "otaUpdateRestart": "再起動",
+  "otaUpdateDismiss": "閉じる",
+  "appVersionLabel": "バージョン {{version}}",
+  "appUpdateLabel": "アップデート {{date}}"
 }

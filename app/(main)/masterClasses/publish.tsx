@@ -16,7 +16,7 @@ import {
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import * as Haptics from "expo-haptics";
 import StackHeader from "@/src/components/StackHeader";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
@@ -336,6 +336,7 @@ export default function PublishClassScreen() {
       await ensureStripeReady();
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: "FreshPass",
+        link: { display: PaymentSheet.LinkDisplay.NEVER },
         paymentIntentClientSecret: sheet.paymentIntentClientSecret,
         ...(sheet.customerId ? { customerId: sheet.customerId } : {}),
         ...(sheet.customerSessionClientSecret

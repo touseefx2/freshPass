@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import { useTranslation } from "react-i18next";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useTheme, useAppDispatch, useAppSelector } from "@/src/hooks/hooks";
@@ -329,6 +329,7 @@ export default function TipYourProScreen() {
 
         const paymentConfig: Record<string, unknown> = {
           merchantDisplayName: sheetData.recipient.name,
+          link: { display: PaymentSheet.LinkDisplay.NEVER },
           customerId: sheetData.customer,
           paymentIntentClientSecret: sheetData.paymentIntent,
           allowsDelayedPaymentMethods: false,

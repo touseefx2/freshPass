@@ -6709,5 +6709,10 @@
   "tzMountainPhoenix": "Mountain Time, no DST (Phoenix)",
   "tzPacificLosAngeles": "Pacific Time (Los Angeles)",
   "tzAlaskaAnchorage": "Alaska Time (Anchorage)",
-  "tzHawaiiHonolulu": "Hawaii Time (Honolulu)"
+  "tzHawaiiHonolulu": "Hawaii Time (Honolulu)",
+  "otaUpdateReady": "New update ready",
+  "otaUpdateRestart": "Restart",
+  "otaUpdateDismiss": "Dismiss",
+  "appVersionLabel": "Version {{version}}",
+  "appUpdateLabel": "Update {{date}}"
 }

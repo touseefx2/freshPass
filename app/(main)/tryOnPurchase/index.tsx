@@ -22,7 +22,7 @@ import {
   ensureStripeReady,
   fetchAiToolsPaymentSheetParams,
 } from "@/src/services/stripeService";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import {
   purchaseAndVerifyIosIap,
   resolveIosAppleProductId,
@@ -459,6 +459,7 @@ export default function TryOnPurchase() {
 
     const paymentConfig: Record<string, unknown> = {
       merchantDisplayName: "Fresh Pass",
+      link: { display: PaymentSheet.LinkDisplay.NEVER },
       customerId: customer,
       allowsDelayedPaymentMethods: false,
       defaultBillingDetails: {

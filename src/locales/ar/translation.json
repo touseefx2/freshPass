@@ -6934,5 +6934,10 @@
   "tzMountainPhoenix": "التوقيت الجبلي، بدون توقيت صيفي (فينيكس)",
   "tzPacificLosAngeles": "توقيت المحيط الهادئ (لوس أنجلوس)",
   "tzAlaskaAnchorage": "توقيت ألاسكا (أنكوريج)",
-  "tzHawaiiHonolulu": "توقيت هاواي (هونولولو)"
+  "tzHawaiiHonolulu": "توقيت هاواي (هونولولو)",
+  "otaUpdateReady": "تحديث جديد جاهز",
+  "otaUpdateRestart": "إعادة التشغيل",
+  "otaUpdateDismiss": "إغلاق",
+  "appVersionLabel": "الإصدار {{version}}",
+  "appUpdateLabel": "تحديث {{date}}"
 }

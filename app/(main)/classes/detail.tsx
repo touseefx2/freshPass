@@ -11,7 +11,7 @@ import {
   useRouter,
 } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
@@ -319,6 +319,7 @@ export default function ClassDetailScreen() {
       await setStripeAccount(sheet.connectedAccountId);
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: "FreshPass",
+        link: { display: PaymentSheet.LinkDisplay.NEVER },
         // Stripe rejects an empty customer: only pass what the server sent
         ...(sheet.customerId ? { customerId: sheet.customerId } : {}),
         ...(sheet.customerSessionClientSecret

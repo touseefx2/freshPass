@@ -31,7 +31,7 @@ import { Feather, MaterialIcons, Octicons } from "@expo/vector-icons";
 import Button from "@/src/components/button";
 import { resetToDashboardHome } from "@/src/utils/navigation";
 import StackHeader from "@/src/components/StackHeader";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import {
   fetchPaymentSheetParams,
   useStripeAccount,
@@ -640,6 +640,7 @@ function CheckoutSubscriptionContent() {
         // Step 2: Initialize payment sheet
         const paymentConfig: any = {
           merchantDisplayName: "Fresh Pass",
+          link: { display: PaymentSheet.LinkDisplay.NEVER },
           customerId: customer,
           allowsDelayedPaymentMethods: false,
           defaultBillingDetails: {

@@ -27,7 +27,7 @@ import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import { ApiService } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { appointmentsEndpoints, resolveAppointmentStaffId } from "@/src/services/endpoints";
-import { useStripe } from "@stripe/stripe-react-native";
+import { PaymentSheet, useStripe } from "@stripe/stripe-react-native";
 import {
   getStripeModeHeaders,
   pollAppointmentCheckoutStatus,
@@ -1687,6 +1687,7 @@ function CheckoutContent() {
 
           const paymentConfig: any = {
             merchantDisplayName: "Fresh Pass",
+            link: { display: PaymentSheet.LinkDisplay.NEVER },
             customerId: customer,
             allowsDelayedPaymentMethods: false,
             defaultBillingDetails: {
@@ -2044,6 +2045,7 @@ function CheckoutContent() {
           try {
             const paymentConfig: any = {
               merchantDisplayName: "Fresh Pass",
+              link: { display: PaymentSheet.LinkDisplay.NEVER },
               customerId: customer,
               setupIntentClientSecret: setupIntent,
               defaultBillingDetails: {

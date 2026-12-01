@@ -23,6 +23,7 @@ import IapRecoveryHandler from "@/src/components/IapRecoveryHandler";
 import ActionLoader from "@/src/components/actionLoader";
 import OnboardingHandler from "@/src/components/OnboardingHandler";
 import ForceUpdateHandler from "@/src/components/ForceUpdateHandler";
+import OtaUpdateBanner from "@/src/components/OtaUpdateBanner";
 import MaintenanceModeHandler from "@/src/components/MaintenanceModeHandler";
 import FirebaseMonitoringHandler from "@/src/components/FirebaseMonitoringHandler";
 import GuestModeModal from "@/src/components/guestModeModal";
@@ -153,6 +154,7 @@ export default function RootLayout() {
                     <BusinessPlanPurchasedCongratsModalHandler />
                     <BusinessPlansModalHandler />
                     <ModeSwitchModalHandler />
+                    <OtaUpdateBanner />
                     <ForceUpdateHandler />
                     <MaintenanceModeHandler />
                     <FirebaseMonitoringHandler />

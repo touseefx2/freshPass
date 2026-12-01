@@ -6757,5 +6757,10 @@
   "tzMountainPhoenix": "Hora de la Montaña, sin horario de verano (Phoenix)",
   "tzPacificLosAngeles": "Hora del Pacífico (Los Ángeles)",
   "tzAlaskaAnchorage": "Hora de Alaska (Anchorage)",
-  "tzHawaiiHonolulu": "Hora de Hawái (Honolulu)"
+  "tzHawaiiHonolulu": "Hora de Hawái (Honolulu)",
+  "otaUpdateReady": "Nueva actualización lista",
+  "otaUpdateRestart": "Reiniciar",
+  "otaUpdateDismiss": "Cerrar",
+  "appVersionLabel": "Versión {{version}}",
+  "appUpdateLabel": "Actualización {{date}}"
 }
