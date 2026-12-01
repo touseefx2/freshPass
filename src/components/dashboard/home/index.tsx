@@ -50,6 +50,7 @@ import {
 } from "@/src/services/api";
 import type { UserAffiliationFields } from "@/src/types/affiliation";
 import Logger from "@/src/services/logger";
+import { subscribeToAppointmentChanges } from "@/src/services/appointmentChangeEvents";
 import {
   consumeAwaitingOutcomeScroll,
   subscribeToAwaitingOutcomeScroll,
@@ -489,6 +490,8 @@ export default function HomeScreen() {
           handleFetchUserStatus();
           dispatch(fetchNotificationUnreadCount());
           handleFetchChatUnreadCount();
+          // Pro home counts/lists: bookings made while the app was in background
+          setBusinessHomeRefreshKey((key) => key + 1);
         }
       },
     );
@@ -497,6 +500,16 @@ export default function HomeScreen() {
       subscription.remove();
     };
   }, []);
+
+  // New / cancelled / completed booking (push or own write) → reload pro home
+  // counts + appointment list while the home screen stays open.
+  useEffect(() => {
+    if (userRole !== "business" && userRole !== "staff") return;
+    return subscribeToAppointmentChanges(() => {
+      setBusinessHomeRefreshKey((key) => key + 1);
+      handleFetchAwaitingOutcome();
+    });
+  }, [userRole]);
 
   useFocusEffect(
     useCallback(() => {
