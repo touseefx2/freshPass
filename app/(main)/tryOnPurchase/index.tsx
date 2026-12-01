@@ -460,7 +460,7 @@ export default function TryOnPurchase() {
     const paymentConfig: Record<string, unknown> = {
       merchantDisplayName: "Fresh Pass",
       customerId: customer,
-      allowsDelayedPaymentMethods: true,
+      allowsDelayedPaymentMethods: false,
       defaultBillingDetails: {
         name: user.name || undefined,
         email: user.email || undefined,

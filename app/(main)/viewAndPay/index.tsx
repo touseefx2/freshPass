@@ -531,7 +531,7 @@ export default function ViewAndPayScreen() {
       const config: Record<string, unknown> = {
         merchantDisplayName: sheet.merchantName,
         customerId: sheet.customer,
-        allowsDelayedPaymentMethods: true,
+        allowsDelayedPaymentMethods: false,
         defaultBillingDetails: {
           name: user.name || undefined,
           email: user.email || undefined,

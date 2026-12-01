@@ -540,7 +540,7 @@ export default function TipSection({
           merchantDisplayName: sheetData.recipient.name,
           customerId: sheetData.customer,
           paymentIntentClientSecret: sheetData.paymentIntent,
-          allowsDelayedPaymentMethods: true,
+          allowsDelayedPaymentMethods: false,
           defaultBillingDetails: {
             name: user.name || undefined,
             email: user.email || undefined,

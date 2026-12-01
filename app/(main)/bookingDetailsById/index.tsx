@@ -2138,7 +2138,7 @@ export default function BookingDetailsById() {
         const paymentConfig: any = {
           merchantDisplayName: "Fresh Pass",
           customerId: customer,
-          allowsDelayedPaymentMethods: true,
+          allowsDelayedPaymentMethods: false,
           defaultBillingDetails: {
             name: user.name || undefined,
             email: user.email || undefined,

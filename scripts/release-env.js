@@ -143,9 +143,13 @@ function printOtaTarget(channel, runtime) {
   console.log("");
   console.log("   📲 OTA for this build (after it is on Play / App Store / TestFlight / shared):");
   console.log(`      Channel        ${channel}`);
-  console.log(`      OTA version    ${runtime}`);
+  console.log(`      OTA version    ${runtime || "❓ could not read it from the build"}`);
   console.log(`      Send with      ${cmd ? `${cmd} -- "message"` : "❓ unknown channel — no OTA will reach it"}`);
-  console.log(`      app.json must  "version": "${runtime}" when you send the OTA`);
+  if (!runtime) {
+    console.log("      app.json must  ❓ unknown — check by hand before sending an OTA (= app.json version when this build was made)");
+  } else {
+    console.log(`      app.json must  "version": "${runtime}" when you send the OTA`);
+  }
   if (appVersion && runtime) {
     console.log(
       appVersion === runtime
