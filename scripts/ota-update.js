@@ -72,7 +72,7 @@ if (!message) fail(`Add a message: npm run update:${process.argv[2]} -- "what ch
 
 const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8"));
 console.log(
-  `\n🚀 OTA → ${target.channel} channel | app version ${appJson.expo.version} | API ${env.EXPO_PUBLIC_API_BASE_URL}\n`,
+  `\n🚀 OTA → ${target.channel} channel | OTA version ${typeof appJson.expo.runtimeVersion === "string" ? appJson.expo.runtimeVersion : appJson.expo.version} | API ${env.EXPO_PUBLIC_API_BASE_URL}\n`,
 );
 
 // 12-01: an update:prod shipped DEV URLs to live users. EXPO_PUBLIC_* values

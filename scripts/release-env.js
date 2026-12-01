@@ -138,7 +138,9 @@ function printOtaTarget(channel, runtime) {
     channel === "production" ? "npm run update:prod" : channel === "development" ? "npm run update:dev" : null;
   let appVersion = null;
   try {
-    appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8")).expo.version;
+    // OTA version = pinned expo.runtimeVersion (string), else expo.version (appVersion policy)
+    const expo = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8")).expo;
+    appVersion = typeof expo.runtimeVersion === "string" ? expo.runtimeVersion : expo.version;
   } catch {}
   console.log("");
   console.log("   📲 OTA for this build (after it is on Play / App Store / TestFlight / shared):");
@@ -148,13 +150,13 @@ function printOtaTarget(channel, runtime) {
   if (!runtime) {
     console.log("      app.json must  ❓ unknown — check by hand before sending an OTA (= app.json version when this build was made)");
   } else {
-    console.log(`      app.json must  "version": "${runtime}" when you send the OTA`);
+    console.log(`      app.json must  "runtimeVersion": "${runtime}" when you send the OTA`);
   }
   if (appVersion && runtime) {
     console.log(
       appVersion === runtime
-        ? `      app.json now   "${appVersion}" ✅ an OTA sent now reaches this build`
-        : `      app.json now   "${appVersion}" ⚠️  an OTA sent now will NOT reach this build (set app.json version to "${runtime}" first)`,
+        ? `      app.json OTA   "${appVersion}" ✅ an OTA sent now reaches this build`
+        : `      app.json OTA   "${appVersion}" ⚠️  an OTA sent now will NOT reach this build (set app.json runtimeVersion to "${runtime}" first)`,
     );
   }
   console.log("");
