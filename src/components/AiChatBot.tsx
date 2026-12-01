@@ -21,7 +21,8 @@ import {
   Image,
   BackHandler,
 } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Reanimated, { useAnimatedStyle } from "react-native-reanimated";
 import { useTheme, useAppDispatch, useAppSelector } from "@/src/hooks/hooks";
 import { useTranslation } from "react-i18next";
 import { Theme } from "@/src/theme/colors";
@@ -977,6 +978,13 @@ const AiChatBot: React.FC = () => {
     }
   }, [lastMessageText, isStreaming]);
 
+  // Keyboard height is negative while open (0 → -K)
+  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+  const chatBoxBottomGap = moderateHeightScale(chatBottomOffset) + bottomInset;
+  const keyboardPadStyle = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(-keyboardHeight.value - chatBoxBottomGap, 0),
+  }));
+
   const chatBoxAnimStyle = {
     opacity: chatBoxAnim,
     transform: [
@@ -1019,17 +1027,10 @@ const AiChatBot: React.FC = () => {
         <Animated.View
           style={[styles.chatBoxContainer, chatBoxAnimStyle, styles.shadow]}
         >
-          {/* Offset = the chat box's top edge on screen, so only the part the
-              keyboard really covers is padded (works on Android too). */}
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior="padding"
-            keyboardVerticalOffset={
-              SCREEN_HEIGHT * 0.25 -
-              moderateHeightScale(chatBottomOffset) -
-              bottomInset
-            }
-          >
+          {/* Pad only the part of the box the keyboard covers: keyboard height
+              minus the gap under the box. Uses the real keyboard height, not
+              screen-height math (that was off on Android edge-to-edge). */}
+          <Reanimated.View style={[{ flex: 1 }, keyboardPadStyle]}>
             <View style={styles.chatHeader}>
               <View style={styles.headerLeft}>
                 <View style={styles.aiAvatarHeader}>
@@ -1172,7 +1173,7 @@ const AiChatBot: React.FC = () => {
                 onRequestDataSharingConsent={handleRequestVoiceConsent}
               />
             )}
-          </KeyboardAvoidingView>
+          </Reanimated.View>
         </Animated.View>
       )}
 
