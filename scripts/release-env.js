@@ -17,6 +17,25 @@ const { spawnSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const DEV_HOSTS = ["dev.getfreshpass.com", "dev-ai.getfreshpass.com"];
+// Only in LIVE bundles. Found inside a DEV bundle = half-live bundle from a stale Metro cache.
+const LIVE_ONLY_URLS = ["https://ai.getfreshpass.com/"];
+
+/** Metro transform cache: EXPO_PUBLIC_* values are baked into it (12-01 OTA incident). */
+function clearMetroCache() {
+  const targets = [path.join(ROOT, "node_modules/.cache")];
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (name.startsWith("metro-") || name.startsWith("haste-map")) targets.push(path.join(os.tmpdir(), name));
+  }
+  for (const dir of targets) {
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log("🧹 Metro cache deleted (bundle will be built fresh from the current .env)");
+}
+
+/** DEV bundle that still has live-only URLs → mixed env. Returns the URL or null. */
+function liveUrlInDevBundle(text) {
+  return LIVE_ONLY_URLS.find((u) => text.includes(u)) || null;
+}
 
 function fail(message) {
   console.error(`\n❌ ${message}\n`);
@@ -73,6 +92,9 @@ function checkBundleText(text, env, where) {
   if (!env.isDev) {
     const dev = DEV_HOSTS.find((h) => text.includes(`https://${h}/`));
     if (dev) fail(`${where}: LIVE build but JS bundle contains ${dev}. Do NOT upload.`);
+  } else {
+    const live = liveUrlInDevBundle(text);
+    if (live) fail(`${where}: DEV build but JS bundle contains ${live} (half live, stale Metro cache). Do NOT share.`);
   }
   console.log(`✅ ${where}: JS bundle uses ${env.api}`);
 }
@@ -81,6 +103,57 @@ function run(cmd, args, cwd = ROOT) {
   console.log(`\n▶ ${cmd} ${args.join(" ")}\n`);
   const result = spawnSync(cmd, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
   if (result.status !== 0) fail(`Command failed: ${cmd} ${args.join(" ")}`);
+}
+
+/** OTA runtime version baked into the build (= app.json "version" at build time). */
+function iosRuntimeVersion(expoPlist) {
+  const r = spawnSync("plutil", ["-extract", "EXUpdatesRuntimeVersion", "raw", expoPlist]);
+  return r.status === 0 ? r.stdout.toString().trim() : null;
+}
+
+function androidRuntimeVersion(file, isAab) {
+  if (isAab) {
+    const pb = (spawnSync("unzip", ["-p", file, "base/resources.pb"], { maxBuffer: 256 * 1024 * 1024 }).stdout || Buffer.alloc(0)).toString("latin1");
+    const i = pb.indexOf("expo_runtime_version");
+    const m = i >= 0 ? pb.slice(i, i + 300).match(/(\d+\.\d+\.\d+)/) : null;
+    return m ? m[1] : null;
+  }
+  // APK: compiled resources.arsc — ask aapt2 from the newest SDK build-tools
+  const bt = path.join(os.homedir(), "Library/Android/sdk/build-tools");
+  const versions = fs.existsSync(bt) ? fs.readdirSync(bt).sort() : [];
+  const aapt2 = versions.length ? path.join(bt, versions[versions.length - 1], "aapt2") : null;
+  if (!aapt2 || !fs.existsSync(aapt2)) return null;
+  const out = (spawnSync(aapt2, ["dump", "resources", file], { maxBuffer: 256 * 1024 * 1024 }).stdout || "").toString();
+  const i = out.indexOf("string/expo_runtime_version");
+  const m = i >= 0 ? out.slice(i, i + 300).match(/"(\d+\.\d+\.\d+)"/) : null;
+  return m ? m[1] : null;
+}
+
+/**
+ * After the build is live: which OTA command reaches it, and which app.json
+ * "version" that command must be run with.
+ */
+function printOtaTarget(channel, runtime) {
+  const cmd =
+    channel === "production" ? "npm run update:prod" : channel === "development" ? "npm run update:dev" : null;
+  let appVersion = null;
+  try {
+    appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8")).expo.version;
+  } catch {}
+  console.log("");
+  console.log("   📲 OTA for this build (after it is on Play / App Store / TestFlight / shared):");
+  console.log(`      Channel        ${channel}`);
+  console.log(`      OTA version    ${runtime}`);
+  console.log(`      Send with      ${cmd ? `${cmd} -- "message"` : "❓ unknown channel — no OTA will reach it"}`);
+  console.log(`      app.json must  "version": "${runtime}" when you send the OTA`);
+  if (appVersion && runtime) {
+    console.log(
+      appVersion === runtime
+        ? `      app.json now   "${appVersion}" ✅ an OTA sent now reaches this build`
+        : `      app.json now   "${appVersion}" ⚠️  an OTA sent now will NOT reach this build (set app.json version to "${runtime}" first)`,
+    );
+  }
+  console.log("");
 }
 
 /**
@@ -117,6 +190,9 @@ function verifyLatestIosArchive() {
   const isDev = Boolean(devHost);
   const api = isDev ? `https://${devHost}/` : "https://getfreshpass.com/";
   if (!isDev && !text.includes(api)) fail("Could not find the FreshPass API in the archive JS bundle");
+  if (isDev && liveUrlInDevBundle(text)) {
+    fail(`DEV archive but JS bundle also contains ${liveUrlInDevBundle(text)} (half live, stale Metro cache). Run npm run ios:sync, then archive again. Do NOT upload.`);
+  }
   const expectedChannel = isDev ? "development" : "production";
   const channel = nativeChannel(path.join(latest.app, "Expo.plist"));
 
@@ -124,6 +200,7 @@ function verifyLatestIosArchive() {
   console.log(isDev ? "🧪 This archive is a DEV build" : "🟢 This archive is a LIVE (prod) build");
   console.log(`   API         ${api}`);
   console.log(`   OTA channel ${channel}`);
+  printOtaTarget(channel, iosRuntimeVersion(path.join(latest.app, "Expo.plist")));
 
   if (channel !== expectedChannel) {
     fail(
@@ -186,6 +263,10 @@ function verifyAndroidFile(file) {
     console.log(`\n❌ ${path.relative(ROOT, file)} — FreshPass API not found in the JS bundle`);
     return false;
   }
+  if (isDev && liveUrlInDevBundle(js)) {
+    console.log(`\n❌ ${path.relative(ROOT, file)} — DEV build but JS bundle also contains ${liveUrlInDevBundle(js)} (half live, stale Metro cache). Do NOT share — build again.`);
+    return false;
+  }
   const expectedChannel = isDev ? "development" : "production";
 
   const stat = fs.statSync(file);
@@ -193,6 +274,7 @@ function verifyAndroidFile(file) {
   console.log(isDev ? "🧪 This is a DEV build" : "🟢 This is a LIVE (prod) build");
   console.log(`   API         ${api}`);
   console.log(`   OTA channel ${channel}`);
+  printOtaTarget(channel, androidRuntimeVersion(file, isAab));
 
   if (channel !== expectedChannel) {
     console.log(
@@ -205,7 +287,7 @@ function verifyAndroidFile(file) {
   return true;
 }
 
-module.exports = { readBuildEnv, printBuildEnv, nativeChannel, checkBundleText, run, fail };
+module.exports = { readBuildEnv, printBuildEnv, nativeChannel, checkBundleText, clearMetroCache, liveUrlInDevBundle, run, fail };
 
 if (require.main === module) {
   if (process.argv[2] === "ios") verifyLatestIosArchive();

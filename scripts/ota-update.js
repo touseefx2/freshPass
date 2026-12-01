@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { liveUrlInDevBundle } = require("./release-env");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -74,9 +75,59 @@ console.log(
   `\n🚀 OTA → ${target.channel} channel | app version ${appJson.expo.version} | API ${env.EXPO_PUBLIC_API_BASE_URL}\n`,
 );
 
+// 12-01: an update:prod shipped DEV URLs to live users. EXPO_PUBLIC_* values
+// are inlined at transform time and Metro reused its cache from the dev
+// `.env` run. So: always bundle with --clear, check the bundles, and only then
+// publish those exact files (--skip-bundler).
+const DIST = path.join(ROOT, "dist");
+const DEV_HOSTS = ["dev.getfreshpass.com", "dev-ai.getfreshpass.com"];
+
+fs.rmSync(DIST, { recursive: true, force: true });
+console.log("📦 Bundling with a clean Metro cache (takes a few minutes)…\n");
+const exported = spawnSync(
+  "npx",
+  ["expo", "export", "--platform", "android", "--platform", "ios", "--clear", "--output-dir", "dist"],
+  { cwd: ROOT, env, stdio: "inherit" },
+);
+if (exported.status !== 0) fail("expo export failed. Nothing published.");
+
+const jsDir = path.join(DIST, "_expo", "static", "js");
+for (const platform of ["android", "ios"]) {
+  const dir = path.join(jsDir, platform);
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  if (!files.length) fail(`No ${platform} bundle in dist/. Nothing published.`);
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(dir, file)).toString("latin1");
+    if (!text.includes(target.api)) {
+      fail(`${platform} bundle does not contain ${target.api}. Nothing published.`);
+    }
+    if (process.argv[2] === "prod") {
+      const devHost = DEV_HOSTS.find((h) => text.includes(`https://${h}/`));
+      if (devHost) {
+        fail(`${platform} bundle contains ${devHost} (DEV) — would break live users. Nothing published.`);
+      }
+    } else {
+      const live = liveUrlInDevBundle(text);
+      if (live) fail(`${platform} DEV bundle contains ${live} (half live). Nothing published.`);
+    }
+  }
+  console.log(`✅ ${platform} bundle uses ${target.api}`);
+}
+
+if (process.env.OTA_DRY_RUN) {
+  console.log("\nOTA_DRY_RUN set: bundles checked, nothing published.\n");
+  process.exit(0);
+}
+
 const result = spawnSync(
   "eas",
-  ["update", "--channel", target.channel, "--message", message],
+  [
+    "update",
+    "--channel", target.channel,
+    "--message", message,
+    "--skip-bundler",
+    "--input-dir", "dist",
+  ],
   { cwd: ROOT, env, stdio: "inherit" },
 );
 process.exit(result.status ?? 1);

@@ -15,7 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { readBuildEnv, printBuildEnv, nativeChannel } = require("./release-env");
+const { readBuildEnv, printBuildEnv, nativeChannel, clearMetroCache } = require("./release-env");
 
 const ROOT = path.resolve(__dirname, "..");
 const APP_JSON_PATH = path.join(ROOT, "app.json");
@@ -206,10 +206,13 @@ function main() {
   };
   updateInfoPlist(meta);
   updatePbxproj(meta);
+  // Xcode's bundle phase already passes --reset-cache; this is just a
+  // belt-and-braces clean so nothing from the other .env lingers.
+  clearMetroCache();
   console.log(
     `\n✅ Done. ${prebuilt ? "ios/ prebuilt fresh" : "ios/ already matches .env — skipped prebuild"}`
   );
-  console.log("   After Xcode → Archive: npm run ios:verify (before upload)\n");
+  console.log("   After Archive: npm run ios:verify (before upload)\n");
 }
 
 main();
