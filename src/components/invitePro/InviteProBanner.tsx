@@ -41,10 +41,15 @@ export type WithInviteBanners<T> =
 
 /**
  * Puts a banner after the 3rd, 6th, 9th… card (also after the last card when
- * the count is a multiple of 3). Lists of 1–2 cards get none. Pass the full
- * list shown (all pages, after any de-dupe) so the count carries across pages.
+ * the count is a multiple of 3). Lists of 1–2 cards get none, unless
+ * `showAtEnd` is set: then the list always ends with a banner (5 cards =
+ * after 3rd + after 5th; empty list = banner alone). Pass the full list
+ * shown (all pages, after any de-dupe) so the count carries across pages.
  */
-export function withInviteBanners<T>(items: T[]): WithInviteBanners<T>[] {
+export function withInviteBanners<T>(
+  items: T[],
+  { showAtEnd = false }: { showAtEnd?: boolean } = {},
+): WithInviteBanners<T>[] {
   const out: WithInviteBanners<T>[] = [];
   items.forEach((item, i) => {
     out.push({ kind: "item", item });
@@ -52,6 +57,9 @@ export function withInviteBanners<T>(items: T[]): WithInviteBanners<T>[] {
       out.push({ kind: "banner", key: `invite-banner-${i + 1}` });
     }
   });
+  if (showAtEnd && (items.length === 0 || items.length % INVITE_BANNER_EVERY !== 0)) {
+    out.push({ kind: "banner", key: `invite-banner-${items.length}` });
+  }
   return out;
 }
 
@@ -72,8 +80,10 @@ const createStyles = (theme: Theme) =>
       borderColor: theme.goldBorder,
       overflow: "hidden",
     },
+    // Same size as the business deal card (ShowBusiness verifiedSalonCardNew)
     row: {
       width: widthScale(310),
+      height: heightScale(132),
       borderRadius: moderateWidthScale(12),
     },
     strip: {

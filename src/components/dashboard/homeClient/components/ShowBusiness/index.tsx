@@ -50,7 +50,10 @@ interface ShowBusinessProps {
   onRetry: () => void;
   /** FreshPass Deals only: listed master classes mixed into the row. */
   classes?: MasterClass[];
-  /** FreshPass Deals only: Invite a Pro banner after every 3 cards. */
+  /**
+   * FreshPass Deals only: Invite a Pro banner after every 3 cards and always
+   * at the end (5 cards = after 3rd + 5th; 0 cards = banner alone).
+   */
   showInviteBanner?: boolean;
 }
 
@@ -82,9 +85,9 @@ export default function ShowBusiness({
       ? dealItems
       : verifiedSalons.map((item) => ({ kind: "business" as const, item }));
     return showInviteBanner
-      ? withInviteBanners(cards)
+      ? withInviteBanners(cards, { showAtEnd: !businessesLoading })
       : cards.map((item) => ({ kind: "item" as const, item }));
-  }, [hasClasses, dealItems, verifiedSalons, showInviteBanner]);
+  }, [hasClasses, dealItems, verifiedSalons, showInviteBanner, businessesLoading]);
 
   const renderRowItems = () =>
     rowItems.map((entry) =>
@@ -220,7 +223,7 @@ export default function ShowBusiness({
             </View>
           ) : null}
         </>
-      ) : verifiedSalons.length > 0 ? (
+      ) : verifiedSalons.length > 0 || showInviteBanner ? (
         renderRowItems()
       ) : (
         <View

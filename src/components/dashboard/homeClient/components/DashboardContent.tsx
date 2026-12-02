@@ -57,7 +57,6 @@ import FreshyTryOnBanner from "@/src/components/FreshyTryOnBanner";
 import MarketplaceBanner from "@/src/components/marketplace/MarketplaceBanner";
 import InviteProBanner from "@/src/components/invitePro/InviteProBanner";
 import GivesBackBanner from "@/src/components/givesBack/GivesBackBanner";
-import NoDealsNearbyCard from "@/src/components/invitePro/NoDealsNearbyCard";
 import { fetchFollowing } from "@/src/services/followService";
 import { listPublic as listDealClasses } from "@/src/services/masterClassService";
 import type { MasterClass } from "@/src/types/masterClass";
@@ -1256,18 +1255,28 @@ export default function DashboardContent({
           !(dealClassesLoading && !dealClassesLoaded) &&
           verifiedSalonsDeals.length === 0 &&
           dealClasses.length === 0) ? (
-          <>
-            <NoDealsNearbyCard />
-            {onlineDealClasses.length > 0 ? (
-              <ShowBusiness
-                businessesLoading={false}
-                businessesError={false}
-                verifiedSalons={[]}
-                onRetry={retryDeals}
-                classes={onlineDealClasses}
-              />
-            ) : null}
-          </>
+          // Nothing nearby: full-width Invite a Pro card (same edges as the
+          // Marketplace banner). Online classes left → row card after them.
+          onlineDealClasses.length === 0 ? (
+            // Row card (same height as the business deal card), full width.
+            <InviteProBanner
+              variant="row"
+              style={{
+                width: "auto",
+                alignSelf: "stretch",
+                marginHorizontal: moderateWidthScale(16),
+              }}
+            />
+          ) : (
+          <ShowBusiness
+            businessesLoading={false}
+            businessesError={false}
+            verifiedSalons={[]}
+            onRetry={retryDeals}
+            classes={onlineDealClasses}
+            showInviteBanner
+          />
+          )
         ) : (
           <ShowBusiness
             businessesLoading={
