@@ -2,7 +2,6 @@ import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import {
-  exportProject,
   getVideoInfo,
   makeClipId,
   SCHEMA_VERSION,
@@ -16,6 +15,7 @@ import {
 } from "@/src/services/mediaLibraryService";
 import { measureVideoDurationSeconds } from "@/src/utils/videoDuration";
 import { ensureLocalMediaFileUri } from "@/src/utils/localMediaUri";
+import { exportReelProject } from "@/src/utils/reelExport";
 import type { MediaUploadSourceType } from "@/src/types/media";
 import type { AutoReelSlot } from "@/src/types/reels";
 
@@ -257,7 +257,8 @@ export async function cutSlotVideo(
       },
     ],
   };
-  const uri = await exportProject(project, undefined, { quality: "high" });
+  // Retries HDR camera clips as plain SDR on Android + logs failures
+  const uri = await exportReelProject(project, { quality: "high" });
   let thumbnailUri: string | null = null;
   try {
     thumbnailUri = (

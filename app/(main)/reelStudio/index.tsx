@@ -36,9 +36,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import {
-  addProgressListener,
   createProject,
-  exportProject,
   makeClipId,
   type OverlayClip,
   type Project,
@@ -68,6 +66,10 @@ import {
 } from "@/src/services/mediaPermissionService";
 import type { MediaUploadSourceType } from "@/src/types/media";
 import { ensureLocalMediaFileUri } from "@/src/utils/localMediaUri";
+import {
+  exportReelProject,
+  ReelClipUnreadableError,
+} from "@/src/utils/reelExport";
 import { MIN_REEL_SECONDS, uploadMaxSeconds } from "@/src/utils/reelLimits";
 import StickerLayer, {
   type StickerTransformPatch,
@@ -1853,6 +1855,18 @@ export default function ReelStudioScreen() {
     [scrubTo],
   );
 
+  /**
+   * Pause the player right away (not on the next render via `playing`):
+   * a seek sent while it still plays races the pause, and iOS can then
+   * resume with an empty audio queue — picture moves, no sound.
+   */
+  const pauseNow = useCallback(() => {
+    playingRef.current = false;
+    try {
+      players.forEach((p) => p.pause());
+    } catch {}
+  }, [players]);
+
   const onTrimSlideStart = useCallback(() => {
     dismissKeyboard();
     if (!trimHistoryPushedRef.current) {
@@ -1860,8 +1874,9 @@ export default function ReelStudioScreen() {
       trimHistoryPushedRef.current = true;
     }
     scrubbingRef.current = true;
+    pauseNow();
     setPlaying(false);
-  }, [dismissKeyboard, pushHistory]);
+  }, [dismissKeyboard, pauseNow, pushHistory]);
 
   const onTrimSlideComplete = useCallback(() => {
     trimHistoryPushedRef.current = false;
@@ -1880,8 +1895,9 @@ export default function ReelStudioScreen() {
   const onScrubBegin = useCallback(() => {
     dismissKeyboard();
     scrubbingRef.current = true;
+    pauseNow();
     setPlaying(false);
-  }, [dismissKeyboard]);
+  }, [dismissKeyboard, pauseNow]);
 
   const onScrub = useCallback(
     (ms: number) => {
@@ -1896,6 +1912,12 @@ export default function ReelStudioScreen() {
   );
 
   // Stay paused on the scrubbed frame (Instagram-style) so Split lands there.
+  /** Picking a clip ends any scrub / slide still open, so the new clip loads. */
+  const selectClip = useCallback((id: string) => {
+    scrubbingRef.current = false;
+    setEditingClipId(id);
+  }, []);
+
   const onScrubEnd = useCallback(() => {
     scrubbingRef.current = false;
   }, []);
@@ -3058,42 +3080,46 @@ export default function ReelStudioScreen() {
       setExportProgress(0);
       // Let AVPlayer fully release the source before AVAssetExportSession opens it
       await new Promise<void>((resolve) => setTimeout(resolve, 700));
-      const sub = addProgressListener(({ progress }) => {
-        setExportProgress(Math.round((progress || 0) * 100));
-      });
       try {
-        // high + baked canvasSize (native patch) avoids black / uncropped exports
-        videoUri = await exportProject(project, undefined, {
+        // high + baked canvasSize (native patch) avoids black / uncropped exports.
+        // Retries with HDR read as SDR, then clip by clip, before giving up.
+        videoUri = await exportReelProject(project, {
           quality: "high",
+          onProgress: setExportProgress,
         });
         fileName = "edited-video.mp4";
         mimeType = "video/mp4";
       } catch (error: any) {
         Logger.error("Studio export failed:", error);
-        // Android reports any input it can't open as "Asset loader error" —
-        // point at the photo / clips first, then at a song file.
         const raw = String(error?.message ?? "");
-        const unreadable = /asset loader/i.test(raw);
-        const hasPhoto = clips.some(isImageClip);
-        showBanner(
-          t("error"),
-          unreadable
-            ? hasPhoto || musicTracks.length === 0
+        let message: string;
+        if (error instanceof ReelClipUnreadableError) {
+          // Show the clip that can't be used so the user can swap just that one
+          const index = clips.findIndex(
+            (c) =>
+              error.clipId === c.id || error.clipId.startsWith(`${c.id}-part`),
+          );
+          if (index >= 0) setEditingClipId(clips[index].id);
+          message =
+            index >= 0
+              ? t("reelClipUnreadable", { n: index + 1 })
+              : t("flowExportSourceFailed");
+        } else if (/asset loader/i.test(raw)) {
+          // Android reports any input it can't open as "Asset loader error" —
+          // point at the photo / clips first, then at a song file.
+          message =
+            clips.some(isImageClip) || musicTracks.length === 0
               ? t("flowExportSourceFailed")
-              : t("flowExportSongFailed")
-            : /OutOfMemory/i.test(raw)
-              ? t("failedToExportVideo")
-              : raw || t("failedToExportVideo"),
-          "error",
-          5000,
-        );
+              : t("flowExportSongFailed");
+        } else {
+          // Never show raw native / Java errors to users
+          message = t("reelExportFailed");
+        }
+        showBanner(t("error"), message, "error", 6000);
         restorePreview();
         setPlaying(engineVisibleRef.current);
         return null;
       } finally {
-        try {
-          sub.remove();
-        } catch {}
         setExporting(false);
         setExportProgress(0);
       }
@@ -3836,7 +3862,7 @@ export default function ReelStudioScreen() {
           canAdd={clips.length < MAX_EDITOR_CLIPS}
           adding={addingClips}
           disabled={busy}
-          onSelect={setEditingClipId}
+          onSelect={selectClip}
           onAdd={openAddClipChooser}
           onRemove={(id) => removeClip(id)}
           onReorder={reorderClips}

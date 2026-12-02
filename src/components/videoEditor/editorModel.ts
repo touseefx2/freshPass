@@ -316,6 +316,11 @@ export async function prepareEditorClip(input: {
   const ext = (input.fileName || "video.mp4").split(".").pop() || "mp4";
   const localUri = await ensureLocalMediaFileUri(input.uri, ext);
   const info = await getVideoInfo(localUri);
+  // No size and no length = no readable video track: refuse now (the caller
+  // shows "couldn't add this clip") instead of failing at the reel export.
+  if (!(info.width > 0) && !(info.height > 0) && !(info.durationMs > 0)) {
+    throw new Error("Video has no readable video track");
+  }
   const sourceDurationMs =
     info.durationMs > 0 ? Math.max(MIN_CLIP_MS, Math.floor(info.durationMs)) : 5000;
   return {

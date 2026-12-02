@@ -2532,6 +2532,8 @@
   "simpleReelDescSteps": "Pick or record a video, then trim, style and publish it step by step",
   "flowExportSongFailed": "This song file couldn't be used for your reel. Pick another song (songs from the library work best) and try again.",
   "flowExportSourceFailed": "A video or photo in your reel couldn't be read. Remove it or add it again, then try once more.",
+  "reelClipUnreadable": "Clip {{n}} can't be used in a reel on this phone. Remove it or pick another video, then try again.",
+  "reelExportFailed": "We couldn't make your reel. Please try again. If it keeps happening, replace one of the clips.",
   "flowAddClipsSubtitle": "Add videos or photos — as many as you like. You'll trim them in the next step.",
   "flowReelLengthNote": "Your reel can be up to {{max_seconds}} seconds in total. Long videos are fine — you'll pick the best part next.",
   "flowGalleryVideosPhotos": "Videos and photos",

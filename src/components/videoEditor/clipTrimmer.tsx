@@ -333,7 +333,32 @@ export default function ClipTrimmer({
       lastSent.value = now;
       return true;
     };
-    return Gesture.Pan()
+    /**
+     * End of a press: commit the slide, or put the white line where it ended.
+     * Runs once — whichever of the pan's finalize / the tap's end comes first;
+     * the other then finds DRAG_NONE and does nothing.
+     */
+    const finish = () => {
+      "worklet";
+      if (dragging.value === DRAG_MOVE) {
+        runOnJS(onTrimMove)(Math.round(startMs.value));
+        dragging.value = DRAG_NONE;
+        runOnJS(onTrimEnd)();
+        runOnJS(endDrag)();
+        return;
+      }
+      if (dragging.value === DRAG_PENDING) {
+        // Plain tap inside the window: put the white line there
+        playMs.value = toMs(pressX.value);
+        runOnJS(onScrubBegin)();
+      } else if (dragging.value !== DRAG_SCRUB) {
+        return;
+      }
+      runOnJS(onScrub)(playMs.value);
+      dragging.value = DRAG_NONE;
+      runOnJS(onScrubEnd)();
+    };
+    const pan = Gesture.Pan()
       .enabled(!disabled)
       .minDistance(0)
       .onBegin((e) => {
@@ -381,24 +406,18 @@ export default function ClipTrimmer({
         if (throttled()) runOnJS(onScrub)(playMs.value);
       })
       .onFinalize(() => {
-        if (dragging.value === DRAG_MOVE) {
-          runOnJS(onTrimMove)(Math.round(startMs.value));
-          dragging.value = DRAG_NONE;
-          runOnJS(onTrimEnd)();
-          runOnJS(endDrag)();
-          return;
-        }
-        if (dragging.value === DRAG_PENDING) {
-          // Plain tap inside the window: put the white line there
-          playMs.value = toMs(pressX.value);
-          runOnJS(onScrubBegin)();
-        } else if (dragging.value !== DRAG_SCRUB) {
-          return;
-        }
-        runOnJS(onScrub)(playMs.value);
-        dragging.value = DRAG_NONE;
-        runOnJS(onScrubEnd)();
+        finish();
       });
+    // A press that never moves doesn't finalize the pan (iOS: it stays
+    // "began"), so without this a tap left the scrub open: the white line
+    // stopped following playback and picking another clip didn't load it.
+    const tap = Gesture.Tap()
+      .enabled(!disabled)
+      .maxDuration(60_000)
+      .onEnd((_e, success) => {
+        if (success) finish();
+      });
+    return Gesture.Race(pan, tap);
   }, [
     disabled,
     dragging,

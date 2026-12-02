@@ -2507,6 +2507,8 @@
   "cannotDelete": "Löschen nicht möglich",
   "flowExportSongFailed": "Diese Musikdatei konnte nicht für dein Reel verwendet werden. Wähle einen anderen Song (Songs aus der Bibliothek funktionieren am besten) und versuch es erneut.",
   "flowExportSourceFailed": "Ein Video oder Foto in deinem Reel konnte nicht gelesen werden. Entferne es oder füge es erneut hinzu und versuch es dann noch einmal.",
+  "reelClipUnreadable": "Clip {{n}} kann auf diesem Handy nicht in einem Reel verwendet werden. Entferne ihn oder wähle ein anderes Video und versuche es erneut.",
+  "reelExportFailed": "Dein Reel konnte nicht erstellt werden. Bitte versuche es erneut. Wenn es weiter passiert, ersetze einen der Clips.",
   "flowAddClipsSubtitle": "Füge Videos oder Fotos hinzu – so viele du willst. Im nächsten Schritt kürzt du sie.",
   "flowReelLengthNote": "Dein Reel kann insgesamt bis zu {{max_seconds}} Sekunden lang sein. Lange Videos sind kein Problem – den besten Teil wählst du im nächsten Schritt.",
   "flowGalleryVideosPhotos": "Videos und Fotos",

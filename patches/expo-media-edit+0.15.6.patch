@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ExpoMediaEditModule.kt b/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ExpoMediaEditModule.kt
-index 2789396..a708baa 100644
+index 2789396..a98f320 100644
 --- a/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ExpoMediaEditModule.kt
 +++ b/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ExpoMediaEditModule.kt
 @@ -4,6 +4,7 @@ import android.media.MediaExtractor
@@ -10,17 +10,34 @@ index 2789396..a708baa 100644
  import android.os.Bundle
  import androidx.media3.common.util.UnstableApi
  import expo.modules.kotlin.Promise
-@@ -41,7 +42,8 @@ class ExpoMediaEditModule : Module() {
+@@ -36,12 +37,14 @@ class ExpoMediaEditModule : Module() {
+       }
+ 
+       val quality = (opts?.get("quality") as? String) ?: "high"
++      val hdrMode = (opts?.get("hdrMode") as? String) ?: "auto"
+ 
+       Thread {
          val compiled = try {
            val project = ProjectParser.parse(projectMap)
-           ProjectCompiler.compile(ctx, project, ProjectCompiler.Mode.EXPORT)
+-          ProjectCompiler.compile(ctx, project, ProjectCompiler.Mode.EXPORT)
 -        } catch (e: Exception) {
++          ProjectCompiler.compile(ctx, project, ProjectCompiler.Mode.EXPORT, hdrMode)
 +        } catch (e: Throwable) {
 +          // Throwable, not Exception: an OutOfMemoryError on this raw thread would kill the app
            promise.reject("COMPILE_FAILED", "${e.javaClass.simpleName}: ${e.message ?: ""}", e)
            return@Thread
          }
-@@ -139,10 +141,16 @@ class ExpoMediaEditModule : Module() {
+@@ -123,7 +126,8 @@ class ExpoMediaEditModule : Module() {
+           "height" to height.toDouble(),
+           "fps" to fps.toDouble(),
+           "fileSize" to fileSize.toDouble(),
+-          "codec" to codec
++          "codec" to codec,
++          "hdr" to ProjectCompiler.isHdrSource(ctx, uri)
+         ))
+       } finally {
+         retriever.release()
+@@ -139,10 +143,16 @@ class ExpoMediaEditModule : Module() {
        val retriever = MediaMetadataRetriever()
        try {
          retriever.setDataSource(ctx, Uri.parse(uri))
@@ -42,7 +59,7 @@ index 2789396..a708baa 100644
            val outputFile = createTempFile(ctx, "thumb", ".jpg")
            outputFile.outputStream().use { out ->
 diff --git a/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ProjectCompiler.kt b/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ProjectCompiler.kt
-index 68cad71..7da07fc 100644
+index 68cad71..83867b5 100644
 --- a/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ProjectCompiler.kt
 +++ b/node_modules/expo-media-edit/android/src/main/java/expo/modules/mediaedit/ProjectCompiler.kt
 @@ -4,11 +4,16 @@ import android.content.Context
@@ -62,7 +79,26 @@ index 68cad71..7da07fc 100644
  import androidx.media3.effect.TextureOverlay
  import androidx.media3.transformer.Composition
  import androidx.media3.transformer.EditedMediaItem
-@@ -80,10 +85,13 @@ object ProjectCompiler {
+@@ -62,7 +67,17 @@ object ProjectCompiler {
+     val durationMs: Long get() = timelineEndMs - timelineStartMs
+   }
+ 
+-  fun compile(context: Context, project: Project, mode: Mode): CompiledComposition {
++  /**
++   * hdrMode (export only):
++   *  - "auto" — HDR sources (HDR10 / HDR10+ / HLG, e.g. Samsung or iPhone camera
++   *    clips) are tone-mapped to SDR. Without it, an HDR clip next to an SDR clip
++   *    (WhatsApp, downloads, older phones) fails the export with
++   *    "Video frame processing error". The output is H.264 SDR anyway.
++   *  - "sdr"  — last resort: HDR is read as if it were SDR (no GL extension
++   *    needed; colours can look flatter). Used when tone-mapping fails.
++   *  - "keep" — media3 default (no change).
++   */
++  fun compile(context: Context, project: Project, mode: Mode, hdrMode: String = "auto"): CompiledComposition {
+     val videoClips = project.videoClips()
+     if (videoClips.isEmpty()) throw IllegalStateException("Project has no video clips")
+ 
+@@ -80,10 +95,13 @@ object ProjectCompiler {
      // a chain of `gap, clip, gap, clip, …` so absolute positions
      // align across lanes.
      val numLanes = (placed.maxOfOrNull { it.laneIndex } ?: 0) + 1
@@ -79,7 +115,7 @@ index 68cad71..7da07fc 100644
  
      // ── Composition-level overlay effects.
      val overlays = mutableListOf<TextureOverlay>()
-@@ -113,6 +121,13 @@ object ProjectCompiler {
+@@ -113,9 +131,25 @@ object ProjectCompiler {
      }
  
      val compositionBuilder = Composition.Builder(sequences + audioSequences)
@@ -93,7 +129,19 @@ index 68cad71..7da07fc 100644
      if (overlays.isNotEmpty()) {
        compositionBuilder.setEffects(Effects(emptyList(), listOf(OverlayEffect(overlays))))
      }
-@@ -175,7 +190,12 @@ object ProjectCompiler {
++    // media3 applies hdrMode to HDR inputs only (it detects HDR itself, also
++    // from the H.264/HEVC stream where MediaExtractor can miss it), so SDR-only
++    // reels export exactly as before.
++    if (mode == Mode.EXPORT && android.os.Build.VERSION.SDK_INT >= 29 && hdrMode != "keep") {
++      compositionBuilder.setHdrMode(
++        if (hdrMode == "sdr") Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR
++        else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
++      )
++    }
+ 
+     return CompiledComposition(
+       composition = compositionBuilder.build(),
+@@ -175,7 +209,12 @@ object ProjectCompiler {
  
    // MARK: - Lane → EditedMediaItemSequence
  
@@ -107,7 +155,7 @@ index 68cad71..7da07fc 100644
      val builder = EditedMediaItemSequence.Builder()
      var laneCursor = 0L
      for (pc in placed) {
-@@ -192,7 +212,7 @@ object ProjectCompiler {
+@@ -192,7 +231,7 @@ object ProjectCompiler {
            // visible content at these timestamps in crossfade scenarios).
          }
        }
@@ -116,7 +164,7 @@ index 68cad71..7da07fc 100644
        builder.addItem(item)
        laneCursor = pc.timelineEndMs
      }
-@@ -201,10 +221,18 @@ object ProjectCompiler {
+@@ -201,10 +240,18 @@ object ProjectCompiler {
  
    // MARK: - per-clip EditedMediaItem with optional alpha effects
  
@@ -137,7 +185,7 @@ index 68cad71..7da07fc 100644
      } else {
        MediaItem.Builder()
          .setUri(clip.sourceUri)
-@@ -226,6 +254,16 @@ object ProjectCompiler {
+@@ -226,6 +273,16 @@ object ProjectCompiler {
        builder.setRemoveAudio(true)
      }
  
@@ -154,7 +202,7 @@ index 68cad71..7da07fc 100644
      // If this clip is in a crossfade (fade-in head and/or fade-out tail),
      // attach an AlphaScaleEffect whose alphaFor is computed in absolute-
      // timeline-time, then mapped to clip-local time inside the lambda.
-@@ -249,36 +287,79 @@ object ProjectCompiler {
+@@ -249,36 +306,108 @@ object ProjectCompiler {
          }
          a
        }
@@ -239,6 +287,35 @@ index 68cad71..7da07fc 100644
 -    return EditedMediaItemSequence.Builder().addItem(edited).build()
 +    }
 +    return listOf(mixer)
++  }
++
++  // MARK: - HDR detection
++
++  /**
++   * True for PQ (HDR10 / HDR10+) or HLG video, and Dolby Vision tracks, as far
++   * as the container says (used for getVideoInfo / logging only).
++   */
++  fun isHdrSource(context: Context, uri: String): Boolean {
++    val extractor = android.media.MediaExtractor()
++    try {
++      extractor.setDataSource(context, Uri.parse(uri), null)
++      for (i in 0 until extractor.trackCount) {
++        val format = extractor.getTrackFormat(i)
++        val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
++        if (!mime.startsWith("video/")) continue
++        if (mime == android.media.MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) return true
++        if (format.containsKey(android.media.MediaFormat.KEY_COLOR_TRANSFER)) {
++          val transfer = format.getInteger(android.media.MediaFormat.KEY_COLOR_TRANSFER)
++          return transfer == android.media.MediaFormat.COLOR_TRANSFER_ST2084 ||
++            transfer == android.media.MediaFormat.COLOR_TRANSFER_HLG
++        }
++        return false
++      }
++    } catch (_: Exception) {
++    } finally {
++      try { extractor.release() } catch (_: Exception) {}
++    }
++    return false
    }
  
    // MARK: - render-size resolution
@@ -252,7 +329,7 @@ index 68cad71..7da07fc 100644
      for (clip in clips) {
        if (clip.isImage) continue
        val retriever = android.media.MediaMetadataRetriever()
-@@ -288,13 +369,13 @@ object ProjectCompiler {
+@@ -288,13 +417,13 @@ object ProjectCompiler {
          var h = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0
          val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0
          if (rotation == 90 || rotation == 270) { val t = w; w = h; h = t }
@@ -416,6 +493,49 @@ index 8b5cea0..806110e 100644
 +      }
      }
    }
+ 
+diff --git a/node_modules/expo-media-edit/build/index.d.ts b/node_modules/expo-media-edit/build/index.d.ts
+index ca036c0..bfaa0ae 100644
+--- a/node_modules/expo-media-edit/build/index.d.ts
++++ b/node_modules/expo-media-edit/build/index.d.ts
+@@ -18,6 +18,11 @@ export { default as MediaPreview, type MediaPreviewProps } from './MediaPreviewV
+ export type ExportOptions = {
+     /** Encode quality preset. Maps to native preset names. Default 'high'. */
+     quality?: 'low' | 'medium' | 'high';
++    /**
++     * Android only. 'auto' (default) tone-maps HDR clips to SDR; 'sdr' reads
++     * HDR as SDR (last resort when tone-mapping fails); 'keep' = media3 default.
++     */
++    hdrMode?: 'auto' | 'sdr' | 'keep';
+ };
+ /**
+  * Subscribe to render progress events emitted during `exportProject`.
+diff --git a/node_modules/expo-media-edit/build/types.d.ts b/node_modules/expo-media-edit/build/types.d.ts
+index 271b77c..2b6e71c 100644
+--- a/node_modules/expo-media-edit/build/types.d.ts
++++ b/node_modules/expo-media-edit/build/types.d.ts
+@@ -10,6 +10,8 @@ export type VideoInfo = {
+     fps: number;
+     fileSize: number;
+     codec?: string;
++    /** HDR (PQ / HLG / Dolby Vision) video. Missing on older native builds. */
++    hdr?: boolean;
+ };
+ export type ThumbnailOptions = {
+     width?: number;
+diff --git a/node_modules/expo-media-edit/ios/ExpoMediaEditModule.swift b/node_modules/expo-media-edit/ios/ExpoMediaEditModule.swift
+index 8de03f6..adf71a0 100644
+--- a/node_modules/expo-media-edit/ios/ExpoMediaEditModule.swift
++++ b/node_modules/expo-media-edit/ios/ExpoMediaEditModule.swift
+@@ -116,6 +116,9 @@ public class ExpoMediaEditModule: Module {
+         "fileSize": fileSize,
+       ]
+       if let c = codec { result["codec"] = c }
++      if let t = track {
++        result["hdr"] = t.hasMediaCharacteristic(.containsHDRVideo)
++      }
+       promise.resolve(result)
+     }
  
 diff --git a/node_modules/expo-media-edit/ios/OverlayRenderer.swift b/node_modules/expo-media-edit/ios/OverlayRenderer.swift
 index 329ec6b..a305c31 100644
@@ -636,7 +756,7 @@ index 329ec6b..a305c31 100644
    }
  }
 diff --git a/node_modules/expo-media-edit/ios/ProjectCompiler.swift b/node_modules/expo-media-edit/ios/ProjectCompiler.swift
-index 1265e69..1c73379 100644
+index 1265e69..c4ebecf 100644
 --- a/node_modules/expo-media-edit/ios/ProjectCompiler.swift
 +++ b/node_modules/expo-media-edit/ios/ProjectCompiler.swift
 @@ -44,9 +44,10 @@ public class ProjectCompiler {
@@ -687,7 +807,7 @@ index 1265e69..1c73379 100644
        let currTrack = i % 2 == 0 ? track1 : track2
        let prevTrack = i % 2 == 0 ? track2 : track1
        let itemDuration = assetRange.duration
-@@ -243,8 +243,13 @@ public class ProjectCompiler {
+@@ -243,9 +243,20 @@ public class ProjectCompiler {
        height: renderSize.height * previewScale,
      )
      let videoComposition = AVMutableVideoComposition()
@@ -701,9 +821,16 @@ index 1265e69..1c73379 100644
 +    let fps = max(1, project.fps)
 +    videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
      videoComposition.instructions = instructions
++    // Always render standard (Rec.709 SDR) colour. Without it the output colour
++    // space follows the sources, so HDR camera clips mixed with SDR clips can
++    // come out differently per iPhone. Same as the Android export (H.264 SDR).
++    videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
++    videoComposition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
++    videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
  
      // Attach overlays from any overlay tracks
-@@ -291,16 +296,29 @@ public class ProjectCompiler {
+     var overlays: [ProjectOverlayClip] = []
+@@ -291,16 +302,29 @@ public class ProjectCompiler {
  
    // MARK: - Render-size resolution
  
