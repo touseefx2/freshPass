@@ -9,6 +9,7 @@ import {
 } from "@/src/theme/dimensions";
 import {
   HIRING_CORNER_OVERHANG,
+  HIRING_ROW_PULL_UP,
   HIRING_FRAME_WIDTH,
 } from "@/src/components/jobs/jobBadges";
 
@@ -24,6 +25,9 @@ export const createStyles = (theme: Theme) =>
     // Room above the cards for the hiring corner badge (only when needed)
     scrollContentHiring: {
       paddingTop: HIRING_CORNER_OVERHANG,
+    },
+    scrollHiring: {
+      marginTop: -HIRING_ROW_PULL_UP,
     },
     card: {
       width: widthScale(168),

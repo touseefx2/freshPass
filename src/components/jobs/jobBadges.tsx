@@ -37,6 +37,12 @@ type IconName = keyof typeof MaterialIcons.glyphMap;
 export const HIRING_CORNER_RADIUS = moderateWidthScale(14);
 /** How far the corner badge sticks out above a card (leave this much room). */
 export const HIRING_CORNER_OVERHANG = HIRING_CORNER_RADIUS + moderateWidthScale(6);
+/**
+ * A row of cards with corner badges moves up by this much, so the badge sits
+ * in the gap under the section title (badge is on the right, title on the
+ * left) and the cards aren't pushed far below the title.
+ */
+export const HIRING_ROW_PULL_UP = moderateHeightScale(10);
 /** Thin gold frame width on hiring business cards. */
 export const HIRING_FRAME_WIDTH = 2;
 

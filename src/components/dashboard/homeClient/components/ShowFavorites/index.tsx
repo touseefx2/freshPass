@@ -82,15 +82,17 @@ export default function ShowFavorites({
     return null;
   }
 
+  const hasHiring = favorites.some(hasBusinessGoldFrame);
+
   return (
     <ScrollView
       horizontal
       decelerationRate={0.8}
       showsHorizontalScrollIndicator={false}
-      style={styles.scroll}
+      style={[styles.scroll, hasHiring && styles.scrollHiring]}
       contentContainerStyle={[
         styles.scrollContent,
-        favorites.some(hasBusinessGoldFrame) && styles.scrollContentHiring,
+        hasHiring && styles.scrollContentHiring,
       ]}
       nestedScrollEnabled
     >
