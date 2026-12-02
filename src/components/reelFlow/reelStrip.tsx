@@ -457,10 +457,13 @@ export default function ReelStrip({
     tooShort && minMs != null
       ? formatVideoDuration(Math.max(1, Math.ceil((minMs - totalMs) / 1000)))
       : null;
+  const overLabel = tooLong
+    ? formatVideoDuration(Math.max(1, Math.ceil((totalMs - maxMs) / 1000)))
+    : null;
   const statusText = tooShort
     ? t("reelStripShortTag", { missing: missingLabel })
     : tooLong
-      ? t("reelStripLongTag")
+      ? t("reelStripLongTag", { over: overLabel })
       : minLabel
         ? t("reelStripFits", { min: minLabel, max: maxLabel })
         : t("reelStripFitsMax", { max: maxLabel });
@@ -471,10 +474,7 @@ export default function ReelStrip({
           min: minLabel,
         })
       : tooLong
-        ? t("reelStripTooLong", {
-            over: formatVideoDuration(Math.ceil((totalMs - maxMs) / 1000)),
-            max: maxLabel,
-          })
+        ? t("reelStripTooLong", { over: overLabel, max: maxLabel })
         : null;
 
   const onDragStart = useCallback(() => {
@@ -509,7 +509,13 @@ export default function ReelStrip({
           <Text style={[styles.totalValue, bad && styles.totalBad]}>
             {formatVideoDuration(totalMs / 1000)}
           </Text>
-          {minIsReelLength && minLabel ? (
+          {/* The limit it's measured against: the reel length when short, the most when long */}
+          {tooLong ? (
+            <Text style={styles.totalNeed}>
+              {" "}
+              {t("reelStripOfMax", { max: maxLabel })}
+            </Text>
+          ) : tooShort && minLabel ? (
             <Text style={styles.totalNeed}>
               {" "}
               {t("reelStripOfNeeded", { min: minLabel })}
@@ -537,7 +543,7 @@ export default function ReelStrip({
           <View
             style={[
               styles.meterFill,
-              tooShort && styles.meterFillShort,
+              bad && styles.meterFillShort,
               { width: `${Math.min(100, (totalMs / minMs) * 100)}%` },
             ]}
           />

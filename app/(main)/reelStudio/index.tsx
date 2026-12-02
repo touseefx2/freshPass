@@ -2953,6 +2953,27 @@ export default function ReelStudioScreen() {
     if (clipsRef.current.length === 1) setEditingClipId(clipsRef.current[0].id);
   }, []);
 
+  /** "Cut … to continue": pick the longest clip and say how to shorten it. */
+  const selectLongestClipToCut = useCallback(() => {
+    const list = clipsRef.current;
+    if (list.length === 0) return;
+    let longest = 0;
+    list.forEach((c, i) => {
+      if (clipLengthMs(c) > clipLengthMs(list[longest])) longest = i;
+    });
+    setStyleTool(null);
+    setEditingClipId(list[longest].id);
+    showBanner(
+      t("reelTooLongTitle"),
+      t("reelCutLongestTip", {
+        n: longest + 1,
+        length: formatVideoDuration(clipLengthMs(list[longest]) / 1000),
+      }),
+      "warning",
+      4000,
+    );
+  }, [showBanner, t]);
+
   /** Reel length check (Next on Trim, and again before export). */
   const validateLength = useCallback((): boolean => {
     if (clips.length === 0) return false;
@@ -2979,16 +3000,14 @@ export default function ReelStudioScreen() {
     }
     if (clipSeconds > maxSeconds + 0.05) {
       Alert.alert(
-        t("reelTrimRequiredTitle"),
-        isAutoSource
-          ? t("autoReelTrimRequiredMessage", {
-              length: formatVideoDuration(clipSeconds),
-              max: formatVideoDuration(maxSeconds),
-            })
-          : t("reelTrimRequiredMessage", {
-              max_seconds: maxSeconds,
-              clip_seconds: Math.round(clipSeconds),
-            }),
+        t("reelTooLongTitle"),
+        t("reelTooLongMessage", {
+          length: formatVideoDuration(clipSeconds),
+          max: formatVideoDuration(maxSeconds),
+          over: formatVideoDuration(
+            Math.max(1, Math.ceil(clipSeconds - maxSeconds)),
+          ),
+        }),
       );
       showTrimToFix();
       return false;
@@ -4488,6 +4507,10 @@ export default function ReelStudioScreen() {
     const trimMissingLabel = formatVideoDuration(
       Math.max(1, Math.ceil(minReelSeconds - totalMs / 1000)),
     );
+    const trimTooLong = totalMs / 1000 > maxSeconds + 0.05;
+    const trimOverLabel = formatVideoDuration(
+      Math.max(1, Math.ceil(totalMs / 1000 - maxSeconds)),
+    );
     const title = isTrim
       ? trimOnly
         ? t("autoBuildCutTitle")
@@ -4585,6 +4608,14 @@ export default function ReelStudioScreen() {
                       busy || addingClips || clips.length >= MAX_EDITOR_CLIPS,
                     icon: "add",
                   }
+                : trimTooLong
+                ? {
+                    // Too much video: open the longest clip so they can cut it
+                    label: t("reelCutToContinueCta", { over: trimOverLabel }),
+                    onPress: selectLongestClipToCut,
+                    disabled: busy || addingClips,
+                    icon: "content-cut",
+                  }
                 : trimOnly
                 ? {
                     label: autoReelOptions?.doneLabel ?? t("flowSaveVideo"),
@@ -4605,6 +4636,13 @@ export default function ReelStudioScreen() {
                 ? t("reelAddMoreVideoHint", {
                     min: formatVideoDuration(templateMinSeconds),
                   })
+                : trimTooLong
+                ? isAutoSource && templateMinSeconds
+                  ? t("reelTooLongHintAi", {
+                      max: formatVideoDuration(maxSeconds),
+                      min: formatVideoDuration(templateMinSeconds),
+                    })
+                  : t("reelTooLongHint", { max: formatVideoDuration(maxSeconds) })
                 : autoReelOptions
                 ? reelMusicMissing
                   ? t("designMusicRequired")
