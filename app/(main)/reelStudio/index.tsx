@@ -2960,11 +2960,14 @@ export default function ReelStudioScreen() {
     // Small tolerance: phones report lengths a few ms off.
     if (clipSeconds < minReelSeconds - 0.05) {
       Alert.alert(
-        t("reelTooShortTitle"),
+        t("reelNeedMoreVideoTitle"),
         templateMinSeconds
           ? t("designTrimTooShortMessage", {
               min: formatVideoDuration(templateMinSeconds),
               length: formatVideoDuration(clipSeconds),
+              missing: formatVideoDuration(
+                Math.max(1, Math.ceil(templateMinSeconds - clipSeconds)),
+              ),
             })
           : t("reelTooShortMessage", {
               min_seconds: MIN_REEL_SECONDS,
@@ -3808,6 +3811,7 @@ export default function ReelStudioScreen() {
           thumbs={thumbs}
           totalMs={totalMs}
           minMs={Math.round(minReelSeconds * 1000)}
+          minIsReelLength={templateMinSeconds != null}
           maxMs={maxClipMs}
           selectedId={editingClip.id}
           canAdd={clips.length < MAX_EDITOR_CLIPS}
@@ -4478,6 +4482,12 @@ export default function ReelStudioScreen() {
 
   const renderEditStep = () => {
     const isTrim = step === "trim";
+    // Clips add up to less than the reel needs (small tolerance as in validateLength)
+    const trimTooShort =
+      clips.length > 0 && totalMs / 1000 < minReelSeconds - 0.05;
+    const trimMissingLabel = formatVideoDuration(
+      Math.max(1, Math.ceil(minReelSeconds - totalMs / 1000)),
+    );
     const title = isTrim
       ? trimOnly
         ? t("autoBuildCutTitle")
@@ -4566,7 +4576,16 @@ export default function ReelStudioScreen() {
         {isTrim ? (
           <FlowFooter
             primary={
-              trimOnly
+              // Not enough video yet: the button says how much and adds a clip
+              trimTooShort
+                ? {
+                    label: t("reelAddMoreVideoCta", { missing: trimMissingLabel }),
+                    onPress: openAddClipChooser,
+                    disabled:
+                      busy || addingClips || clips.length >= MAX_EDITOR_CLIPS,
+                    icon: "add",
+                  }
+                : trimOnly
                 ? {
                     label: autoReelOptions?.doneLabel ?? t("flowSaveVideo"),
                     onPress: () => void saveAndReturn(),
@@ -4582,7 +4601,11 @@ export default function ReelStudioScreen() {
                   }
             }
             hint={
-              autoReelOptions
+              trimTooShort && templateMinSeconds
+                ? t("reelAddMoreVideoHint", {
+                    min: formatVideoDuration(templateMinSeconds),
+                  })
+                : autoReelOptions
                 ? reelMusicMissing
                   ? t("designMusicRequired")
                   : autoReelOptions.doneHint
