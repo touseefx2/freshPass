@@ -83,7 +83,10 @@ async function describeClips(project: Project): Promise<string> {
           `${Math.round(info.durationMs / 1000)}s ${Math.round(info.fileSize / 1e6)}MB`,
       );
     } catch (e) {
-      seen.set(clip.sourceUri, `info failed: ${errorText(e).trim().slice(0, 80)}`);
+      seen.set(
+        clip.sourceUri,
+        `info failed: ${errorText(e).trim().slice(0, 80)}`,
+      );
     }
   }
   return [...seen.values()].map((s, i) => `clip${i + 1}: ${s}`).join(" | ");
@@ -132,10 +135,15 @@ export async function exportReelProject(
     try {
       return await run(project, "auto", 0, 1);
     } catch (firstError) {
-      if (isCancelled(firstError) || isOutOfMemory(firstError)) throw firstError;
+      if (isCancelled(firstError) || isOutOfMemory(firstError))
+        throw firstError;
 
       const clipsInfo = await describeClips(project);
-      Logger.error("Reel export failed, trying fallbacks:", firstError, clipsInfo);
+      Logger.error(
+        "Reel export failed, trying fallbacks:",
+        firstError,
+        clipsInfo,
+      );
       recordFirebaseError(
         new Error(`Reel export failed: ${errorText(firstError).trim()}`),
         `reel_export ${Platform.OS} ${clipsInfo}`,
@@ -208,43 +216,92 @@ export async function exportReelProject(
         let realMs = lengthMs;
         try {
           const info = await getVideoInfo(uri);
-          if (info.durationMs > 0) realMs = Math.min(lengthMs, Math.floor(info.durationMs));
+          if (info.durationMs > 0)
+            realMs = Math.min(lengthMs, Math.floor(info.durationMs));
         } catch {}
         converted.set(clip.id, { uri, lengthMs: realMs });
       }
 
       // Same clips back to back, each converted one starting at 0:00 of its file.
       let cursor = 0;
+      const retimed = project.tracks.map((t) => {
+        if (t.kind !== "video") return t;
+        return {
+          ...t,
+          clips: t.clips.map((c) => {
+            const done = converted.get(c.id);
+            const isImage = (c as { kind?: string }).kind === "image";
+            const len = done
+              ? done.lengthMs
+              : isImage
+                ? (c as unknown as { durationMs: number }).durationMs
+                : c.sourceRange.endMs - c.sourceRange.startMs;
+            const timelineRange = { startMs: cursor, endMs: cursor + len };
+            cursor += len;
+            return done
+              ? {
+                  ...c,
+                  sourceUri: done.uri,
+                  sourceRange: { startMs: 0, endMs: len },
+                  timelineRange,
+                }
+              : { ...c, timelineRange };
+          }),
+        };
+      });
+      // A converted file can be a few ms shorter, so the picture may now end a
+      // little earlier: keep music and text/stickers inside it, otherwise the
+      // reel would end on a few ms of music without a picture.
+      const videoEnd = cursor;
+      const tracks = retimed.map((t) => {
+        if (t.kind === "audio") {
+          return {
+            ...t,
+            clips: t.clips.flatMap((c) => {
+              const r = c.timelineRange;
+              if (r.startMs >= videoEnd) return [];
+              if (r.endMs <= videoEnd) return [c];
+              const cut = r.endMs - videoEnd;
+              return [
+                {
+                  ...c,
+                  timelineRange: { startMs: r.startMs, endMs: videoEnd },
+                  sourceRange: {
+                    startMs: c.sourceRange.startMs,
+                    endMs: Math.max(
+                      c.sourceRange.startMs + 1,
+                      c.sourceRange.endMs - cut,
+                    ),
+                  },
+                },
+              ];
+            }),
+          };
+        }
+        if (t.kind === "overlay") {
+          return {
+            ...t,
+            items: t.items.flatMap((o) => {
+              const r = o.timelineRange;
+              if (!r || r.endMs <= videoEnd) return [o];
+              if (r.startMs >= videoEnd) return [];
+              return [
+                {
+                  ...o,
+                  timelineRange: { startMs: r.startMs, endMs: videoEnd },
+                },
+              ];
+            }),
+          };
+        }
+        return t;
+      });
       const rebuilt = createProject({
         id: project.id,
         canvasSize: project.canvasSize,
         fps: project.fps,
         globalEffects: project.globalEffects,
-        tracks: project.tracks.map((t) => {
-          if (t.kind !== "video") return t;
-          return {
-            ...t,
-            clips: t.clips.map((c) => {
-              const done = converted.get(c.id);
-              const isImage = (c as { kind?: string }).kind === "image";
-              const len = done
-                ? done.lengthMs
-                : isImage
-                  ? (c as unknown as { durationMs: number }).durationMs
-                  : c.sourceRange.endMs - c.sourceRange.startMs;
-              const timelineRange = { startMs: cursor, endMs: cursor + len };
-              cursor += len;
-              return done
-                ? {
-                    ...c,
-                    sourceUri: done.uri,
-                    sourceRange: { startMs: 0, endMs: len },
-                    timelineRange,
-                  }
-                : { ...c, timelineRange };
-            }),
-          };
-        }),
+        tracks,
       } as Parameters<typeof createProject>[0]);
       try {
         const uri = await run(rebuilt, "auto", clips.length / steps, 1 / steps);
