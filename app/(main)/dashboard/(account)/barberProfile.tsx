@@ -46,7 +46,6 @@ type BarberSettingKey =
   | "portfolio"
   | "appointments"
   | "customers"
-  | "followers"
   | "viewPublicProfile"
   | "timeOff";
 
@@ -379,9 +378,6 @@ export default function BarberProfileScreen() {
       case "customers":
         router.push("./customers");
         break;
-      case "followers":
-        router.push("./followers");
-        break;
       case "viewPublicProfile": {
         // No public barber profile until the owner accepts appointments
         const ownerAsStaff = user.businessStatus?.owner_as_staff;
@@ -416,7 +412,6 @@ export default function BarberProfileScreen() {
     { key: "portfolio", title: t("myPortfolio"), subtitle: t("portfolioCardSubtitle") },
     { key: "appointments", title: t("myAppointments") },
     { key: "customers", title: t("myCustomers") },
-    { key: "followers", title: t("myFollowers") },
     { key: "viewPublicProfile", title: t("viewPublicProfile") },
     { key: "timeOff", title: t("timeOff") },
   ];
@@ -438,8 +433,6 @@ export default function BarberProfileScreen() {
         return { name: "event-note", family: "material" };
       case "customers":
         return { name: "people", family: "material" };
-      case "followers":
-        return { name: "group", family: "material" };
       case "viewPublicProfile":
         return { name: "visibility", family: "material" };
       case "timeOff":

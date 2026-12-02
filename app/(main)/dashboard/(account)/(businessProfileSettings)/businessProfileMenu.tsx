@@ -77,6 +77,15 @@ export default function BusinessProfileMenuScreen() {
         )
       : allItems;
 
+    // Client 12-02: followers belong to the business, so they live here
+    // (not in My Profile, which read as the barber's personal followers)
+    baseItems.push({
+      key: "businessFollowers",
+      title: t("businessFollowers"),
+      iconName: "group",
+      onPress: () => router.push("/(main)/dashboard/(account)/followers"),
+    });
+
     // The FreshPass plan (free trial) no longer waits for Stripe Connect
     baseItems.push({
       key: "freshpassSubscription",

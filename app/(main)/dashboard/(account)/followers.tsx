@@ -241,7 +241,7 @@ export default function BusinessFollowersScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
-      <StackHeader title={t("followers")} />
+      <StackHeader title={t("businessFollowers")} />
       {loading && items.length === 0 ? (
         <View style={styles.loaderContainer}>
           <ActivityIndicator size="large" color={theme.darkGreen} />
