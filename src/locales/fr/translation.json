@@ -2486,7 +2486,7 @@
   "flowNextAddMedia": "Suivant : Photos et vidéos",
   "flowAddMediaTitle": "Ajoutez vos photos et vidéos",
   "flowAddMediaSubtitle": "Touchez un emplacement pour le remplir",
-  "flowTemplateVideoNote": "Les vidéos s’ouvrent dans l’éditeur pour que vous puissiez les couper et les modifier (30 secondes maximum).",
+  "flowTemplateVideoNote": "Les vidéos s’ouvrent dans l’éditeur pour que vous puissiez les couper et les modifier (60 secondes maximum).",
   "flowSlotsFilled": "{{filled}} sur {{total}} remplis — remplissez chaque emplacement pour continuer.",
   "flowTemplateDetailsSubtitle": "Ajoutez le texte du modèle, une légende et une catégorie.",
   "flowCaptionNeeded": "Ajoutez une légende pour continuer.",

@@ -2486,7 +2486,7 @@
   "flowNextAddMedia": "次へ：写真と動画を追加",
   "flowAddMediaTitle": "写真と動画を追加",
   "flowAddMediaSubtitle": "スロットをタップして追加",
-  "flowTemplateVideoNote": "動画はエディターで開き、トリミングや編集ができます（最大30秒）。",
+  "flowTemplateVideoNote": "動画はエディターで開き、トリミングや編集ができます（最大60秒）。",
   "flowSlotsFilled": "{{total}}個中{{filled}}個を追加済み — 続けるにはすべてのスロットを埋めてください。",
   "flowTemplateDetailsSubtitle": "テンプレートのテキスト、キャプション、カテゴリーを追加してください。",
   "flowCaptionNeeded": "続けるにはキャプションを追加してください。",

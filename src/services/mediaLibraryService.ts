@@ -183,7 +183,7 @@ export async function deleteVideos(
 }
 
 /** Backend rejects videos longer than this (POST /api/media). */
-export const MAX_VIDEO_UPLOAD_SECONDS = 30;
+export const MAX_VIDEO_UPLOAD_SECONDS = 60;
 
 /**
  * Raw videos for the older AI Auto Reel flow (Reel Studio trims to this). It is

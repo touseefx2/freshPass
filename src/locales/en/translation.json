@@ -2514,7 +2514,7 @@
   "flowNextAddMedia": "Next: Add photos & videos",
   "flowAddMediaTitle": "Add your photos & videos",
   "flowAddMediaSubtitle": "Tap a slot to fill it",
-  "flowTemplateVideoNote": "Videos open in the editor so you can trim and edit them (up to 30 seconds).",
+  "flowTemplateVideoNote": "Videos open in the editor so you can trim and edit them (up to 60 seconds).",
   "flowSlotsFilled": "{{filled}} of {{total}} filled — fill every slot to continue.",
   "flowTemplateDetailsSubtitle": "Add the template text, a caption and a category.",
   "flowCaptionNeeded": "Add a caption to continue.",

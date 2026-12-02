@@ -2486,7 +2486,7 @@
   "flowNextAddMedia": "Weiter: Fotos & Videos hinzufügen",
   "flowAddMediaTitle": "Füge deine Fotos & Videos hinzu",
   "flowAddMediaSubtitle": "Tippe auf einen Slot, um ihn zu füllen",
-  "flowTemplateVideoNote": "Videos öffnen sich im Editor, damit du sie kürzen und bearbeiten kannst (bis zu 30 Sekunden).",
+  "flowTemplateVideoNote": "Videos öffnen sich im Editor, damit du sie kürzen und bearbeiten kannst (bis zu 60 Sekunden).",
   "flowSlotsFilled": "{{filled}} von {{total}} gefüllt — fülle jeden Slot, um fortzufahren.",
   "flowTemplateDetailsSubtitle": "Füge den Vorlagentext, eine Beschriftung und eine Kategorie hinzu.",
   "flowCaptionNeeded": "Füge eine Beschriftung hinzu, um fortzufahren.",

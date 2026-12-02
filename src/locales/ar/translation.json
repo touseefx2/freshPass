@@ -2486,7 +2486,7 @@
   "flowNextAddMedia": "التالي: إضافة الصور والفيديوهات",
   "flowAddMediaTitle": "أضف صورك وفيديوهاتك",
   "flowAddMediaSubtitle": "اضغط على خانة لملئها",
-  "flowTemplateVideoNote": "تُفتح الفيديوهات في المحرر لتتمكن من قصّها وتعديلها (حتى 30 ثانية).",
+  "flowTemplateVideoNote": "تُفتح الفيديوهات في المحرر لتتمكن من قصّها وتعديلها (حتى 60 ثانية).",
   "flowSlotsFilled": "تم ملء {{filled}} من {{total}} — املأ كل الخانات للمتابعة.",
   "flowTemplateDetailsSubtitle": "أضف نص القالب وتعليقًا وفئة.",
   "flowCaptionNeeded": "أضف تعليقًا للمتابعة.",
