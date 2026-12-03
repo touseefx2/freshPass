@@ -302,6 +302,11 @@ export default function AppointmentOutcomeScreen() {
   const [method, setMethod] = useState<CheckoutMethod | null>(null);
   const [tip, setTip] = useState<CheckoutTip>({ kind: "preset", amount: 0 });
   const [customTip, setCustomTip] = useState("");
+  /** Tip to go back to when the owner steps back (customer's claimed tip, or $0). */
+  const startTip = useRef<{ tip: CheckoutTip; text: string }>({
+    tip: { kind: "preset", amount: 0 },
+    text: "",
+  });
   const [tipMethod, setTipMethod] = useState<ShopPaymentMethod>("cash");
   const [tipServerError, setTipServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -369,6 +374,7 @@ export default function AppointmentOutcomeScreen() {
       if (claim?.status === "claimed") {
         setMethod("cash");
         const prefill = tipFromAmount(claim.tipAmount);
+        startTip.current = prefill;
         setTip(prefill.tip);
         setCustomTip(prefill.text);
       }
@@ -470,6 +476,10 @@ export default function AppointmentOutcomeScreen() {
     setActionError(null);
     setHistory(history.slice(0, -1));
     setStep(prev);
+    // Stepping back starts the tip over (client 12-03).
+    setTip(startTip.current.tip);
+    setCustomTip(startTip.current.text);
+    setTipServerError(null);
   };
 
   usePreventRemove(busy || canStepBack, ({ data: event }) => {

@@ -3371,6 +3371,8 @@
   "ckAddTip": "إضافة إكرامية (اختياري)",
   "ckTipCustom": "مبلغ آخر",
   "ckTipCustomLabel": "مبلغ الإكرامية",
+  "ckTipWheelHint": "اسحب لرؤية مبالغ أكثر، حتى 200$.",
+  "ckTipEnterCustom": "أدخل مبلغًا آخر",
   "ckTipRangeHelper": "حتى 1,000$.",
   "ckTipRange": "أدخل إكرامية بين 0$ و1,000$.",
   "ckService": "الخدمة",

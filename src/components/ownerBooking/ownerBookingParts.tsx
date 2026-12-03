@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  I18nManager,
   Modal,
   Pressable,
   ScrollView,
@@ -14,6 +15,12 @@ import {
 import { Feather, MaterialIcons } from "@expo/vector-icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  FadeInLeft,
+  FadeInRight,
+  ReduceMotion,
+} from "react-native-reanimated";
 import AppImage from "@/src/components/AppImage";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
@@ -1088,6 +1095,480 @@ export function StaffGrid({
           </TouchableOpacity>
         );
       })}
+    </View>
+  );
+}
+
+// ── Booksy-style month calendar + time pill row ──────────────────────────
+// Same look as the customer "Pick a date & time" (bookingNow, client 11-30):
+// full month grid you can swipe left / right, and one sideways row of times.
+
+const WEEKDAY_INDEXES = [0, 1, 2, 3, 4, 5, 6];
+const SLOT_PILL_W = widthScale(104);
+
+const createMonthStyles = (theme: Theme) =>
+  StyleSheet.create({
+    section: { gap: moderateHeightScale(8) },
+    nav: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: moderateWidthScale(8),
+    },
+    navText: {
+      flex: 1,
+      fontSize: fontSize.size18,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    navBtn: {
+      width: widthScale(40),
+      height: widthScale(40),
+      borderRadius: moderateWidthScale(10),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    navBtnOff: { opacity: 0.35 },
+    calendar: { alignSelf: "center" },
+    weekRow: { flexDirection: "row" },
+    weekLabel: {
+      textAlign: "center",
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.lightGreen,
+      paddingBottom: moderateHeightScale(6),
+    },
+    dayCell: { alignItems: "center", justifyContent: "center" },
+    dayCircle: {
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: theme.borderLight,
+      backgroundColor: theme.white,
+    },
+    dayCircleToday: { borderColor: theme.orangeBrown },
+    dayCircleOff: {
+      backgroundColor: "transparent",
+      borderColor: theme.lightGreen07,
+    },
+    dayCircleOn: {
+      backgroundColor: theme.darkGreen,
+      borderColor: theme.darkGreen,
+    },
+    dayNum: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      fontVariant: ["tabular-nums"],
+    },
+    dayNumOff: { fontFamily: fonts.fontRegular, color: theme.lightGreen5 },
+    dayNumOn: { color: theme.white },
+    todayDot: {
+      position: "absolute",
+      bottom: moderateHeightScale(5),
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.orangeBrown,
+    },
+    todayDotOn: { backgroundColor: theme.white },
+    slotRow: { marginHorizontal: -PAGE_PAD },
+    slotRowContent: {
+      flexDirection: "row",
+      paddingHorizontal: PAGE_PAD,
+      paddingVertical: moderateHeightScale(2),
+      gap: SLOT_GAP,
+    },
+    slotSkeleton: {
+      width: SLOT_PILL_W,
+      height: heightScale(44),
+      borderRadius: heightScale(22),
+      backgroundColor: theme.lightGreen07,
+    },
+    slotBtn: {
+      width: SLOT_PILL_W,
+      height: heightScale(44),
+      borderRadius: heightScale(22),
+      borderWidth: 1.5,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    slotBtnOn: {
+      backgroundColor: theme.darkGreen,
+      borderColor: theme.darkGreen,
+    },
+    slotText: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      fontVariant: ["tabular-nums"],
+    },
+    slotTextOn: { color: theme.white },
+    slotRowWithTags: { paddingTop: moderateHeightScale(12) },
+    slotBtnLocked: {
+      borderStyle: "dashed",
+      borderColor: theme.orangeBrown,
+      backgroundColor: theme.orangeBrown015,
+    },
+    slotTextLocked: {
+      color: theme.lightGreen5,
+      textDecorationLine: "line-through",
+    },
+    slotTag: {
+      position: "absolute",
+      top: -moderateHeightScale(9),
+      right: -moderateWidthScale(2),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(2),
+      backgroundColor: theme.selectCard,
+      borderRadius: moderateWidthScale(8),
+      paddingHorizontal: moderateWidthScale(6),
+      paddingVertical: moderateHeightScale(1),
+    },
+    slotTagText: {
+      fontSize: fontSize.size10,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+  });
+
+function useMonthStyles() {
+  const { colors } = useTheme();
+  const theme = colors as Theme;
+  const styles = useMemo(() => createMonthStyles(theme), [theme]);
+  return { styles, theme };
+}
+
+/**
+ * Month title + ‹ › over a full month grid (Sun first, round days, today =
+ * orange ring + dot, picked = dark green). Swipe left / right for the next /
+ * previous month. Past and closed days can't be picked; another month jumps
+ * to its first open day.
+ */
+export function MonthCalendar({
+  value,
+  onChange,
+  isDisabled,
+  today: todayProp,
+  maxDate,
+}: {
+  value: Dayjs;
+  onChange: (date: Dayjs) => void;
+  /** Closed days (past days are always off) */
+  isDisabled?: (date: Dayjs) => boolean;
+  /** The salon's today (defaults to the phone's); earlier days are past */
+  today?: Dayjs;
+  /** Last day that can be picked: no months after its month */
+  maxDate?: Dayjs;
+}) {
+  const { t } = useTranslation();
+  const { styles, theme } = useMonthStyles();
+  const { width } = useWindowDimensions();
+  const today = (todayProp ?? dayjs()).startOf("day");
+  const isOff = (day: Dayjs) =>
+    day.isBefore(today, "day") || !!isDisabled?.(day);
+
+  // Month shown; follows the picked day.
+  const [month, setMonth] = useState(() => value.startOf("month"));
+  const valueKey = value.format("YYYY-MM-DD");
+  useEffect(() => {
+    setMonth(value.startOf("month"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valueKey]);
+  const isCurrentMonth = !month.isAfter(today, "month");
+  const isLastMonth = !!maxDate && !month.isBefore(maxDate, "month");
+
+  const weeks = useMemo(() => {
+    const cells: (Dayjs | null)[] = Array.from({ length: month.day() }, () => null);
+    for (let i = 0; i < month.daysInMonth(); i++) cells.push(month.add(i, "day"));
+    while (cells.length % 7 !== 0) cells.push(null);
+    const rows: (Dayjs | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    return rows;
+  }, [month]);
+
+  // Direction of the last month change: the new month slides in from it.
+  const [dir, setDir] = useState<0 | 1 | -1>(0);
+
+  const changeMonth = (delta: 1 | -1) => {
+    const next = month.add(delta, "month").startOf("month");
+    if (next.isBefore(today, "month")) return;
+    if (maxDate && next.isAfter(maxDate, "month")) return;
+    setDir(delta);
+    let day = next.isSame(today, "month") ? today : next;
+    while (day.isSame(next, "month")) {
+      if (!isOff(day)) {
+        onChange(day);
+        return;
+      }
+      day = day.add(1, "day");
+    }
+    setMonth(next);
+  };
+
+  // Swipe sideways for another month; vertical drags still scroll the page.
+  const changeMonthRef = useRef(changeMonth);
+  changeMonthRef.current = changeMonth;
+  const swipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-20, 20])
+        .failOffsetY([-14, 14])
+        .onEnd((e) => {
+          const far = Math.abs(e.translationX) > 50;
+          const fast = Math.abs(e.velocityX) > 500;
+          if (!far && !fast) return;
+          const towardLeft = (far ? e.translationX : e.velocityX) < 0;
+          // Swipe left = next month (mirrored in right-to-left languages).
+          const next = I18nManager.isRTL ? !towardLeft : towardLeft;
+          changeMonthRef.current(next ? 1 : -1);
+        }),
+    [],
+  );
+
+  const contentWidth = width - PAGE_PAD * 2;
+  const cell = Math.floor(contentWidth / 7);
+  const circle = Math.min(cell - moderateWidthScale(8), widthScale(42));
+  const rowH = circle + moderateHeightScale(6);
+
+  return (
+    <View style={styles.section}>
+      <View style={styles.nav}>
+        <Text style={styles.navText} accessibilityRole="header">
+          {month.format("MMMM YYYY")}
+        </Text>
+        <TouchableOpacity
+          onPress={() => changeMonth(-1)}
+          disabled={isCurrentMonth}
+          style={[styles.navBtn, isCurrentMonth && styles.navBtnOff]}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t("bkFlowPrevMonth")}
+          accessibilityState={{ disabled: isCurrentMonth }}
+        >
+          <Feather
+            name="chevron-left"
+            size={moderateWidthScale(20)}
+            color={theme.darkGreen}
+          />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => changeMonth(1)}
+          disabled={isLastMonth}
+          style={[styles.navBtn, isLastMonth && styles.navBtnOff]}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t("bkFlowNextMonth")}
+          accessibilityState={{ disabled: isLastMonth }}
+        >
+          <Feather
+            name="chevron-right"
+            size={moderateWidthScale(20)}
+            color={theme.darkGreen}
+          />
+        </TouchableOpacity>
+      </View>
+      <GestureDetector gesture={swipe}>
+        <Animated.View
+          key={month.format("YYYY-MM")}
+          entering={
+            dir === 0
+              ? undefined
+              : (dir === 1 ? FadeInRight : FadeInLeft)
+                  .duration(220)
+                  .reduceMotion(ReduceMotion.System)
+          }
+          style={styles.calendar}
+        >
+          <View style={styles.weekRow}>
+            {WEEKDAY_INDEXES.map((i) => (
+              <Text
+                key={i}
+                style={[styles.weekLabel, { width: cell }]}
+                numberOfLines={1}
+                importantForAccessibility="no"
+              >
+                {dayjs().day(i).format("ddd")}
+              </Text>
+            ))}
+          </View>
+          {weeks.map((week, w) => (
+            <View key={w} style={styles.weekRow}>
+              {week.map((day, d) => {
+                if (!day) {
+                  return (
+                    <View key={`blank-${d}`} style={{ width: cell, height: rowH }} />
+                  );
+                }
+                const on = day.isSame(value, "day");
+                const off = isOff(day);
+                const isToday = day.isSame(today, "day");
+                const label = day.format("dddd, MMMM D");
+                return (
+                  <TouchableOpacity
+                    key={day.format("YYYY-MM-DD")}
+                    onPress={() => onChange(day)}
+                    disabled={off}
+                    activeOpacity={0.7}
+                    style={[styles.dayCell, { width: cell, height: rowH }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      off && !day.isBefore(today, "day")
+                        ? `${label}, ${t("bkFlowClosed")}`
+                        : isToday
+                          ? `${t("bkFlowToday")}, ${label}`
+                          : label
+                    }
+                    accessibilityState={{ selected: on, disabled: off }}
+                  >
+                    <View
+                      style={[
+                        styles.dayCircle,
+                        { width: circle, height: circle, borderRadius: circle / 2 },
+                        isToday && styles.dayCircleToday,
+                        off && styles.dayCircleOff,
+                        on && styles.dayCircleOn,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dayNum,
+                          off && styles.dayNumOff,
+                          on && styles.dayNumOn,
+                        ]}
+                      >
+                        {day.format("D")}
+                      </Text>
+                      {isToday ? (
+                        <View style={[styles.todayDot, on && styles.todayDotOn]} />
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))}
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+/** One sideways row of round time pills; keeps the picked time in view. */
+export function TimePillRow({
+  times,
+  selected,
+  format,
+  onSelect,
+  isLocked,
+  lockedTag,
+}: {
+  times: string[];
+  selected: string | null;
+  format: (time: string) => string;
+  onSelect: (time: string) => void;
+  /** Shown but can't be picked (e.g. a time that already has a deal) */
+  isLocked?: (time: string) => boolean;
+  /** Small tag on a locked pill's corner, e.g. "Deal" */
+  lockedTag?: string;
+}) {
+  const { styles, theme } = useMonthStyles();
+  const hasLocked = !!isLocked && times.some((time) => isLocked(time));
+  const rowRef = useRef<ScrollView>(null);
+  const timesKey = times.join(",");
+  useEffect(() => {
+    const index = selected ? times.indexOf(selected) : -1;
+    if (index < 0) {
+      rowRef.current?.scrollTo({ x: 0, animated: false });
+      return;
+    }
+    const timer = setTimeout(() => {
+      rowRef.current?.scrollTo({
+        x: Math.max(0, index * (SLOT_PILL_W + SLOT_GAP) - SLOT_PILL_W),
+        animated: true,
+      });
+    }, 80);
+    return () => clearTimeout(timer);
+    // only re-centre when the list changes, not on every tap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timesKey]);
+
+  return (
+    <ScrollView
+      ref={rowRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.slotRow}
+      contentContainerStyle={[
+        styles.slotRowContent,
+        hasLocked && styles.slotRowWithTags,
+      ]}
+      accessibilityRole="radiogroup"
+    >
+      {times.map((time) => {
+        const locked = !!isLocked?.(time);
+        const on = time === selected && !locked;
+        return (
+          <TouchableOpacity
+            key={time}
+            activeOpacity={0.75}
+            onPress={() => onSelect(time)}
+            disabled={locked}
+            style={[
+              styles.slotBtn,
+              on && styles.slotBtnOn,
+              locked && styles.slotBtnLocked,
+            ]}
+            accessibilityRole="radio"
+            accessibilityLabel={
+              locked && lockedTag ? `${format(time)}, ${lockedTag}` : undefined
+            }
+            accessibilityState={{ selected: on, checked: on, disabled: locked }}
+          >
+            <Text
+              style={[
+                styles.slotText,
+                on && styles.slotTextOn,
+                locked && styles.slotTextLocked,
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {format(time)}
+            </Text>
+            {locked && lockedTag ? (
+              <View style={styles.slotTag} importantForAccessibility="no">
+                <MaterialIcons
+                  name="local-offer"
+                  size={moderateWidthScale(10)}
+                  color={theme.white}
+                />
+                <Text style={styles.slotTagText}>{lockedTag}</Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Grey pills while free times load. */
+export function TimePillRowSkeleton() {
+  const { styles } = useMonthStyles();
+  return (
+    <View style={[styles.slotRow, styles.slotRowContent]}>
+      {Array.from({ length: 4 }, (_, i) => (
+        <View key={i} style={styles.slotSkeleton} />
+      ))}
     </View>
   );
 }

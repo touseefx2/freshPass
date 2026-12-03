@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -65,7 +66,17 @@ export function checkoutMethodLabel(
   }
 }
 
-export const CHECKOUT_TIP_PRESETS = [0, 5, 10, 15];
+/** Tip chips: $0 to $200 in $5 steps (client 12-03); Custom for more. */
+export const CHECKOUT_TIP_STEP = 5;
+export const CHECKOUT_TIP_WHEEL_MAX = 200;
+export const CHECKOUT_TIP_PRESETS = Array.from(
+  { length: CHECKOUT_TIP_WHEEL_MAX / CHECKOUT_TIP_STEP + 1 },
+  (_, i) => i * CHECKOUT_TIP_STEP,
+);
+const TIP_CHIP_W = widthScale(64);
+const TIP_CHIP_GAP = moderateWidthScale(8);
+/** Checkout page side padding: the tip row runs edge to edge through it. */
+const TIP_PAGE_PAD = moderateWidthScale(20);
 export const CHECKOUT_TIP_MAX = 1000;
 
 export type CheckoutTip = { kind: "preset"; amount: number } | { kind: "custom" };
@@ -197,6 +208,46 @@ const createStyles = (theme: Theme) =>
       fontVariant: ["tabular-nums"],
     },
     chipTextOn: { color: theme.white },
+    tipScroll: { marginHorizontal: -TIP_PAGE_PAD },
+    tipScrollContent: {
+      paddingHorizontal: TIP_PAGE_PAD,
+      gap: TIP_CHIP_GAP,
+    },
+    tipChip: { flex: 0, width: TIP_CHIP_W },
+    tipHintRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(6),
+    },
+    tipHint: {
+      flex: 1,
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.lightGreen,
+    },
+    tipCustomBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(8),
+      minHeight: heightScale(48),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1.5,
+      borderStyle: "dashed",
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      marginTop: moderateHeightScale(4),
+    },
+    tipCustomBtnOn: {
+      borderStyle: "solid",
+      backgroundColor: theme.darkGreen,
+      borderColor: theme.darkGreen,
+    },
+    tipCustomText: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
     tipError: {
       fontSize: fontSize.size14,
       fontFamily: fonts.fontMedium,
@@ -374,7 +425,11 @@ export function TipMethodToggle({
   );
 }
 
-/** $0 · $5 · $10 · $15 · Custom; the amount field opens under Custom. */
+/**
+ * Tip chips $0 to $200 in $5 steps in one edge-to-edge row you swipe
+ * sideways (starts at $0), and under it a separate full-width "Enter custom
+ * amount" button for any other amount (field opens under it).
+ */
 export function CheckoutTipPicker({
   tip,
   onTip,
@@ -389,54 +444,91 @@ export function CheckoutTipPicker({
   /** Range or server error; shown under the field (or the chips). */
   error?: string | null;
 }) {
-  const { styles } = useStyles();
+  const { styles, theme } = useStyles();
   const { t } = useTranslation();
-  const chip = (
-    key: string,
-    label: string,
-    on: boolean,
-    onPress: () => void,
-    wide = false,
-  ) => (
-    <TouchableOpacity
-      key={key}
-      activeOpacity={0.85}
-      onPress={onPress}
-      style={[styles.chip, wide && styles.chipWide, on && styles.chipOn]}
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
-    >
-      <Text
-        style={[styles.chipText, on && styles.chipTextOn]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
+  const isCustom = tip.kind === "custom";
+  const pickedIdx =
+    tip.kind === "preset" ? CHECKOUT_TIP_PRESETS.indexOf(tip.amount) : -1;
+
+  // Bring the starting amount into view once (e.g. a claimed $45 tip);
+  // taps after that never move the row under the finger.
+  const scrollRef = useRef<ScrollView>(null);
+  const [contentReady, setContentReady] = useState(false);
+  const positioned = useRef(false);
+  useEffect(() => {
+    if (!contentReady || positioned.current) return;
+    positioned.current = true;
+    if (pickedIdx <= 0) return;
+    scrollRef.current?.scrollTo({
+      x: Math.max(0, pickedIdx * (TIP_CHIP_W + TIP_CHIP_GAP) - TIP_CHIP_W),
+      animated: false,
+    });
+  }, [contentReady, pickedIdx]);
+
   return (
-    <View style={{ gap: moderateHeightScale(12) }}>
-      <View style={styles.chips} accessibilityRole="radiogroup">
-        {CHECKOUT_TIP_PRESETS.map((amount) =>
-          chip(
-            `p-${amount}`,
-            `$${amount}`,
-            tip.kind === "preset" && tip.amount === amount,
-            () => onTip({ kind: "preset", amount }),
-          ),
-        )}
-        {chip(
-          "custom",
-          t("ckTipCustom"),
-          tip.kind === "custom",
-          () => onTip({ kind: "custom" }),
-          true,
-        )}
+    <View style={{ gap: moderateHeightScale(10) }}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tipScroll}
+        contentContainerStyle={styles.tipScrollContent}
+        onContentSizeChange={(w) => {
+          if (w > 0) setContentReady(true);
+        }}
+        keyboardShouldPersistTaps="handled"
+        accessibilityRole="radiogroup"
+      >
+        {CHECKOUT_TIP_PRESETS.map((amount, i) => {
+          const on = i === pickedIdx;
+          return (
+            <TouchableOpacity
+              key={amount}
+              activeOpacity={0.85}
+              onPress={() => onTip({ kind: "preset", amount })}
+              style={[styles.chip, styles.tipChip, on && styles.chipOn]}
+              accessibilityRole="radio"
+              accessibilityLabel={`$${amount}`}
+              accessibilityState={{ checked: on }}
+            >
+              <Text
+                style={[styles.chipText, on && styles.chipTextOn]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {`$${amount}`}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      <View style={styles.tipHintRow}>
+        <MaterialIcons
+          name="swipe"
+          size={moderateWidthScale(14)}
+          color={theme.lightGreen}
+        />
+        <Text style={styles.tipHint}>{t("ckTipWheelHint")}</Text>
       </View>
-      {tip.kind === "custom" ? (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => onTip({ kind: "custom" })}
+        style={[styles.tipCustomBtn, isCustom && styles.tipCustomBtnOn]}
+        accessibilityRole="radio"
+        accessibilityLabel={t("ckTipEnterCustom")}
+        accessibilityState={{ checked: isCustom }}
+      >
+        <MaterialIcons
+          name="edit"
+          size={moderateWidthScale(18)}
+          color={isCustom ? theme.white : theme.darkGreen}
+        />
+        <Text style={[styles.tipCustomText, isCustom && styles.chipTextOn]}>
+          {t("ckTipEnterCustom")}
+        </Text>
+      </TouchableOpacity>
+      {isCustom ? (
         <FlowTextField
           label={t("ckTipCustomLabel")}
           prefix="$"

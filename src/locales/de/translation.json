@@ -3351,6 +3351,8 @@
   "ckAddTip": "Trinkgeld hinzufügen (optional)",
   "ckTipCustom": "Eigener",
   "ckTipCustomLabel": "Trinkgeldbetrag",
+  "ckTipWheelHint": "Wischen für weitere Beträge, bis 200 $.",
+  "ckTipEnterCustom": "Eigenen Betrag eingeben",
   "ckTipRangeHelper": "Bis zu 1.000 $.",
   "ckTipRange": "Gib ein Trinkgeld zwischen 0 $ und 1.000 $ ein.",
   "ckService": "Leistung",

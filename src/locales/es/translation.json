@@ -3356,6 +3356,8 @@
   "ckAddTip": "Añadir propina (opcional)",
   "ckTipCustom": "Otra",
   "ckTipCustomLabel": "Importe de la propina",
+  "ckTipWheelHint": "Desliza para ver más importes, hasta $200.",
+  "ckTipEnterCustom": "Escribir otro importe",
   "ckTipRangeHelper": "Hasta $1,000.",
   "ckTipRange": "Introduce una propina entre $0 y $1,000.",
   "ckService": "Servicio",

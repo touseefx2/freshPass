@@ -3366,6 +3366,8 @@
   "ckAddTip": "Add tip (optional)",
   "ckTipCustom": "Custom",
   "ckTipCustomLabel": "Tip amount",
+  "ckTipWheelHint": "Swipe for more amounts, up to $200.",
+  "ckTipEnterCustom": "Enter custom amount",
   "ckTipRangeHelper": "Up to $1,000.",
   "ckTipRange": "Enter a tip between $0 and $1,000.",
   "ckService": "Service",
