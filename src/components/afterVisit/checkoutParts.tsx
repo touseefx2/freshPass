@@ -450,17 +450,19 @@ export function CheckoutTipPicker({
   const pickedIdx =
     tip.kind === "preset" ? CHECKOUT_TIP_PRESETS.indexOf(tip.amount) : -1;
 
-  // Keep the picked amount in view (e.g. back on this step with $50).
+  // Bring the starting amount into view once (e.g. a claimed $45 tip);
+  // taps after that never move the row under the finger.
   const scrollRef = useRef<ScrollView>(null);
   const [contentReady, setContentReady] = useState(false);
-  const firstScroll = useRef(true);
+  const positioned = useRef(false);
   useEffect(() => {
-    if (!contentReady || pickedIdx < 0) return;
+    if (!contentReady || positioned.current) return;
+    positioned.current = true;
+    if (pickedIdx <= 0) return;
     scrollRef.current?.scrollTo({
       x: Math.max(0, pickedIdx * (TIP_CHIP_W + TIP_CHIP_GAP) - TIP_CHIP_W),
-      animated: !firstScroll.current,
+      animated: false,
     });
-    firstScroll.current = false;
   }, [contentReady, pickedIdx]);
 
   return (

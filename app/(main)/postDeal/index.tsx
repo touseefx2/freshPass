@@ -399,7 +399,8 @@ const createStyles = (theme: Theme) =>
     },
     timeInfoHead: {
       flexDirection: "row",
-      alignItems: "center",
+      // long service names wrap: keep the icon on the first line
+      alignItems: "flex-start",
       gap: moderateWidthScale(6),
     },
     timeInfoTitle: {
@@ -1283,7 +1284,7 @@ export default function PostDealScreen() {
                       size={iconScale(18)}
                       color={theme.buttonBack}
                     />
-                    <Text style={styles.timeInfoTitle} numberOfLines={1}>
+                    <Text style={styles.timeInfoTitle}>
                       {t("sdFreeTimesTitle", {
                         service: selectedService.name,
                         mins: selectedService.durationMinutes,
