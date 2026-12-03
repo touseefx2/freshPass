@@ -6,13 +6,17 @@ import {
   StyleSheet,
   Dimensions,
   StatusBar,
-  FlatList,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
 import AppImage from "@/src/components/AppImage";
 import { useDispatch, useSelector } from "react-redux";
 import Zoom from "react-native-zoom-reanimated";
+// Gesture-handler FlatList + root view: on Android the plain RN list sits
+// outside the gesture system and steals a pinch as a page swipe (cancelling
+// it half-way, leaving the photo stuck zoomed/shifted). Inside RNGH the
+// pinch wins and the list stops scrolling.
+import { FlatList, GestureHandlerRootView } from "react-native-gesture-handler";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import {
@@ -101,6 +105,12 @@ export default function FullImageModal() {
 
   const flatListRef = useRef<FlatList<string> | null>(null);
   const [currentIndex, setCurrentIndex] = React.useState(0);
+  // While a photo is zoomed the list itself must not scroll: one-finger pans
+  // move the photo, and Zoom scrolls the list via the ref at the edges.
+  const [zoomed, setZoomed] = React.useState(false);
+  useEffect(() => {
+    if (!visible) setZoomed(false);
+  }, [visible]);
 
   const onClose = useCallback(() => {
     dispatch(closeFullImageModal());
@@ -138,6 +148,7 @@ export default function FullImageModal() {
           itemWidth={SCREEN_WIDTH}
           minScale={1}
           maxScale={4}
+          onZoomStateChange={setZoomed}
         >
           <AppImage
             uri={item}
@@ -172,72 +183,75 @@ export default function FullImageModal() {
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.imageModal}>
-        <StatusBar barStyle="light-content" />
-        <Pressable style={styles.modalCloseButton} onPress={onClose}>
-          <CloseIcon
-            width={widthScale(24)}
-            height={heightScale(24)}
-            color={theme.white}
-          />
-        </Pressable>
-
-        {displayImages.length === 1 && (
-          <View style={styles.imagePage}>
-            <Zoom minScale={1} maxScale={4}>
-              <AppImage
-                uri={displayImages[0]}
-                style={styles.modalImage}
-                resizeMode="contain"
-                iconSize={48}
-                iconColor="#999"
-              />
-            </Zoom>
-          </View>
-        )}
-
-        {hasMultiple && (
-          <>
-            <FlatList<string>
-              ref={flatListRef}
-              data={displayImages}
-              renderItem={renderItem}
-              keyExtractor={keyExtractor}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={onMomentumScrollEnd}
-              getItemLayout={(_, index) => ({
-                length: SCREEN_WIDTH,
-                offset: SCREEN_WIDTH * index,
-                index,
-              })}
-              onScrollToIndexFailed={(info) => {
-                setTimeout(() => {
-                  flatListRef.current?.scrollToOffset({
-                    offset: info.index * SCREEN_WIDTH,
-                    animated: false,
-                  });
-                }, 100);
-              }}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaView style={styles.imageModal}>
+          <StatusBar barStyle="light-content" />
+          <Pressable style={styles.modalCloseButton} onPress={onClose}>
+            <CloseIcon
+              width={widthScale(24)}
+              height={heightScale(24)}
+              color={theme.white}
             />
-            <View style={styles.dotsContainer}>
-              {displayImages.map((_, index) => (
-                <View
-                  key={`dot-${index}`}
-                  style={[
-                    styles.dot,
-                    index === currentIndex
-                      ? styles.dotActive
-                      : styles.dotInactive,
-                    { backgroundColor: theme.white },
-                  ]}
+          </Pressable>
+
+          {displayImages.length === 1 && (
+            <View style={styles.imagePage}>
+              <Zoom minScale={1} maxScale={4}>
+                <AppImage
+                  uri={displayImages[0]}
+                  style={styles.modalImage}
+                  resizeMode="contain"
+                  iconSize={48}
+                  iconColor="#999"
                 />
-              ))}
+              </Zoom>
             </View>
-          </>
-        )}
-      </SafeAreaView>
+          )}
+
+          {hasMultiple && (
+            <>
+              <FlatList<string>
+                ref={flatListRef}
+                data={displayImages}
+                renderItem={renderItem}
+                keyExtractor={keyExtractor}
+                horizontal
+                pagingEnabled
+                scrollEnabled={!zoomed}
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={onMomentumScrollEnd}
+                getItemLayout={(_, index) => ({
+                  length: SCREEN_WIDTH,
+                  offset: SCREEN_WIDTH * index,
+                  index,
+                })}
+                onScrollToIndexFailed={(info) => {
+                  setTimeout(() => {
+                    flatListRef.current?.scrollToOffset({
+                      offset: info.index * SCREEN_WIDTH,
+                      animated: false,
+                    });
+                  }, 100);
+                }}
+              />
+              <View style={styles.dotsContainer}>
+                {displayImages.map((_, index) => (
+                  <View
+                    key={`dot-${index}`}
+                    style={[
+                      styles.dot,
+                      index === currentIndex
+                        ? styles.dotActive
+                        : styles.dotInactive,
+                      { backgroundColor: theme.white },
+                    ]}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+        </SafeAreaView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
