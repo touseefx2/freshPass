@@ -3346,6 +3346,8 @@
   "ckAddTip": "チップを追加（任意）",
   "ckTipCustom": "その他",
   "ckTipCustomLabel": "チップの金額",
+  "ckTipWheelHint": "スワイプで他の金額を表示（最大 $200）。",
+  "ckTipEnterCustom": "金額を入力",
   "ckTipRangeHelper": "最大 $1,000。",
   "ckTipRange": "$0〜$1,000 のチップを入力してください。",
   "ckService": "サービス",

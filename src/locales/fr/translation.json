@@ -3354,6 +3354,8 @@
   "ckAddTip": "Ajouter un pourboire (facultatif)",
   "ckTipCustom": "Autre",
   "ckTipCustomLabel": "Montant du pourboire",
+  "ckTipWheelHint": "Faites glisser pour plus de montants, jusqu'à 200 $.",
+  "ckTipEnterCustom": "Saisir un autre montant",
   "ckTipRangeHelper": "Jusqu'à 1 000 $.",
   "ckTipRange": "Saisissez un pourboire entre 0 $ et 1 000 $.",
   "ckService": "Prestation",

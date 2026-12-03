@@ -38,18 +38,12 @@ import {
   formatVisitMoney,
 } from "@/src/components/afterVisit/afterVisitParts";
 import {
-  DAY_PERIODS,
   DEFAULT_SLOT_MINUTES,
-  DateStrip,
-  PeriodTabs,
+  MonthCalendar,
   SelectRow,
-  SlotLengthMenu,
   StaffGrid,
-  TimeChips,
-  TimeChipsSkeleton,
-  getDayPeriod,
-  type DayPeriod,
-  type SlotMinutes,
+  TimePillRow,
+  TimePillRowSkeleton,
 } from "@/src/components/ownerBooking/ownerBookingParts";
 import {
   formatSalonTimeZone,
@@ -305,9 +299,8 @@ export default function AddAppointmentScreen() {
   const [salonClock, setSalonClock] = useState<SalonClock | null>(null);
   const [salonZone, setSalonZone] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
-  const [period, setPeriod] = useState<DayPeriod | null>(null);
-  const [slotMinutes, setSlotMinutes] =
-    useState<SlotMinutes>(DEFAULT_SLOT_MINUTES);
+  // Fixed 5-min steps, same as the customer Book Now (no dropdown, 12-03).
+  const slotMinutes = DEFAULT_SLOT_MINUTES;
 
   // ── Review / submit ────────────────────────────────────────────────────
   const [notes, setNotes] = useState("");
@@ -534,7 +527,7 @@ export default function AddAppointmentScreen() {
     return true;
   };
 
-  // Free times still ahead (today's past ones hidden), split by part of day.
+  // Free times still ahead (today's past ones hidden).
   const openTimes = useMemo(() => {
     if (!freeTimes) return null;
     const now = nowAtSalon();
@@ -542,30 +535,6 @@ export default function AddAppointmentScreen() {
     // nowAtSalon reads the salon clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [freeTimes, date, salonClock, salonTimeZone]);
-  const openPeriods = useMemo(
-    () =>
-      DAY_PERIODS.filter((p) =>
-        (openTimes ?? []).some((slot) => getDayPeriod(slot) === p),
-      ),
-    [openTimes],
-  );
-  // Chosen tab, else the picked time's period, else the first with times.
-  const activePeriod =
-    (period && openPeriods.includes(period) ? period : null) ??
-    (isValidTime(time) && openPeriods.includes(getDayPeriod(time))
-      ? getDayPeriod(time)
-      : null) ??
-    openPeriods[0] ??
-    null;
-  const periodTimes = (openTimes ?? []).filter(
-    (slot) => getDayPeriod(slot) === activePeriod,
-  );
-
-  // A new day or barber starts from its own first open period.
-  useEffect(() => {
-    setPeriod(null);
-  }, [dateStr, staffId]);
-
   const timeIsFree = !freeLoading && !!openTimes?.includes(time);
 
   // ── Navigation ─────────────────────────────────────────────────────────
@@ -1032,7 +1001,7 @@ export default function AddAppointmentScreen() {
         ) : null}
 
         <View style={styles.timeSection}>
-          <DateStrip
+          <MonthCalendar
             value={date}
             today={salonToday}
             isDisabled={isDayClosed}
@@ -1051,10 +1020,9 @@ export default function AddAppointmentScreen() {
             <Text style={styles.timeHeaderTitle}>
               {t("bkFlowAvailableTimes")}
             </Text>
-            <SlotLengthMenu value={slotMinutes} onChange={setSlotMinutes} />
           </View>
           {freeLoading ? (
-            <TimeChipsSkeleton />
+            <TimePillRowSkeleton />
           ) : freeError ? (
             <>
               <InfoNote tone="error" icon="error-outline" text={freeError} />
@@ -1075,22 +1043,15 @@ export default function AddAppointmentScreen() {
               })}
             />
           ) : openTimes ? (
-            <>
-              <PeriodTabs
-                value={activePeriod}
-                available={openPeriods}
-                onChange={setPeriod}
-              />
-              <TimeChips
-                times={periodTimes}
-                selected={time}
-                format={to12h}
-                onSelect={(next) => {
-                  setTime(next);
-                  setTimeError(null);
-                }}
-              />
-            </>
+            <TimePillRow
+              times={openTimes}
+              selected={time}
+              format={to12h}
+              onSelect={(next) => {
+                setTime(next);
+                setTimeError(null);
+              }}
+            />
           ) : null}
         </View>
       </ScrollView>

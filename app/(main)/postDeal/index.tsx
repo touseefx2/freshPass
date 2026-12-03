@@ -29,7 +29,6 @@ import { fontSize, fonts } from "@/src/theme/fonts";
 import {
   moderateHeightScale,
   moderateWidthScale,
-  widthScale,
   iconScale,
 } from "@/src/theme/dimensions";
 import FlowHeader from "@/src/components/reelFlow/flowHeader";
@@ -51,6 +50,11 @@ import {
   type OwnerBookingStaff,
   type OwnerBookingService,
 } from "@/src/services/ownerBookingService";
+import {
+  MonthCalendar,
+  TimePillRow,
+  TimePillRowSkeleton,
+} from "@/src/components/ownerBooking/ownerBookingParts";
 import { createSlotOffer, fetchMySlotOffers } from "@/src/services/slotOfferService";
 import SlotOfferCard from "@/src/components/slotOffer/SlotOfferCard";
 import type { SlotOffer } from "@/src/types/slotOffer";
@@ -71,6 +75,9 @@ import {
 } from "@/src/utils/salonTimezone";
 
 type StepKey = "service" | "staff" | "time" | "price" | "preview";
+
+/** Days a deal can be posted for, today included (last-minute only). */
+const DEAL_DAYS_AHEAD = 14;
 
 /** "13:00","14:00" → "1 – 2 PM"; "09:00","18:00" → "9 AM – 6 PM" */
 function shortRange(from: string, to: string) {
@@ -427,56 +434,6 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    // Time chips
-    timeChipsWrap: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: moderateWidthScale(8),
-    },
-    timeChip: {
-      paddingHorizontal: moderateWidthScale(16),
-      paddingVertical: moderateHeightScale(10),
-      borderRadius: moderateWidthScale(10),
-      borderWidth: 1,
-      borderColor: theme.lightGreen2,
-      backgroundColor: theme.white,
-    },
-    timeChipSelected: {
-      borderColor: theme.darkGreen,
-      backgroundColor: theme.darkGreen,
-    },
-    timeChipText: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
-      color: theme.darkGreen,
-    },
-    timeChipTextSelected: { color: theme.white },
-    timeChipDeal: {
-      borderStyle: "dashed",
-      borderColor: theme.orangeBrown,
-      backgroundColor: theme.orangeBrown015,
-    },
-    timeChipTextDeal: {
-      color: theme.lightGreen5,
-      textDecorationLine: "line-through",
-    },
-    timeChipDealTag: {
-      position: "absolute",
-      top: -moderateHeightScale(8),
-      right: -moderateWidthScale(6),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(2),
-      backgroundColor: theme.selectCard,
-      borderRadius: moderateWidthScale(8),
-      paddingHorizontal: moderateWidthScale(5),
-      paddingVertical: moderateHeightScale(1),
-    },
-    timeChipDealTagText: {
-      fontSize: fontSize.size10,
-      fontFamily: fonts.fontBold,
-      color: theme.white,
-    },
     // Price input
     inputHint: {
       fontSize: fontSize.size13,
@@ -592,41 +549,7 @@ const createStyles = (theme: Theme) =>
       color: theme.darkGreen,
       lineHeight: fontSize.size20,
     },
-    dateChipsWrap: {
-      flexDirection: "row",
-      gap: moderateWidthScale(8),
-      marginBottom: moderateHeightScale(12),
-    },
-    dateChip: {
-      alignItems: "center",
-      paddingHorizontal: moderateWidthScale(12),
-      paddingVertical: moderateHeightScale(8),
-      borderRadius: moderateWidthScale(10),
-      borderWidth: 1,
-      borderColor: theme.lightGreen2,
-      backgroundColor: theme.white,
-      minWidth: widthScale(54),
-    },
-    dateChipSelected: {
-      borderColor: theme.darkGreen,
-      backgroundColor: theme.darkGreen,
-    },
-    dateChipDay: {
-      fontSize: fontSize.size11,
-      fontFamily: fonts.fontMedium,
-      color: theme.lightGreen5,
-    },
-    dateChipDaySelected: { color: theme.white },
-    dateChipDate: {
-      fontSize: fontSize.size16,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    dateChipDateSelected: { color: theme.white },
-    timeLoadingWrap: {
-      paddingVertical: moderateHeightScale(20),
-      alignItems: "center",
-    },    slotProblemBox: {
+    slotProblemBox: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: moderateWidthScale(10),
@@ -982,11 +905,40 @@ export default function PostDealScreen() {
     user.business_name,
   ]);
 
-  // Dates: next 14 days
-  const dates = useMemo(() => {
-    const base = dayjs();
-    return Array.from({ length: 14 }, (_, i) => base.add(i, "day"));
-  }, []);
+  // Deals are last-minute: today (salon clock) + the next 13 days.
+  const salonToday = salonNow(salonClock, hours?.timezone).today;
+  const lastDealDay = salonToday.add(DEAL_DAYS_AHEAD - 1, "day");
+
+  /** Closed for the picked barber (own hours win, else the salon's). */
+  const isDayClosed = useCallback(
+    (day: dayjs.Dayjs) => {
+      if (!hours) return false;
+      const key = day.locale("en").format("dddd").toLowerCase();
+      const staffRows = selectedStaff ? hours.staffHours[selectedStaff.id] : undefined;
+      const row = staffRows?.[key] ?? hours.hours[key];
+      return !!row && (row.closed || !row.open);
+    },
+    [hours, selectedStaff],
+  );
+  const isDayOff = (day: dayjs.Dayjs) =>
+    day.isAfter(lastDealDay, "day") || isDayClosed(day);
+
+  // Starting on a closed day (e.g. opened on a Sunday): move to the first
+  // open day. A day passed in from the calendar stays (its own message shows).
+  useEffect(() => {
+    if (step !== "time" || !hours || params.date) return;
+    if (!isDayClosed(dayjs(selectedDate))) return;
+    for (let i = 0; i < DEAL_DAYS_AHEAD; i++) {
+      const day = salonToday.add(i, "day");
+      if (!isDayClosed(day)) {
+        setSelectedDate(day.format("YYYY-MM-DD"));
+        setSelectedTime(null);
+        return;
+      }
+    }
+    // salonToday is derived from hours / salonClock
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, hours, selectedStaff]);
 
   const canNext = useMemo(() => {
     switch (step) {
@@ -1357,49 +1309,19 @@ export default function PostDealScreen() {
                   )}
                 </View>
               ) : null}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.dateChipsWrap}
-              >
-                {dates.map((d) => {
-                  const ds = d.format("YYYY-MM-DD");
-                  const sel = ds === selectedDate;
-                  return (
-                    <TouchableOpacity
-                      key={ds}
-                      style={[styles.dateChip, sel && styles.dateChipSelected]}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        setSelectedDate(ds);
-                        setSelectedTime(null);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.dateChipDay,
-                          sel && styles.dateChipDaySelected,
-                        ]}
-                      >
-                        {d.format("ddd")}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.dateChipDate,
-                          sel && styles.dateChipDateSelected,
-                        ]}
-                      >
-                        {d.format("D")}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <MonthCalendar
+                value={dayjs(selectedDate)}
+                today={salonToday}
+                maxDate={lastDealDay}
+                isDisabled={isDayOff}
+                onChange={(day) => {
+                  setSelectedDate(day.format("YYYY-MM-DD"));
+                  setSelectedTime(null);
+                }}
+              />
 
               {timesLoading ? (
-                <View style={styles.timeLoadingWrap}>
-                  <ActivityIndicator color={theme.darkGreen} />
-                </View>
+                <TimePillRowSkeleton />
               ) : freeTimes.length === 0 ? (
                 <InfoNote
                   tone="warm"
@@ -1416,52 +1338,15 @@ export default function PostDealScreen() {
                   label={t("sdFreeTimesLabel")}
                   meta={t("sdFreeTimesCount", { count: openTimesCount })}
                 />
-                <View style={styles.timeChipsWrap}>
-                  {freeTimes.map((time) => {
-                    const sel = selectedTime === time;
-                    const hour = Number(time.split(":")[0]);
-                    const min = time.split(":")[1];
-                    const ampm = hour >= 12 ? "PM" : "AM";
-                    const h12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-                    const label = `${h12}:${min} ${ampm}`;
-                    // Already has a live deal: shown, tagged, not pickable
-                    const hasDeal = !!dealAt(time);
-                    return (
-                      <TouchableOpacity
-                        key={time}
-                        style={[
-                          styles.timeChip,
-                          sel && !hasDeal && styles.timeChipSelected,
-                          hasDeal && styles.timeChipDeal,
-                        ]}
-                        activeOpacity={0.75}
-                        disabled={hasDeal}
-                        onPress={() => setSelectedTime(time)}
-                        accessibilityState={{ disabled: hasDeal, selected: sel }}
-                      >
-                        <Text
-                          style={[
-                            styles.timeChipText,
-                            sel && !hasDeal && styles.timeChipTextSelected,
-                            hasDeal && styles.timeChipTextDeal,
-                          ]}
-                        >
-                          {label}
-                        </Text>
-                        {hasDeal ? (
-                          <View style={styles.timeChipDealTag}>
-                            <MaterialIcons
-                              name="local-offer"
-                              size={iconScale(10)}
-                              color={theme.white}
-                            />
-                            <Text style={styles.timeChipDealTagText}>{t("sdDealTag")}</Text>
-                          </View>
-                        ) : null}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TimePillRow
+                  times={freeTimes}
+                  selected={selectedTime}
+                  format={formatSlotTime}
+                  onSelect={setSelectedTime}
+                  // Already has a live deal: shown, tagged, not pickable
+                  isLocked={(time) => !!dealAt(time)}
+                  lockedTag={t("sdDealTag")}
+                />
                 </>
               )}
             </>
