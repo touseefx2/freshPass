@@ -130,6 +130,13 @@ export const fetchUserStatus = createAsyncThunk<
         return null;
       }
 
+      // No onboarding field = slim (customer-mode) status that slipped past the
+      // check above, e.g. mid mode switch. Storing it would flash the
+      // "Complete Your Onboarding" popup until the next status call.
+      if (typeof response?.data?.onboarding_completed !== "boolean") {
+        return null;
+      }
+
       if (response.success && response.data) {
         // Ensure active field exists, default to false if not provided
         const businessStatusData = {

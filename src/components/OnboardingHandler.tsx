@@ -34,7 +34,8 @@ export default function OnboardingHandler() {
     userRole === "business" &&
     accessToken &&
     businessStatus &&
-    !businessStatus.onboarding_completed;
+    // Only an explicit false from the server — a missing field is not "unfinished"
+    businessStatus.onboarding_completed === false;
 
   const modalVisible = !!shouldShowModal && !isInOnboardingFlow;
 
