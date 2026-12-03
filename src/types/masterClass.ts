@@ -135,7 +135,7 @@ export interface MasterClass {
   // Customer side
   can_enroll?: boolean;
   my_enrollment?: MyClassEnrollmentRef | null;
-  distance_km?: number | null;
+  distance_mi?: number | null;
 
   // Pro side
   listing?: ClassListing | null;
@@ -232,7 +232,7 @@ export interface MasterClassPayload {
 export interface PublicClassListParams {
   latitude?: number;
   longitude?: number;
-  radius_km?: number;
+  radius_mi?: number;
   category_ids?: number[];
   /** One business's listed classes (business profile); no distance limit. */
   business_id?: number;

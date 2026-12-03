@@ -1079,7 +1079,8 @@ export const availableNowEndpoints = {
     category_id?: number | null;
     latitude?: number;
     longitude?: number;
-    radius_km?: number;
+    /** Miles (backend 1–100, default 25). */
+    radius_mi?: number;
     within_minutes?: number;
     page?: number;
     per_page?: number;
@@ -1090,8 +1091,8 @@ export const availableNowEndpoints = {
     if (params?.latitude != null && params?.longitude != null) {
       queryParams.append("latitude", String(params.latitude));
       queryParams.append("longitude", String(params.longitude));
-      if (params.radius_km != null)
-        queryParams.append("radius_km", String(params.radius_km));
+      if (params.radius_mi != null)
+        queryParams.append("radius_mi", String(params.radius_mi));
     }
     if (params?.within_minutes != null)
       queryParams.append("within_minutes", String(params.within_minutes));
@@ -1488,7 +1489,7 @@ export const masterClassEndpoints = {
     params: {
       latitude?: number;
       longitude?: number;
-      radius_km?: number;
+      radius_mi?: number;
       category_ids?: number[];
       business_id?: number;
       page?: number;

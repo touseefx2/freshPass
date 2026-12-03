@@ -40,6 +40,7 @@ const TIME_OPTIONS = [
   { minutes: 1440, labelKey: "anTimeToday" },
 ] as const;
 
+/** Miles — the backend measures every distance in miles. */
 const RADIUS_OPTIONS = [5, 10, 25, 50, 100];
 const DEFAULT_RADIUS = 25;
 
@@ -202,7 +203,7 @@ export default function AvailableNowScreen() {
     TIME_OPTIONS.some((o) => o.minutes === initialWithin) ? initialWithin : 0,
   );
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS);
+  const [radiusMi, setRadiusMi] = useState(DEFAULT_RADIUS);
   const [categories, setCategories] = useState<CategoryOption[]>(storeCategories);
 
   const [items, setItems] = useState<AvailableNowListItem[]>([]);
@@ -250,7 +251,7 @@ export default function AvailableNowScreen() {
           category_id: categoryId,
           latitude: coords?.latitude,
           longitude: coords?.longitude,
-          radius_km: coords ? radiusKm : undefined,
+          radius_mi: coords ? radiusMi : undefined,
           within_minutes: withinMinutes,
           page: nextPage,
         });
@@ -275,14 +276,14 @@ export default function AvailableNowScreen() {
         }
       }
     },
-    [categoryId, coords, radiusKm, withinMinutes],
+    [categoryId, coords, radiusMi, withinMinutes],
   );
 
   // Live list: re-fetch on focus (quietly) and whenever a filter changes (with loader)
   const filterKey = [
     categoryId,
     withinMinutes,
-    coords ? `${coords.latitude},${coords.longitude},${radiusKm}` : "none",
+    coords ? `${coords.latitude},${coords.longitude},${radiusMi}` : "none",
   ].join("|");
   const lastFilterKeyRef = useRef<string | null>(null);
   useFocusEffect(
@@ -332,12 +333,12 @@ export default function AvailableNowScreen() {
       onPress: () => setWithinMinutes(1440),
     });
   }
-  if (coords && radiusKm < 100) {
-    const wider = RADIUS_OPTIONS.find((r) => r > radiusKm) ?? 100;
+  if (coords && radiusMi < 100) {
+    const wider = RADIUS_OPTIONS.find((r) => r > radiusMi) ?? 100;
     widenOptions.push({
       key: "radius",
-      label: t("anWidenRadius", { km: wider }),
-      onPress: () => setRadiusKm(wider),
+      label: t("anWidenRadius", { miles: wider }),
+      onPress: () => setRadiusMi(wider),
     });
   }
   if (categoryId != null) {
@@ -444,9 +445,9 @@ export default function AvailableNowScreen() {
             contentContainerStyle={styles.filterRow}
           >
             <Text style={styles.filterLabel}>{t("anDistance")}</Text>
-            {RADIUS_OPTIONS.map((km) =>
-              renderChip(String(km), `${km} km`, radiusKm === km, () =>
-                setRadiusKm(km),
+            {RADIUS_OPTIONS.map((mi) =>
+              renderChip(String(mi), `${mi} mi`, radiusMi === mi, () =>
+                setRadiusMi(mi),
               ),
             )}
           </ScrollView>

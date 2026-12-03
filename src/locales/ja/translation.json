@@ -3316,7 +3316,7 @@
   "anNoLocationHint": "近くのプロを見るには現在地を設定してください。",
   "anWidenNextHour": "1時間以内を表示",
   "anWidenToday": "今日を表示",
-  "anWidenRadius": "{{km}} kmで検索",
+  "anWidenRadius": "{{miles}}マイルで検索",
   "anClearFilters": "絞り込みを解除",
   "anListError": "予約可能なプロを読み込めませんでした。もう一度お試しください。",
   "anEmptyTitle": "今空いている人はいません",

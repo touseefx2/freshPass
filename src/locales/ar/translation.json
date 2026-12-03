@@ -3339,7 +3339,7 @@
   "anNoLocationHint": "حدّد موقعك لترى من بالقرب منك.",
   "anWidenNextHour": "عرض الساعة القادمة",
   "anWidenToday": "عرض اليوم",
-  "anWidenRadius": "البحث ضمن {{km}} كم",
+  "anWidenRadius": "البحث ضمن {{miles}} ميل",
   "anClearFilters": "مسح الفلاتر",
   "anListError": "تعذّر تحميل المتاحين. حاول مرة أخرى.",
   "anEmptyTitle": "لا أحد متاح الآن",

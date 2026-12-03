@@ -430,7 +430,8 @@ export default function ExploreScreen() {
       if (location?.lat && location?.long) {
         params.push(`latitude=${location.lat}`);
         params.push(`longitude=${location.long}`);
-        params.push("radius_km=100");
+        // Miles (backend: no cap on /api/businesses, default 20)
+        params.push("radius_mi=100");
       }
       if (selectedDateISO) {
         const availabilityDate = new Date(selectedDateISO)

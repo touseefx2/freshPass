@@ -3324,7 +3324,7 @@
   "anNoLocationHint": "Définissez votre position pour voir qui est à proximité.",
   "anWidenNextHour": "Voir dans l'heure",
   "anWidenToday": "Voir aujourd'hui",
-  "anWidenRadius": "Chercher à {{km}} km",
+  "anWidenRadius": "Chercher à {{miles}} mi",
   "anClearFilters": "Effacer les filtres",
   "anListError": "Impossible de charger les disponibilités. Veuillez réessayer.",
   "anEmptyTitle": "Personne n'est libre pour le moment",

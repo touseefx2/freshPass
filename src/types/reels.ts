@@ -153,7 +153,7 @@ export type FeedReel = {
   posted_by?: ReelPostedBy | null;
   /** Posted by the admin (ads / news) — lives only in the Freshy section */
   is_freshy?: boolean;
-  distance_km?: number | null;
+  distance_mi?: number | null;
   stats: ReelStats;
   viewer: ReelViewer;
   share_url?: string | null;

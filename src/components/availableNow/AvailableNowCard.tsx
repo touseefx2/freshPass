@@ -228,7 +228,7 @@ export default function AvailableNowCard({
     .join(", ");
   const staffLine = staffNames ? t("anStaffFree", { names: staffNames }) : null;
   const distance =
-    item.distance_km != null ? `${Number(item.distance_km).toFixed(1)} km` : null;
+    item.distance_mi != null ? `${Number(item.distance_mi).toFixed(1)} mi` : null;
   const address = [
     business?.address ||
       business?.street_address ||

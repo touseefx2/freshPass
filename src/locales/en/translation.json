@@ -3334,7 +3334,7 @@
   "anNoLocationHint": "Set your location to see who's nearby.",
   "anWidenNextHour": "Show next hour",
   "anWidenToday": "Show today",
-  "anWidenRadius": "Search {{km}} km",
+  "anWidenRadius": "Search {{miles}} mi",
   "anClearFilters": "Clear filters",
   "anListError": "Couldn't load who's available. Please try again.",
   "anEmptyTitle": "Nobody is free right now",

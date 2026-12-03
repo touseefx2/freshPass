@@ -199,7 +199,7 @@ export function normalizeMasterClass(value: unknown): MasterClass {
             "confirmed") as ClassEnrollment["status"],
         }
       : null,
-    distance_km: toNum(c.distance_km),
+    distance_mi: toNum(c.distance_mi),
     listing: normalizeListing(c.listing),
     missing: normalizeMissing(c.missing),
   };

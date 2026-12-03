@@ -72,7 +72,7 @@ export type AvailableNowStaff = {
 
 /** One row of GET /api/available-now — one business */
 export type AvailableNowListItem = AvailableNowStatus & {
-  distance_km?: number | null;
+  distance_mi?: number | null;
   business: AvailableNowBusiness;
   /** Staff free at next_opening_at; [] for a single-provider business */
   available_staff?: AvailableNowStaff[];
@@ -84,7 +84,7 @@ export type AvailableNowListParams = {
   category_id?: number | null;
   latitude?: number;
   longitude?: number;
-  radius_km?: number;
+  radius_mi?: number;
   /** left out = rest of today, 0 = now, 60 = next hour, 1440 = today */
   within_minutes?: number;
   page?: number;
