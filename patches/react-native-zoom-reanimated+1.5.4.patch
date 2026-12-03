@@ -1,0 +1,96 @@
+diff --git a/node_modules/react-native-zoom-reanimated/lib/commonjs/index.js b/node_modules/react-native-zoom-reanimated/lib/commonjs/index.js
+index 24d48d2..40cdc84 100644
+--- a/node_modules/react-native-zoom-reanimated/lib/commonjs/index.js
++++ b/node_modules/react-native-zoom-reanimated/lib/commonjs/index.js
+@@ -104,6 +104,8 @@ function useZoomGesture(props = {}) {
+   const pinchFocalX = (0, _reactNativeReanimated.useSharedValue)(0);
+   const pinchFocalY = (0, _reactNativeReanimated.useSharedValue)(0);
+   const isPinching = (0, _reactNativeReanimated.useSharedValue)(false);
++  // patched: a pan that ever had 2+ fingers (pinch) never scrolls the parent list
++  const panSawMultiTouch = (0, _reactNativeReanimated.useSharedValue)(false);
+ 
+   // Pan gesture state for rubber band effect
+   const isPanning = (0, _reactNativeReanimated.useSharedValue)(false);
+@@ -476,6 +478,7 @@ function useZoomGesture(props = {}) {
+       updateZoomGestureLastTime();
+       isPanning.value = true;
+       accumulatedOverflow.value = 0; // Reset overflow tracking
++      panSawMultiTouch.value = false;
+       // Save current position
+       savedTranslateX.value = translateX.value;
+       savedTranslateY.value = translateY.value;
+@@ -489,7 +492,9 @@ function useZoomGesture(props = {}) {
+       const newTy = savedTranslateY.value + event.translationY;
+ 
+       // Apple Photos seamless scrolling with parentScrollRef
+-      if (enableGallerySwipe && hasParentScroll) {
++      if (event.numberOfPointers > 1 || isPinching.value)
++        panSawMultiTouch.value = true;
++      if (enableGallerySwipe && hasParentScroll && !panSawMultiTouch.value) {
+         // Calculate overflow (how much we're trying to go past the edge)
+         let overflow = 0;
+         if (newTx > bounds.maxX) {
+diff --git a/node_modules/react-native-zoom-reanimated/lib/module/index.js b/node_modules/react-native-zoom-reanimated/lib/module/index.js
+index 044e036..c2ea605 100644
+--- a/node_modules/react-native-zoom-reanimated/lib/module/index.js
++++ b/node_modules/react-native-zoom-reanimated/lib/module/index.js
+@@ -96,6 +96,8 @@ export function useZoomGesture(props = {}) {
+   const pinchFocalX = useSharedValue(0);
+   const pinchFocalY = useSharedValue(0);
+   const isPinching = useSharedValue(false);
++  // patched: a pan that ever had 2+ fingers (pinch) never scrolls the parent list
++  const panSawMultiTouch = useSharedValue(false);
+ 
+   // Pan gesture state for rubber band effect
+   const isPanning = useSharedValue(false);
+@@ -468,6 +470,7 @@ export function useZoomGesture(props = {}) {
+       updateZoomGestureLastTime();
+       isPanning.value = true;
+       accumulatedOverflow.value = 0; // Reset overflow tracking
++      panSawMultiTouch.value = false;
+       // Save current position
+       savedTranslateX.value = translateX.value;
+       savedTranslateY.value = translateY.value;
+@@ -481,7 +484,9 @@ export function useZoomGesture(props = {}) {
+       const newTy = savedTranslateY.value + event.translationY;
+ 
+       // Apple Photos seamless scrolling with parentScrollRef
+-      if (enableGallerySwipe && hasParentScroll) {
++      if (event.numberOfPointers > 1 || isPinching.value)
++        panSawMultiTouch.value = true;
++      if (enableGallerySwipe && hasParentScroll && !panSawMultiTouch.value) {
+         // Calculate overflow (how much we're trying to go past the edge)
+         let overflow = 0;
+         if (newTx > bounds.maxX) {
+diff --git a/node_modules/react-native-zoom-reanimated/src/index.tsx b/node_modules/react-native-zoom-reanimated/src/index.tsx
+index c31f277..c75adf8 100644
+--- a/node_modules/react-native-zoom-reanimated/src/index.tsx
++++ b/node_modules/react-native-zoom-reanimated/src/index.tsx
+@@ -185,6 +185,8 @@ export function useZoomGesture(props: UseZoomGestureProps = {}): UseZoomGestureR
+   const pinchFocalX = useSharedValue(0)
+   const pinchFocalY = useSharedValue(0)
+   const isPinching = useSharedValue(false)
++  // patched: a pan that ever had 2+ fingers (pinch) never scrolls the parent list
++  const panSawMultiTouch = useSharedValue(false)
+ 
+   // Pan gesture state for rubber band effect
+   const isPanning = useSharedValue(false)
+@@ -628,6 +630,7 @@ export function useZoomGesture(props: UseZoomGestureProps = {}): UseZoomGestureR
+         updateZoomGestureLastTime()
+         isPanning.value = true
+         accumulatedOverflow.value = 0 // Reset overflow tracking
++      panSawMultiTouch.value = false
+         // Save current position
+         savedTranslateX.value = translateX.value
+         savedTranslateY.value = translateY.value
+@@ -642,7 +645,9 @@ export function useZoomGesture(props: UseZoomGestureProps = {}): UseZoomGestureR
+         const newTy = savedTranslateY.value + event.translationY
+ 
+         // Apple Photos seamless scrolling with parentScrollRef
+-        if (enableGallerySwipe && hasParentScroll) {
++        if (event.numberOfPointers > 1 || isPinching.value)
++          panSawMultiTouch.value = true
++        if (enableGallerySwipe && hasParentScroll && !panSawMultiTouch.value) {
+           // Calculate overflow (how much we're trying to go past the edge)
+           let overflow = 0
+ 
