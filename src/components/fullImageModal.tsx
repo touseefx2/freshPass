@@ -8,6 +8,7 @@ import {
   StatusBar,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  LayoutChangeEvent,
 } from "react-native";
 import AppImage from "@/src/components/AppImage";
 import { useDispatch, useSelector } from "react-redux";
@@ -26,7 +27,6 @@ import {
   heightScale,
 } from "@/src/theme/dimensions";
 import { CloseIcon } from "@/assets/icons";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { closeFullImageModal } from "@/src/state/slices/generalSlice";
 import type { RootState } from "@/src/state/store";
 
@@ -51,10 +51,6 @@ const createStyles = (theme: Theme) =>
       backgroundColor: "rgba(255, 255, 255, 0.2)",
       alignItems: "center",
       justifyContent: "center",
-    },
-    modalImage: {
-      width: SCREEN_WIDTH,
-      height: SCREEN_HEIGHT,
     },
     imagePage: {
       width: SCREEN_WIDTH,
@@ -111,6 +107,26 @@ export default function FullImageModal() {
   useEffect(() => {
     if (!visible) setZoomed(false);
   }, [visible]);
+  // Real size of the full-screen modal. Dimensions "window" height is wrong on
+  // edge-to-edge Android (Android 15+), which pushed photos below center.
+  const [size, setSize] = React.useState({
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
+  });
+  const onRootLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setSize((prev) =>
+      prev.width === width && prev.height === height ? prev : { width, height },
+    );
+  }, []);
+  const pageStyle = useMemo(
+    () => [styles.imagePage, { width: size.width, height: size.height }],
+    [styles, size],
+  );
+  const imageStyle = useMemo(
+    () => ({ width: size.width, height: size.height }),
+    [size],
+  );
 
   const onClose = useCallback(() => {
     dispatch(closeFullImageModal());
@@ -127,32 +143,32 @@ export default function FullImageModal() {
         });
       }, 50);
     }
-  }, [visible, images.length, initialIndex]);
+  }, [visible, images.length, initialIndex, size.width]);
 
   const onMomentumScrollEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const offset = e.nativeEvent.contentOffset.x;
-      const index = Math.round(offset / SCREEN_WIDTH);
+      const index = Math.round(offset / size.width);
       setCurrentIndex(Math.min(index, images.length - 1));
     },
-    [images.length],
+    [images.length, size.width],
   );
 
   const renderItem = useCallback(
     ({ item, index }: { item: string; index: number }) => (
-      <View style={styles.imagePage}>
+      <View style={pageStyle}>
         <Zoom
           enableGallerySwipe
           parentScrollRef={flatListRef}
           currentIndex={index}
-          itemWidth={SCREEN_WIDTH}
+          itemWidth={size.width}
           minScale={1}
           maxScale={4}
           onZoomStateChange={setZoomed}
         >
           <AppImage
             uri={item}
-            style={styles.modalImage}
+            style={imageStyle}
             resizeMode="contain"
             iconSize={48}
             iconColor="#999"
@@ -160,7 +176,7 @@ export default function FullImageModal() {
         </Zoom>
       </View>
     ),
-    [styles],
+    [pageStyle, imageStyle, size.width],
   );
 
   const keyExtractor = useCallback(
@@ -183,74 +199,72 @@ export default function FullImageModal() {
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaView style={styles.imageModal}>
-          <StatusBar barStyle="light-content" />
-          <Pressable style={styles.modalCloseButton} onPress={onClose}>
-            <CloseIcon
-              width={widthScale(24)}
-              height={heightScale(24)}
-              color={theme.white}
-            />
-          </Pressable>
+      <GestureHandlerRootView style={styles.imageModal} onLayout={onRootLayout}>
+        <StatusBar barStyle="light-content" />
+        <Pressable style={styles.modalCloseButton} onPress={onClose}>
+          <CloseIcon
+            width={widthScale(24)}
+            height={heightScale(24)}
+            color={theme.white}
+          />
+        </Pressable>
 
-          {displayImages.length === 1 && (
-            <View style={styles.imagePage}>
-              <Zoom minScale={1} maxScale={4}>
-                <AppImage
-                  uri={displayImages[0]}
-                  style={styles.modalImage}
-                  resizeMode="contain"
-                  iconSize={48}
-                  iconColor="#999"
-                />
-              </Zoom>
-            </View>
-          )}
-
-          {hasMultiple && (
-            <>
-              <FlatList<string>
-                ref={flatListRef}
-                data={displayImages}
-                renderItem={renderItem}
-                keyExtractor={keyExtractor}
-                horizontal
-                pagingEnabled
-                scrollEnabled={!zoomed}
-                showsHorizontalScrollIndicator={false}
-                onMomentumScrollEnd={onMomentumScrollEnd}
-                getItemLayout={(_, index) => ({
-                  length: SCREEN_WIDTH,
-                  offset: SCREEN_WIDTH * index,
-                  index,
-                })}
-                onScrollToIndexFailed={(info) => {
-                  setTimeout(() => {
-                    flatListRef.current?.scrollToOffset({
-                      offset: info.index * SCREEN_WIDTH,
-                      animated: false,
-                    });
-                  }, 100);
-                }}
+        {displayImages.length === 1 && (
+          <View style={pageStyle}>
+            <Zoom minScale={1} maxScale={4}>
+              <AppImage
+                uri={displayImages[0]}
+                style={imageStyle}
+                resizeMode="contain"
+                iconSize={48}
+                iconColor="#999"
               />
-              <View style={styles.dotsContainer}>
-                {displayImages.map((_, index) => (
-                  <View
-                    key={`dot-${index}`}
-                    style={[
-                      styles.dot,
-                      index === currentIndex
-                        ? styles.dotActive
-                        : styles.dotInactive,
-                      { backgroundColor: theme.white },
-                    ]}
-                  />
-                ))}
-              </View>
-            </>
-          )}
-        </SafeAreaView>
+            </Zoom>
+          </View>
+        )}
+
+        {hasMultiple && (
+          <>
+            <FlatList<string>
+              ref={flatListRef}
+              data={displayImages}
+              renderItem={renderItem}
+              keyExtractor={keyExtractor}
+              horizontal
+              pagingEnabled
+              scrollEnabled={!zoomed}
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={onMomentumScrollEnd}
+              getItemLayout={(_, index) => ({
+                length: size.width,
+                offset: size.width * index,
+                index,
+              })}
+              onScrollToIndexFailed={(info) => {
+                setTimeout(() => {
+                  flatListRef.current?.scrollToOffset({
+                    offset: info.index * size.width,
+                    animated: false,
+                  });
+                }, 100);
+              }}
+            />
+            <View style={styles.dotsContainer}>
+              {displayImages.map((_, index) => (
+                <View
+                  key={`dot-${index}`}
+                  style={[
+                    styles.dot,
+                    index === currentIndex
+                      ? styles.dotActive
+                      : styles.dotInactive,
+                    { backgroundColor: theme.white },
+                  ]}
+                />
+              ))}
+            </View>
+          </>
+        )}
       </GestureHandlerRootView>
     </Modal>
   );
