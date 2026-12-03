@@ -1430,8 +1430,8 @@ function ReelFeedItemBase({
   const router = useRouter();
 
   const distance =
-    reel.distance_km != null
-      ? `${reel.distance_km.toFixed(1)} km`
+    reel.distance_mi != null
+      ? `${Number(reel.distance_mi).toFixed(1)} mi`
       : null;
   const seekProgress =
     duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;

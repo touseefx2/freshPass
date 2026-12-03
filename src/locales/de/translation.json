@@ -3321,7 +3321,7 @@
   "anNoLocationHint": "Lege deinen Standort fest, um zu sehen, wer in der Nähe ist.",
   "anWidenNextHour": "Nächste Stunde zeigen",
   "anWidenToday": "Heute zeigen",
-  "anWidenRadius": "{{km}} km suchen",
+  "anWidenRadius": "{{miles}} mi suchen",
   "anClearFilters": "Filter löschen",
   "anListError": "Verfügbare Profis konnten nicht geladen werden. Bitte versuche es erneut.",
   "anEmptyTitle": "Gerade ist niemand frei",
