@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { Text, TouchableOpacity, StyleSheet, ActivityIndicator } from "react-native";
+import { useTranslation } from "react-i18next";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -42,6 +43,7 @@ export default function RetryButton({
   loading = false,
   disabled = false,
 }: RetryButtonProps) {
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors as Theme), [colors]);
 
@@ -61,7 +63,7 @@ export default function RetryButton({
           color={(colors as Theme).darkGreen}
         />
       ) : (
-        <Text style={styles.buttonText}>Retry</Text>
+        <Text style={styles.buttonText}>{t("retry")}</Text>
       )}
     </TouchableOpacity>
   );

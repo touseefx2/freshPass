@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import AppImage from "@/src/components/AppImage";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -157,6 +158,7 @@ export default function ReelMediaTile({
   onRemove,
   onThumbnailReady,
 }: ReelMediaTileProps) {
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -247,7 +249,7 @@ export default function ReelMediaTile({
             </View>
           ) : (
             <View style={styles.typeBadge}>
-              <Text style={styles.typeText}>VIDEO</Text>
+              <Text style={styles.typeText}>{t("video").toUpperCase()}</Text>
             </View>
           )}
         </>

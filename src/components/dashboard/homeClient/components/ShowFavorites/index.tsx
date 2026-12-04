@@ -171,7 +171,8 @@ export default function ShowFavorites({
                 color={theme.orangeBrown}
               />
               <Text style={styles.ratingText}>
-                {item.rating || 0} · {item.reviewCount || 0} reviews
+                {item.rating || 0} ·{" "}
+                {t("reviewsCountShort", { count: item.reviewCount || 0 })}
               </Text>
               <PromotionPill visible={item.hasPromotion} />
             </View>

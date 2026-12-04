@@ -217,13 +217,13 @@ export default function StaffSelectionBottomSheet({
                 </Text>
                 {staff.experience !== null && (
                   <Text style={styles.staffExperience}>
-                    {staff.experience} years of experience
+                    {t("bkCheckoutYearsExp", { count: staff.experience })}
                   </Text>
                 )}
               </View>
               {isSelected && (
                 <View style={styles.selectedTag}>
-                  <Text style={styles.selectedTagText}>Selected</Text>
+                  <Text style={styles.selectedTagText}>{t("selected")}</Text>
                 </View>
               )}
             </View>

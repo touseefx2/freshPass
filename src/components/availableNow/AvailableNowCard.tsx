@@ -297,8 +297,8 @@ export default function AvailableNowCard({
               color={theme.orangeBrown}
             />
             <Text style={styles.ratingText} numberOfLines={1}>
-              {business?.average_rating || 0}/ {business?.ratings_count || 0}{" "}
-              reviews
+              {business?.average_rating || 0}/{" "}
+              {t("reviewsCountShort", { count: business?.ratings_count || 0 })}
             </Text>
           </View>
           <TouchableOpacity

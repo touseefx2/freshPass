@@ -1,5 +1,11 @@
 import React, { useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  I18nManager,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -105,6 +111,8 @@ export default function MarketplaceBanner({ onPress }: MarketplaceBannerProps) {
 
   const title = t("mpHomeBannerTitle");
   const subtitle = t("mpHomeBannerSubtitle");
+  // Arabic: the photo sits on the left, so its fade + crop + arrow flip too
+  const rtl = I18nManager.isRTL;
 
   return (
     <TouchableOpacity
@@ -120,14 +128,14 @@ export default function MarketplaceBanner({ onPress }: MarketplaceBannerProps) {
           source={IMAGES.marketplaceBanner}
           style={styles.artImage}
           contentFit="cover"
-          contentPosition="right center"
+          contentPosition={rtl ? "left center" : "right center"}
           accessible={false}
         />
         <LinearGradient
           colors={[theme.darkGreen, DARK_GREEN_SOFT, DARK_GREEN_CLEAR]}
           locations={[0, 0.45, 1]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
+          start={{ x: rtl ? 1 : 0, y: 0.5 }}
+          end={{ x: rtl ? 0 : 1, y: 0.5 }}
           style={styles.artFade}
         />
       </View>
@@ -149,7 +157,7 @@ export default function MarketplaceBanner({ onPress }: MarketplaceBannerProps) {
           <View style={styles.button}>
             <Text style={styles.buttonText}>{t("shopNow")}</Text>
             <MaterialCommunityIcons
-              name="arrow-right"
+              name={rtl ? "arrow-left" : "arrow-right"}
               size={moderateWidthScale(16)}
               color={theme.darkGreen}
               style={styles.arrow}

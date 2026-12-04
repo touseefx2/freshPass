@@ -1,5 +1,11 @@
 import React, { useMemo } from "react";
-import { StyleSheet, TouchableOpacity, View, Image } from "react-native";
+import {
+  I18nManager,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+  Image,
+} from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
@@ -136,7 +142,7 @@ export default function FreshyTryOnBanner({ onPress }: FreshyTryOnBannerProps) {
         <Text style={styles.title}>{t("freshyTryOnTitle")}</Text>
         <View style={styles.button}>
           <Text style={styles.buttonText}>{t("freshyTryOnButton")}</Text>
-          <Text style={styles.arrow}>{"→"}</Text>
+          <Text style={styles.arrow}>{I18nManager.isRTL ? "←" : "→"}</Text>
         </View>
       </View>
 
