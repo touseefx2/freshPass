@@ -208,12 +208,18 @@ export default function Tools() {
     !!selectedTryOnCategory?.asksGender && tryOnGender === "male";
   const beardStyleMissing =
     beardApplies && tryOnParts.beard && !tryOnParts.beardStyle;
+  // Women on a hair category: Hairstyle / Makeup (+ makeup style)
+  const makeupApplies =
+    !!selectedTryOnCategory?.asksGender && tryOnGender === "female";
+  const makeupStyleMissing =
+    makeupApplies && tryOnParts.makeup && !tryOnParts.makeupStyle;
   // No list (load failed) → old behaviour: no category sent
   const tryOnChoiceReady =
     tryOnCategories.length === 0 ||
     (!!selectedTryOnCategory &&
       (!selectedTryOnCategory.asksGender || !!tryOnGender) &&
-      !beardStyleMissing);
+      !beardStyleMissing &&
+      !makeupStyleMissing);
 
   // Category or gender change → back to default (hairstyle only)
   const handleSelectTryOnGender = useCallback(
@@ -751,6 +757,12 @@ export default function Tools() {
                 includeHairstyle: tryOnParts.hairstyle,
               }
             : {}),
+          ...(makeupApplies && tryOnParts.makeup && tryOnParts.makeupStyle
+            ? {
+                makeupStyle: tryOnParts.makeupStyle,
+                includeHairstyle: tryOnParts.hairstyle,
+              }
+            : {}),
         }
       : undefined;
 
@@ -813,13 +825,13 @@ export default function Tools() {
       // 422 naming category/gender = choice not accepted (app-side bug): don't
       // show the raw detail; refresh the list and ask to pick again. Other
       // 422s (bad image etc.) fall through to the backend message.
-      // Beard 422s (unknown style, beard on non-hair category…) are shown
+      // Beard / makeup 422s (unknown style, on non-hair category…) are shown
       // as-is per backend guide.
       const detail = error.data?.detail;
       const rejectsChoice =
         typeof detail === "string"
           ? /\b(category|gender)\b/i.test(detail) &&
-            !/beard|hairstyle/i.test(detail)
+            !/beard|makeup|hairstyle/i.test(detail)
           : Array.isArray(detail) &&
             detail.some(
               (d: any) =>
@@ -848,6 +860,7 @@ export default function Tools() {
     selectedTryOnCategory,
     tryOnGender,
     beardApplies,
+    makeupApplies,
     tryOnParts,
     hairTryonPrompt,
     hairTryonSelectedType,
@@ -912,10 +925,12 @@ export default function Tools() {
         showBanner(t("validationError"), t("tryOnPickGender"), "warning", 3000);
         return;
       }
-      if (beardStyleMissing) {
+      if (beardStyleMissing || makeupStyleMissing) {
         showBanner(
           t("validationError"),
-          t("tryOnPickBeardStyle"),
+          t(
+            beardStyleMissing ? "tryOnPickBeardStyle" : "tryOnPickMakeupStyle",
+          ),
           "warning",
           3000,
         );
@@ -1704,9 +1719,11 @@ export default function Tools() {
               <Text style={styles.hairTryonHelperText}>
                 {beardStyleMissing
                   ? t("tryOnPickBeardStyle")
-                  : hairTryonSelectedType === "withPromptAndImage"
-                    ? t("tryOnHelperCustom")
-                    : t("tryOnHelperPhoto")}
+                  : makeupStyleMissing
+                    ? t("tryOnPickMakeupStyle")
+                    : hairTryonSelectedType === "withPromptAndImage"
+                      ? t("tryOnHelperCustom")
+                      : t("tryOnHelperPhoto")}
               </Text>
             )}
           </>

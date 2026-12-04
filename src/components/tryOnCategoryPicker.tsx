@@ -18,6 +18,8 @@ import {
 } from "@/src/theme/dimensions";
 import AppImage from "@/src/components/AppImage";
 import ModalizeBottomSheet from "@/src/components/modalizeBottomSheet";
+import { SvgXml } from "react-native-svg";
+import { beardIconXml, makeupIconXml } from "@/src/components/tryOnStyleIcons";
 
 /** GET /api/categories/try-on item */
 export type TryOnCategory = {
@@ -47,18 +49,49 @@ export const BEARD_STYLES = [
   { slug: "long-beard", labelKey: "beardLongBeard" },
 ] as const;
 
-/** Men on a hair category: what to change (at least one is on) */
+/** Makeup presets for Women (backend slugs, hardcoded per backend guide) */
+export const MAKEUP_STYLES = [
+  { slug: "clean-girl", labelKey: "makeupCleanGirl" },
+  { slug: "soft-glam", labelKey: "makeupSoftGlam" },
+  { slug: "bronze-smokey", labelKey: "makeupBronzeSmokey" },
+  { slug: "bold-red-lip", labelKey: "makeupBoldRedLip" },
+  { slug: "glass-skin", labelKey: "makeupGlassSkin" },
+  { slug: "fox-eye", labelKey: "makeupFoxEye" },
+  { slug: "90s-supermodel", labelKey: "makeup90sSupermodel" },
+  { slug: "full-glam", labelKey: "makeupFullGlam" },
+  { slug: "bridal", labelKey: "makeupBridal" },
+  { slug: "baby-pink", labelKey: "makeupBabyPink" },
+  { slug: "airbrushed", labelKey: "makeupAirbrushed" },
+  { slug: "doll-makeup", labelKey: "makeupDollMakeup" },
+  { slug: "grunge", labelKey: "makeupGrunge" },
+  { slug: "sunkissed-bronze", labelKey: "makeupSunkissedBronze" },
+  { slug: "strawberry-girl", labelKey: "makeupStrawberryGirl" },
+  { slug: "mob-wife", labelKey: "makeupMobWife" },
+  { slug: "party-night", labelKey: "makeupPartyNight" },
+  { slug: "mehndi-festive", labelKey: "makeupMehndiFestive" },
+] as const;
+
+/**
+ * Hair category: what to change (at least one is on).
+ * Men: hairstyle / beard. Women: hairstyle / makeup.
+ */
 export type TryOnParts = {
   hairstyle: boolean;
   beard: boolean;
   beardStyle: string | null;
+  makeup: boolean;
+  makeupStyle: string | null;
 };
 
 export const DEFAULT_TRY_ON_PARTS: TryOnParts = {
   hairstyle: true,
   beard: false,
   beardStyle: null,
+  makeup: false,
+  makeupStyle: null,
 };
+
+type ExtraPart = "beard" | "makeup";
 
 /** "BRAIDS & LOCS" → "Braids & Locs" */
 export const formatTryOnCategoryName = (name: string) =>
@@ -70,7 +103,10 @@ const GRID_GAP = moderateWidthScale(10);
 
 /** Hint under the grid: what Freshy edits for this category */
 const focusKeyForSlug = (slug: string) => {
-  if (["barbershop", "beauty-salon", "braids-locs"].includes(slug) || slug.includes("hair"))
+  if (
+    ["barbershop", "beauty-salon", "braids-locs"].includes(slug) ||
+    slug.includes("hair")
+  )
     return "tryOnFocusHair";
   if (slug.includes("nail")) return "tryOnFocusNails";
   if (slug.includes("pet")) return "tryOnFocusPet";
@@ -313,22 +349,21 @@ const createStyles = (theme: Theme, tileWidth: number) =>
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
-    sheetRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      paddingVertical: moderateHeightScale(14),
-      borderBottomWidth: 1,
-      borderBottomColor: theme.borderLight,
+    // Style sheet: same tiles as the category grid, square portrait
+    styleImage: {
+      width: "100%",
+      aspectRatio: 1,
+      borderRadius: moderateWidthScale(10),
+      overflow: "hidden",
+      backgroundColor: theme.lightGreen07,
     },
-    sheetRowText: {
-      flex: 1,
-      fontSize: fontSize.size16,
-      fontFamily: fonts.fontRegular,
+    styleName: {
+      marginTop: moderateHeightScale(8),
+      minHeight: moderateHeightScale(34),
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
       color: theme.text,
-    },
-    sheetRowTextSelected: {
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
+      textAlign: "center",
     },
   });
 
@@ -341,10 +376,10 @@ type Props = {
   onSelectCategory: (slug: string) => void;
   gender: TryOnGender | null;
   onSelectGender: (gender: TryOnGender) => void;
-  /** Hairstyle / Beard & Mustache (Men on a hair category only) */
+  /** Hairstyle / Beard (Men) or Hairstyle / Makeup (Women) on a hair category */
   parts: TryOnParts;
   onChangeParts: (parts: TryOnParts) => void;
-  /** Hide the beard options while a try-on is starting */
+  /** Hide the beard / makeup options while a try-on is starting */
   busy?: boolean;
 };
 
@@ -361,7 +396,7 @@ export default function TryOnCategoryPicker({
   onChangeParts,
   busy = false,
 }: Props) {
-  const [beardSheetVisible, setBeardSheetVisible] = useState(false);
+  const [styleSheetVisible, setStyleSheetVisible] = useState(false);
   const { colors } = useTheme();
   const theme = colors as Theme;
   const { width: screenWidth } = useWindowDimensions();
@@ -393,24 +428,42 @@ export default function TryOnCategoryPicker({
     { key: "female", label: t("tryOnWomen"), icon: "face-woman" },
   ];
 
-  const showParts = !!selected?.asksGender && gender === "male" && !busy;
-  const selectedBeard = BEARD_STYLES.find((b) => b.slug === parts.beardStyle);
+  const showParts =
+    !!selected?.asksGender &&
+    (gender === "male" || gender === "female") &&
+    !busy;
+  // Men → Beard, Women → Makeup (same design, same rules)
+  const extra: ExtraPart = gender === "female" ? "makeup" : "beard";
+  const extraStyleKey = extra === "makeup" ? "makeupStyle" : "beardStyle";
+  const styleList = extra === "makeup" ? MAKEUP_STYLES : BEARD_STYLES;
+  const selectedStyle = (
+    styleList as readonly { slug: string; labelKey: string }[]
+  ).find((b) => b.slug === parts[extraStyleKey]);
+  const styleLabelKey =
+    extra === "makeup" ? "tryOnMakeupStyleLabel" : "tryOnBeardStyleLabel";
+  const stylePlaceholderKey =
+    extra === "makeup"
+      ? "tryOnMakeupStylePlaceholder"
+      : "tryOnBeardStylePlaceholder";
   // Unchecking one turns the other on (at least one must stay checked)
-  const togglePart = (part: "hairstyle" | "beard") => {
+  const togglePart = (part: "hairstyle" | ExtraPart) => {
     const next = { ...parts, [part]: !parts[part] };
-    if (!next.hairstyle && !next.beard) {
-      next[part === "hairstyle" ? "beard" : "hairstyle"] = true;
+    if (!next.hairstyle && !next[extra]) {
+      next[part === "hairstyle" ? extra : "hairstyle"] = true;
     }
     if (!next.beard) next.beardStyle = null;
+    if (!next.makeup) next.makeupStyle = null;
     onChangeParts(next);
   };
   const partOptions: {
-    key: "hairstyle" | "beard";
+    key: "hairstyle" | ExtraPart;
     label: string;
-    icon: "content-cut" | "mustache";
+    icon: "content-cut" | "mustache" | "lipstick";
   }[] = [
     { key: "hairstyle", label: t("tryOnPartHairstyle"), icon: "content-cut" },
-    { key: "beard", label: t("tryOnPartBeard"), icon: "mustache" },
+    extra === "makeup"
+      ? { key: "makeup", label: t("tryOnPartMakeup"), icon: "lipstick" }
+      : { key: "beard", label: t("tryOnPartBeard"), icon: "mustache" },
   ];
 
   return (
@@ -589,29 +642,28 @@ export default function TryOnCategoryPicker({
             })}
           </View>
 
-          {parts.beard && (
+          {parts[extra] && (
             <View style={styles.beardField}>
               <Text style={styles.label}>
-                {t("tryOnBeardStyleLabel")}{" "}
-                <Text style={styles.required}>*</Text>
+                {t(styleLabelKey)} <Text style={styles.required}>*</Text>
               </Text>
               <TouchableOpacity
                 style={styles.selectBox}
-                onPress={() => setBeardSheetVisible(true)}
+                onPress={() => setStyleSheetVisible(true)}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={t("tryOnBeardStyleLabel")}
+                accessibilityLabel={t(styleLabelKey)}
               >
                 <Text
                   style={[
                     styles.selectText,
-                    !selectedBeard && styles.selectPlaceholder,
+                    !selectedStyle && styles.selectPlaceholder,
                   ]}
                   numberOfLines={1}
                 >
-                  {selectedBeard
-                    ? t(selectedBeard.labelKey)
-                    : t("tryOnBeardStylePlaceholder")}
+                  {selectedStyle
+                    ? t(selectedStyle.labelKey)
+                    : t(stylePlaceholderKey)}
                 </Text>
                 <MaterialIcons
                   name="keyboard-arrow-down"
@@ -625,42 +677,59 @@ export default function TryOnCategoryPicker({
       )}
 
       <ModalizeBottomSheet
-        visible={beardSheetVisible}
-        onClose={() => setBeardSheetVisible(false)}
-        title={t("tryOnBeardStyleLabel")}
+        visible={styleSheetVisible}
+        onClose={() => setStyleSheetVisible(false)}
+        title={t(styleLabelKey)}
+        maxHeightPercent={0.88}
       >
-        {BEARD_STYLES.map((b) => {
-          const isSelected = b.slug === parts.beardStyle;
-          return (
-            <TouchableOpacity
-              key={b.slug}
-              style={styles.sheetRow}
-              onPress={() => {
-                onChangeParts({ ...parts, beard: true, beardStyle: b.slug });
-                setBeardSheetVisible(false);
-              }}
-              activeOpacity={0.7}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: isSelected }}
-            >
-              <Text
-                style={[
-                  styles.sheetRowText,
-                  isSelected && styles.sheetRowTextSelected,
-                ]}
+        <View style={styles.grid} accessibilityRole="radiogroup">
+          {styleList.map((b) => {
+            const isSelected = b.slug === parts[extraStyleKey];
+            const label = t(b.labelKey);
+            return (
+              <TouchableOpacity
+                key={b.slug}
+                style={[styles.tile, isSelected && styles.tileSelected]}
+                onPress={() => {
+                  onChangeParts({
+                    ...parts,
+                    [extra]: true,
+                    [extraStyleKey]: b.slug,
+                  });
+                  setStyleSheetVisible(false);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
+                accessibilityLabel={label}
               >
-                {t(b.labelKey)}
-              </Text>
-              {isSelected && (
-                <MaterialIcons
-                  name="check"
-                  size={moderateWidthScale(22)}
-                  color={theme.darkGreen}
-                />
-              )}
-            </TouchableOpacity>
-          );
-        })}
+                <View style={styles.styleImage}>
+                  <SvgXml
+                    xml={
+                      extra === "makeup"
+                        ? makeupIconXml(b.slug)
+                        : beardIconXml(b.slug)
+                    }
+                    width="100%"
+                    height="100%"
+                  />
+                </View>
+                {isSelected && (
+                  <View style={styles.checkBadge}>
+                    <MaterialIcons
+                      name="check"
+                      size={moderateWidthScale(15)}
+                      color={theme.white}
+                    />
+                  </View>
+                )}
+                <Text style={styles.styleName} numberOfLines={2}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </ModalizeBottomSheet>
     </>
   );

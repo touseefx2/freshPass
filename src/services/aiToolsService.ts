@@ -308,7 +308,9 @@ export type TryOnChoice = {
   gender?: "male" | "female" | null;
   /** Men on a hair category: beard slug when Beard & Mustache is checked */
   beardStyle?: string | null;
-  /** false = beard only (Hairstyle unchecked) */
+  /** Women on a hair category: makeup slug when Makeup is checked */
+  makeupStyle?: string | null;
+  /** false = beard / makeup only (Hairstyle unchecked) */
   includeHairstyle?: boolean;
 };
 
@@ -316,11 +318,13 @@ const appendTryOnChoice = (formData: FormData, choice?: TryOnChoice) => {
   if (!choice?.category) return;
   formData.append("category", choice.category);
   if (choice.gender) formData.append("gender", choice.gender);
-  if (choice.beardStyle) {
-    formData.append("beard_style", choice.beardStyle);
-    if (choice.includeHairstyle === false) {
-      formData.append("include_hairstyle", "false");
-    }
+  if (choice.beardStyle) formData.append("beard_style", choice.beardStyle);
+  if (choice.makeupStyle) formData.append("makeup_style", choice.makeupStyle);
+  if (
+    (choice.beardStyle || choice.makeupStyle) &&
+    choice.includeHairstyle === false
+  ) {
+    formData.append("include_hairstyle", "false");
   }
 };
 
