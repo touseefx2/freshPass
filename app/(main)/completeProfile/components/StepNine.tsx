@@ -340,13 +340,14 @@ export default function StepNine() {
     };
   };
 
-  // Get popular suggestions (first 3 active templates)
+  // Popular suggestions: first 3 active templates, minus ones already added
   const popularSuggestions = useMemo(() => {
     return serviceTemplates
       .filter((template) => template.active)
       .slice(0, 3)
-      .map(convertTemplateToService);
-  }, [serviceTemplates]);
+      .map(convertTemplateToService)
+      .filter((s) => !services.some((service) => service.id === s.id));
+  }, [serviceTemplates, services]);
 
   // Get all suggestions (all active templates)
   const allSuggestions = useMemo(() => {
@@ -469,9 +470,7 @@ export default function StepNine() {
         <>
           <View style={styles.titleSec}>
             <Text style={styles.title}>{t("servicesStepTitle")}</Text>
-            <Text style={styles.subtitle}>
-              {t("servicesStepSubtitle")}
-            </Text>
+            <Text style={styles.subtitle}>{t("servicesStepSubtitle")}</Text>
           </View>
 
           <ServiceList
@@ -484,15 +483,14 @@ export default function StepNine() {
             onReorder={(ordered) => dispatch(setServices(ordered))}
           />
 
-          <View style={styles.popularSection}>
-            <View style={styles.popularTitleRow}>
-              <Text style={styles.popularTitle}>
-                {t("popularStartingPoints")}
-              </Text>
-            </View>
-            {popularSuggestions
-              .filter((s) => !services.some((service) => service.id === s.id))
-              .map((suggestion) => (
+          {popularSuggestions.length > 0 && (
+            <View style={styles.popularSection}>
+              <View style={styles.popularTitleRow}>
+                <Text style={styles.popularTitle}>
+                  {t("popularStartingPoints")}
+                </Text>
+              </View>
+              {popularSuggestions.map((suggestion) => (
                 <View key={suggestion.id}>
                   <TouchableOpacity
                     onPress={() => handleSelectSuggestion(suggestion)}
@@ -512,7 +510,8 @@ export default function StepNine() {
                   <View style={styles.suggestionSeparator} />
                 </View>
               ))}
-          </View>
+            </View>
+          )}
 
           {!hasNoData && (
             <TouchableOpacity

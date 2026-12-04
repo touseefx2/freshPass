@@ -408,8 +408,9 @@ export default function ManageServicesScreen() {
     return serviceTemplates
       .filter((template) => template.active)
       .slice(0, 3)
-      .map(convertTemplateToService);
-  }, [serviceTemplates]);
+      .map(convertTemplateToService)
+      .filter((s) => !services.some((service) => service.id === s.id));
+  }, [serviceTemplates, services]);
 
   const allSuggestions = useMemo(() => {
     return serviceTemplates
@@ -640,32 +641,28 @@ export default function ManageServicesScreen() {
                       {t("popularStartingPoints")}
                     </Text>
                   </View>
-                  {popularSuggestions
-                    .filter(
-                      (s) => !services.some((service) => service.id === s.id),
-                    )
-                    .map((suggestion) => (
-                      <View key={suggestion.id}>
-                        <TouchableOpacity
-                          onPress={() => handleSelectSuggestion(suggestion)}
-                          activeOpacity={0.7}
-                          style={styles.suggestionItem}
-                        >
-                          <Text style={styles.suggestionText}>
-                            {suggestion.name}
-                          </Text>
-                          <View style={styles.selectButtonWrapper}>
-                            <View style={styles.selectButtonShadow} />
-                            <View style={styles.selectButton}>
-                              <Text style={styles.selectButtonText}>
-                                {t("select")}
-                              </Text>
-                            </View>
+                  {popularSuggestions.map((suggestion) => (
+                    <View key={suggestion.id}>
+                      <TouchableOpacity
+                        onPress={() => handleSelectSuggestion(suggestion)}
+                        activeOpacity={0.7}
+                        style={styles.suggestionItem}
+                      >
+                        <Text style={styles.suggestionText}>
+                          {suggestion.name}
+                        </Text>
+                        <View style={styles.selectButtonWrapper}>
+                          <View style={styles.selectButtonShadow} />
+                          <View style={styles.selectButton}>
+                            <Text style={styles.selectButtonText}>
+                              {t("select")}
+                            </Text>
                           </View>
-                        </TouchableOpacity>
-                        <View style={styles.suggestionSeparator} />
-                      </View>
-                    ))}
+                        </View>
+                      </TouchableOpacity>
+                      <View style={styles.suggestionSeparator} />
+                    </View>
+                  ))}
                 </View>
               )}
 
