@@ -87,8 +87,8 @@ export default function FanProfileSetupScreen() {
 
   const accountName = useAppSelector((state) => state.user.name);
   const userId = useAppSelector((state) => state.user.id);
-  // The server keeps no "consented" flag we can read, so remember it here
-  // after a public save; editing a public profile then needs no new tick
+  // Agreed already = privacy_consent_at from the server; the local copy is a
+  // fallback (saved after a public save) for older servers
   const consentKey = `fanProfileConsent:${userId ?? ""}`;
   const accountPhoto = useAppSelector((state) =>
     resolveApiImageUrl(state.user.profile_image_url),
@@ -134,7 +134,9 @@ export default function FanProfileSetupScreen() {
       setBio(mine.bio ?? "");
       // Setting up means going public; editing keeps the current choice
       setIsPublic(isSetup ? true : mine.is_public);
-      if (mine.is_public && userId != null) {
+      if (mine.privacy_consent_at) {
+        setConsent(true);
+      } else if (mine.is_public && userId != null) {
         const agreed = await LocalStorageService.getItem(consentKey);
         if (agreed === "1") setConsent(true);
       }

@@ -28,11 +28,13 @@ export type RankThresholds = {
   affiliate: number;
 };
 
-/** Backend will add this list to GET /api/rank (12-04); optional until then. */
+/** GET /api/rank `points_per_activity` (live admin values; 0-point rows are dropped). */
 export type PointsPerActivity = {
   activity: string;
   label: string;
   points: number;
+  /** Server hint shown under the label (e.g. a monthly limit), when sent */
+  note: string | null;
   monthly_limit: number | null;
 };
 

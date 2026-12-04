@@ -160,11 +160,21 @@ function normalizePro(raw: unknown): MemberReelPro | null {
   const src = nested ?? r;
   const id = toNumOrNull(r.business_id ?? src.id);
   if (id == null) return null;
+  const services = (Array.isArray(r.services) ? r.services : [])
+    .map((s) => {
+      const row = asRecord(s);
+      const sid = toNumOrNull(row?.id ?? row?.service_id);
+      const name = toText(row?.name) ?? toText(row?.title);
+      return sid != null && name ? { id: sid, name } : null;
+    })
+    .filter((s): s is { id: number; name: string } => s != null);
   return {
     id,
     title:
       toText(src.title) ?? toText(src.name) ?? toText(r.business_name) ?? "",
     image_url: toText(src.image_url) ?? toText(src.logo_url),
+    last_visit_date: toText(r.last_visit_date),
+    services,
   };
 }
 

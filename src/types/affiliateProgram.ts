@@ -299,15 +299,17 @@ export type MemberReelsPage = {
 };
 
 /**
- * A pro the member had a completed visit with (GET /api/member-reels/pros).
- * Not documented yet (404 on dev): parsed loosely from id/business_id,
- * title/name and image_url/logo.
+ * A pro the member had a completed visit with (GET /api/member-reels/pros,
+ * newest visit first): business_id, title, image_url, last_visit_date, services.
  */
 export type MemberReelPro = {
   /** business_id to send with a look reel */
   id: number;
   title: string;
   image_url: string | null;
+  last_visit_date: string | null;
+  /** That pro's services as sent with the list (may be empty) */
+  services: { id: number; name: string }[];
 };
 
 export type PostMemberReelResult = {

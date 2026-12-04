@@ -62,6 +62,7 @@ export function normalizeFanProfile(raw: unknown): FanProfile | null {
     photo_url: resolveApiImageUrl(toText(p.photo_url)),
     rank: normalizeRank(p.rank),
     created_at: toText(p.created_at),
+    privacy_consent_at: toText(p.privacy_consent_at),
   };
 }
 

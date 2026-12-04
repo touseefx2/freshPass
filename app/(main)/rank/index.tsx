@@ -582,6 +582,7 @@ export default function MyRankScreen() {
                   accessibilityLabel={[
                     activity.label,
                     t("rankEarnPoints", { points: formatPoints(activity.points) }),
+                    activity.note,
                     activity.monthly_limit
                       ? t("rankEarnMonthlyLimit", {
                           count: activity.monthly_limit,
@@ -593,6 +594,9 @@ export default function MyRankScreen() {
                 >
                   <View style={styles.flex}>
                     <Text style={styles.earnLabel}>{activity.label}</Text>
+                    {activity.note ? (
+                      <Text style={styles.earnLimit}>{activity.note}</Text>
+                    ) : null}
                     {activity.monthly_limit ? (
                       <Text style={styles.earnLimit}>
                         {t("rankEarnMonthlyLimit", {

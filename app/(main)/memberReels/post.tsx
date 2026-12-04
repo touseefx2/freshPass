@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import dayjs from "dayjs";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import * as VideoThumbnails from "expo-video-thumbnails";
@@ -306,13 +307,19 @@ export default function PostMemberReelScreen() {
     if (ready && kind === "look") void loadPros();
   }, [kind, loadPros, ready]);
 
-  // Services of the chosen pro (active only, per_page=100)
+  // Services of the chosen pro: the ones sent with the pros list, else the
+  // pro's active services (per_page=100)
   const proId = pro?.id ?? null;
+  const proServices = pro?.services;
   useEffect(() => {
     const request = ++servicesRequestRef.current;
     setServices([]);
     setServiceId(null);
     if (proId == null || kind !== "look") return;
+    if (proServices && proServices.length > 0) {
+      setServices(proServices.map((s) => ({ id: s.id, name: s.name })));
+      return;
+    }
     fetchOwnerBookingServices(proId)
       .then((list) => {
         if (request !== servicesRequestRef.current || !mountedRef.current) return;
@@ -325,7 +332,7 @@ export default function PostMemberReelScreen() {
       .catch((err) => {
         if (!isRequestCanceled(err)) Logger.warn("Pro services failed:", err);
       });
-  }, [kind, proId]);
+  }, [kind, proId, proServices]);
 
   // ── Approved promotion (product) ──
   useEffect(() => {
@@ -1160,6 +1167,8 @@ function ProOption({
 }) {
   const { t } = useTranslation();
   const image = resolveApiImageUrl(pro.image_url);
+  const visit = pro.last_visit_date ? dayjs(pro.last_visit_date) : null;
+  const lastVisit = visit?.isValid() ? visit.format("MMM D, YYYY") : null;
   return (
     <TouchableOpacity
       activeOpacity={0.8}
@@ -1186,9 +1195,16 @@ function ProOption({
           />
         )}
       </View>
-      <Text style={[styles.proTitle, styles.flex]} numberOfLines={1}>
-        {pro.title || t("srYourPro")}
-      </Text>
+      <View style={styles.flex}>
+        <Text style={styles.proTitle} numberOfLines={1}>
+          {pro.title || t("srYourPro")}
+        </Text>
+        {lastVisit ? (
+          <Text style={styles.proMeta} numberOfLines={1}>
+            {t("bcuLastVisit", { date: lastVisit })}
+          </Text>
+        ) : null}
+      </View>
       <View style={[styles.radio, selected && styles.radioOn]}>
         {selected ? <View style={styles.radioDot} /> : null}
       </View>
@@ -1515,6 +1531,12 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
+    },
+    proMeta: {
+      marginTop: moderateHeightScale(2),
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
     },
     radio: {
       width: moderateWidthScale(22),

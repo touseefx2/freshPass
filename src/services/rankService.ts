@@ -78,6 +78,7 @@ function normalizeActivity(raw: unknown): PointsPerActivity | null {
     activity: toText(r.activity) ?? label,
     label,
     points: toNum(r.points),
+    note: toText(r.note),
     monthly_limit:
       r.monthly_limit == null ? null : toNum(r.monthly_limit, 0) || null,
   };
@@ -105,7 +106,8 @@ function normalizeRankData(raw: unknown): RankData {
       .filter((i): i is RankInvitation => i != null),
     points_per_activity: activities
       .map(normalizeActivity)
-      .filter((a): a is PointsPerActivity => a != null),
+      // Turned off in admin (0 points) → no hint
+      .filter((a): a is PointsPerActivity => a != null && a.points > 0),
   };
 }
 

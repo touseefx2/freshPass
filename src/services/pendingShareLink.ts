@@ -112,6 +112,19 @@ function openSitePage(url: string): void {
   afterInteractions(() => router.push(sitePageHref(safeUrl) as any));
 }
 
+/**
+ * Product id from an "Open in the app" page: its /products/{id} link or an
+ * /open?type=product&model_id={id} link. Null when the page has neither.
+ */
+function productIdFromPage(html: string): string | null {
+  const page = html.slice(0, 200000);
+  const direct = page.match(/getfreshpass\.com\/products\/(\d+)/i);
+  if (direct) return direct[1];
+  const open = page.match(/[?&](?:amp;)?type=product[^"'\s<>]*?[?&](?:amp;)?model_id=(\d+)/i)
+    ?? page.match(/[?&](?:amp;)?model_id=(\d+)[^"'\s<>]*?[?&](?:amp;)?type=product\b/i);
+  return open ? open[1] : null;
+}
+
 /** Opens the final (redirected) target; false if it is not one the app knows. */
 function openTarget(finalUrl: string): boolean {
   const segments = pathSegments(finalUrl);
@@ -188,6 +201,16 @@ async function resolveShareLink({ code, url }: PendingShare): Promise<void> {
     // Redirected = valid code. Route by where it points even when that web
     // page itself fails (dev /b/{slug} pages 404 but the app can open them)
     if (finalUrl !== url && openTarget(finalUrl)) return;
+    // Product links now answer with an "Open in the app" page (no redirect):
+    // take the product from that page's own links
+    if (response.ok) {
+      const productId = productIdFromPage(await response.text());
+      if (productId && openTarget(
+          `${url.match(SITE_ORIGIN)?.[0] ?? defaultSiteOrigin()}/products/${productId}`,
+        )) {
+        return;
+      }
+    }
     // Unknown target / 404 (deleted content) → the link's page in the WebView
     openSitePage(url);
   } catch (error) {

@@ -24,6 +24,8 @@ export type FanProfile = {
   photo_url: string | null;
   rank: FanRank | null;
   created_at: string | null;
+  /** Own profile only: when the member agreed to the privacy terms (null = not yet) */
+  privacy_consent_at: string | null;
 };
 
 export type FanProfileView = {
