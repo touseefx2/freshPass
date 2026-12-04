@@ -472,11 +472,13 @@ export const makeupIconXml = (slug: string) => {
     ? `<circle cx="50" cy="38" r="1.4" fill="${look.bindi}"/><circle cx="50.4" cy="37.6" r="0.4" fill="#FFFFFF" fill-opacity="0.6"/>`
     : "";
   return wrapClipPaths(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="21 18 58 58">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 7 80 80">
   <defs>${BG}${SKIN}${NECK}${HAIR_W}</defs>
   <rect x="0" y="0" width="100" height="100" fill="url(#bg)"/>
-  <path d="M50 12 C29 12 23.5 29 24.5 49 C25 65 23.5 79 21 92 L79 92 C76.5 79 75 65 75.5 49 C76.5 29 71 12 50 12 Z" fill="url(#hairW)"/>
-  <path d="M42.5 70 L42.5 90 L57.5 90 L57.5 70 Z" fill="url(#neck)"/>
+  <path d="M10 100 C12 88 27 83.5 40 82 L60 82 C73 83.5 88 88 90 100 Z" fill="#7A3E52"/>
+  <path d="M41 82 C44 86.5 56 86.5 59 82" stroke="#8F5065" stroke-width="2.2" fill="none"/>
+  <path d="M50 12 C29 12 23.5 29 24.5 49 C25 63 24 74 22 86 C30 89 36 86 40 82 L60 82 C64 86 70 89 78 86 C76 74 75 63 75.5 49 C76.5 29 71 12 50 12 Z" fill="url(#hairW)"/>
+  <path d="M43 70 L43 83 Q50 87 57 83 L57 70 Z" fill="url(#neck)"/>
   <path d="${W_FACE}" fill="url(#skin)"/>
   ${cheeks}
   <path d="M30.8 46 C28.5 28.5 39 16.5 52 17 C62.5 17.5 71 26.5 70 43.5 C66.5 35 60.5 30 54.4 25.6 C49.4 32.2 39.4 37.4 30.8 46 Z" fill="url(#hairW)"/>
