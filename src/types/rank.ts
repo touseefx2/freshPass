@@ -35,7 +35,6 @@ export type PointsPerActivity = {
   points: number;
   /** Server hint shown under the label (e.g. a monthly limit), when sent */
   note: string | null;
-  monthly_limit: number | null;
 };
 
 export type RankInvitation = {

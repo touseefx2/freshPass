@@ -210,7 +210,8 @@ export default function FanProfileSetupScreen() {
     try {
       const saved = await updateMyFanProfile({
         username: trimmedUsername,
-        display_name: displayName.trim(),
+        // Empty is a 422 on the server: leave it out to keep the current name
+        ...(displayName.trim() ? { display_name: displayName.trim() } : {}),
         bio: bio.trim(),
         is_public: isPublic,
         ...(isPublic ? { privacy_consent: true } : {}),

@@ -82,6 +82,7 @@ function readPagination(
 const STATUSES: MemberReelStatus[] = [
   "processing",
   "published",
+  "held",
   "failed",
   "removed",
 ];

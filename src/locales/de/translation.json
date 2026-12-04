@@ -6782,7 +6782,6 @@
   "rankLockAffiliateActive": "Verfügbar, solange du aktiver Affiliate bist",
   "rankHowToEarn": "So sammelst du Rangpunkte",
   "rankEarnPoints": "+{{points}}",
-  "rankEarnMonthlyLimit": "Monatslimit: {{count}}",
   "rankPointsHistory": "Rangpunkte-Verlauf",
   "rankPointsHistoryText": "Alle deine gesammelten Rangpunkte, neueste zuerst",
   "rankPointsLoadError": "Deine Rangpunkte konnten nicht geladen werden",
@@ -7522,5 +7521,7 @@
   "afpProReasonHelper": "Der Affiliate sieht diesen Grund.",
   "srEarnPoints": "Sammle {{points}} Rangpunkte",
   "srSentEarnPoints": "Du erhältst {{points}} Rangpunkte, wenn dein Profi es postet.",
-  "followingMembersRow": "Mitglieder, denen du folgst"
+  "followingMembersRow": "Mitglieder, denen du folgst",
+  "mrStatusHeld": "In Prüfung",
+  "mrHeldHint": "Dein Reel wird geprüft. Es geht live, sobald es freigegeben ist."
 }

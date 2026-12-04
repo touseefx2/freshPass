@@ -79,8 +79,6 @@ function normalizeActivity(raw: unknown): PointsPerActivity | null {
     label,
     points: toNum(r.points),
     note: toText(r.note),
-    monthly_limit:
-      r.monthly_limit == null ? null : toNum(r.monthly_limit, 0) || null,
   };
 }
 

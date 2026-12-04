@@ -6779,7 +6779,6 @@
   "rankLockAffiliateActive": "アクティブなアフィリエイターの間は利用可能",
   "rankHowToEarn": "ランクポイントの貯め方",
   "rankEarnPoints": "+{{points}}",
-  "rankEarnMonthlyLimit": "月間上限：{{count}}",
   "rankPointsHistory": "ランクポイント履歴",
   "rankPointsHistoryText": "獲得したすべてのランクポイント（新しい順）",
   "rankPointsLoadError": "ランクポイントを読み込めませんでした",
@@ -7519,5 +7518,7 @@
   "afpProReasonHelper": "この理由はアフィリエイターに表示されます。",
   "srEarnPoints": "{{points}} ランクポイント獲得",
   "srSentEarnPoints": "プロが投稿すると {{points}} ランクポイントがもらえます。",
-  "followingMembersRow": "フォロー中のメンバー"
+  "followingMembersRow": "フォロー中のメンバー",
+  "mrStatusHeld": "審査中",
+  "mrHeldHint": "リールは審査中です。承認されると公開されます。"
 }

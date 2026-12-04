@@ -279,7 +279,13 @@ export type AffiliatePromotion = {
 
 export type MemberReelType = "look" | "product";
 
-export type MemberReelStatus = "processing" | "published" | "failed" | "removed";
+/** "held" = kept back for review, not live */
+export type MemberReelStatus =
+  | "processing"
+  | "published"
+  | "held"
+  | "failed"
+  | "removed";
 
 /** The feed reel object plus the member-reel fields (§7.3). */
 export type MemberReel = FeedReel & {

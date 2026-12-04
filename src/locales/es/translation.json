@@ -6830,7 +6830,6 @@
   "rankLockAffiliateActive": "Disponible mientras seas Afiliado activo",
   "rankHowToEarn": "Cómo ganar puntos de rango",
   "rankEarnPoints": "+{{points}}",
-  "rankEarnMonthlyLimit": "Límite mensual: {{count}}",
   "rankPointsHistory": "Historial de puntos de rango",
   "rankPointsHistoryText": "Todos los puntos de rango que ganaste, los más recientes primero",
   "rankPointsLoadError": "No se pudieron cargar tus puntos de rango",
@@ -7570,5 +7569,7 @@
   "afpProReasonHelper": "El afiliado verá este motivo.",
   "srEarnPoints": "Gana {{points}} puntos de rango",
   "srSentEarnPoints": "Ganarás {{points}} puntos de rango cuando tu profesional lo publique.",
-  "followingMembersRow": "Miembros que sigues"
+  "followingMembersRow": "Miembros que sigues",
+  "mrStatusHeld": "En revisión",
+  "mrHeldHint": "Tu reel está en revisión. Se publicará cuando se apruebe."
 }

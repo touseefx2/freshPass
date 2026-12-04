@@ -7007,7 +7007,6 @@
   "rankLockAffiliateActive": "متاح ما دمت شريك تسويق نشطًا",
   "rankHowToEarn": "كيف تجمع نقاط الرتبة",
   "rankEarnPoints": "+{{points}}",
-  "rankEarnMonthlyLimit": "الحد الشهري: {{count}}",
   "rankPointsHistory": "سجل نقاط الرتبة",
   "rankPointsHistoryText": "كل نقاط الرتبة التي جمعتها، الأحدث أولًا",
   "rankPointsLoadError": "تعذّر تحميل نقاط رتبتك",
@@ -7811,5 +7810,7 @@
   "afpProReasonHelper": "يرى شريك التسويق هذا السبب.",
   "srEarnPoints": "اكسب {{points}} من نقاط الرتبة",
   "srSentEarnPoints": "ستكسب {{points}} من نقاط الرتبة عندما ينشره محترفك.",
-  "followingMembersRow": "الأعضاء الذين تتابعهم"
+  "followingMembersRow": "الأعضاء الذين تتابعهم",
+  "mrStatusHeld": "قيد المراجعة",
+  "mrHeldHint": "الريل قيد المراجعة. سيُنشر بعد الموافقة عليه."
 }

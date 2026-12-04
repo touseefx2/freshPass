@@ -583,11 +583,6 @@ export default function MyRankScreen() {
                     activity.label,
                     t("rankEarnPoints", { points: formatPoints(activity.points) }),
                     activity.note,
-                    activity.monthly_limit
-                      ? t("rankEarnMonthlyLimit", {
-                          count: activity.monthly_limit,
-                        })
-                      : null,
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -596,13 +591,6 @@ export default function MyRankScreen() {
                     <Text style={styles.earnLabel}>{activity.label}</Text>
                     {activity.note ? (
                       <Text style={styles.earnLimit}>{activity.note}</Text>
-                    ) : null}
-                    {activity.monthly_limit ? (
-                      <Text style={styles.earnLimit}>
-                        {t("rankEarnMonthlyLimit", {
-                          count: activity.monthly_limit,
-                        })}
-                      </Text>
                     ) : null}
                   </View>
                   <Text style={styles.earnPoints}>

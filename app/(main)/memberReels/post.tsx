@@ -679,20 +679,25 @@ export default function PostMemberReelScreen() {
     const processing = status === "processing";
     const failed = status === "failed";
     const removed = status === "removed";
+    const held = status === "held";
     const successTitle = processing
       ? t("mrPostedProcessingTitle")
       : failed
         ? t("mrPostedFailedTitle")
         : removed
           ? t("mrPostedRemovedTitle")
-          : t("mrPostedLiveTitle");
+          : held
+            ? t("mrStatusHeld")
+            : t("mrPostedLiveTitle");
     const successText = processing
       ? posted.message || t("mrPostedProcessingText")
       : failed
         ? reel?.video_failure_reason || t("mrFailedHint")
         : removed
           ? t("mrRemovedHint")
-          : t("mrPostedLiveText");
+          : held
+            ? posted.message || t("mrHeldHint")
+            : t("mrPostedLiveText");
     return (
       <View style={styles.container}>
         <StackHeader title={title} />
@@ -712,7 +717,9 @@ export default function PostMemberReelScreen() {
                     ? "alert-circle-outline"
                     : processing
                       ? "progress-upload"
-                      : "check-decagram"
+                      : held
+                        ? "clock-outline"
+                        : "check-decagram"
                 }
                 size={iconScale(36)}
                 color={failed || removed ? theme.red : theme.goldenBuy}

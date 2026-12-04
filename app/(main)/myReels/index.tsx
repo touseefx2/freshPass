@@ -76,6 +76,7 @@ const STATUS_TONE: Record<SharedReelStatus, PillTone> = {
 const POSTED_TONE: Record<MemberReelStatus, PillTone> = {
   processing: "pending",
   published: "success",
+  held: "pending",
   failed: "danger",
   removed: "neutral",
 };
@@ -83,6 +84,7 @@ const POSTED_TONE: Record<MemberReelStatus, PillTone> = {
 const POSTED_LABEL_KEY: Record<MemberReelStatus, string> = {
   processing: "mrStatusProcessing",
   published: "mrStatusPublished",
+  held: "mrStatusHeld",
   failed: "mrStatusFailed",
   removed: "mrStatusRemoved",
 };
@@ -1084,6 +1086,10 @@ const PostedReelCard = React.memo(function PostedReelCard({
       ) : reel.status === "removed" ? (
         <View style={styles.reasonBox}>
           <Text style={styles.reasonText}>{t("mrRemovedHint")}</Text>
+        </View>
+      ) : reel.status === "held" ? (
+        <View style={styles.reasonBox}>
+          <Text style={styles.reasonText}>{t("mrHeldHint")}</Text>
         </View>
       ) : null}
 

@@ -163,11 +163,14 @@ function parseProfileList(response: unknown, page: number, perPage: number) {
           : Array.isArray(asRecord(response)?.data)
             ? (asRecord(response)!.data as unknown[])
             : [];
-  const meta = asRecord(data?.meta) ?? data ?? {};
+  // { data: { followers, pagination: { current_page, last_page, … } } }
+  const meta = asRecord(data?.pagination) ?? asRecord(data?.meta) ?? data ?? {};
   const profiles = (rows as unknown[])
     .map(normalizeListRow)
     .filter((p): p is FanProfile => p != null);
-  const lastPage = Math.max(1, toNum(meta.last_page, page));
+  // No paging info: a full page may have more after it
+  const fallbackLast = rows.length >= perPage ? page + 1 : page;
+  const lastPage = Math.max(1, toNum(meta.last_page, fallbackLast));
   return {
     profiles,
     meta: {

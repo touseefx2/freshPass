@@ -6782,7 +6782,6 @@
   "rankLockAffiliateActive": "Unlocks while you're an active Affiliate",
   "rankHowToEarn": "How to earn rank points",
   "rankEarnPoints": "+{{points}}",
-  "rankEarnMonthlyLimit": "Monthly limit: {{count}}",
   "rankPointsHistory": "Rank points history",
   "rankPointsHistoryText": "Every rank point you earned, newest first",
   "rankPointsLoadError": "Couldn't load your rank points",
@@ -7522,5 +7521,7 @@
   "afpProStopSheetIntro": "Stop {{name}} from promoting this product? Their link stops earning. Commissions they already earned are kept.",
   "afpProReasonLabel": "Reason (optional)",
   "afpProReasonPlaceholder": "Tell the affiliate why",
-  "afpProReasonHelper": "The affiliate sees this reason."
+  "afpProReasonHelper": "The affiliate sees this reason.",
+  "mrStatusHeld": "Under review",
+  "mrHeldHint": "Your reel is being reviewed. It goes live once it's approved."
 }
