@@ -349,21 +349,70 @@ const createStyles = (theme: Theme, tileWidth: number) =>
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
-    // Style sheet: same tiles as the category grid, square portrait
+    // Style sheet: white cards lifted with a soft shadow
+    styleHint: {
+      marginBottom: moderateHeightScale(14),
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
+    },
+    styleGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      columnGap: GRID_GAP,
+      rowGap: moderateHeightScale(14),
+      paddingBottom: moderateHeightScale(6),
+    },
+    styleCard: {
+      width: tileWidth,
+      borderRadius: moderateWidthScale(16),
+      backgroundColor: theme.white,
+      shadowColor: "#000",
+      shadowOpacity: 0.09,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 3,
+    },
+    styleCardInner: {
+      borderRadius: moderateWidthScale(16),
+      borderWidth: 1.5,
+      borderColor: "transparent",
+      overflow: "hidden",
+    },
+    styleCardInnerSelected: {
+      borderColor: theme.darkGreen,
+    },
     styleImage: {
       width: "100%",
       aspectRatio: 1,
-      borderRadius: moderateWidthScale(10),
-      overflow: "hidden",
       backgroundColor: theme.lightGreen07,
     },
     styleName: {
-      marginTop: moderateHeightScale(8),
-      minHeight: moderateHeightScale(34),
+      paddingHorizontal: moderateWidthScale(6),
+      paddingTop: moderateHeightScale(8),
+      paddingBottom: moderateHeightScale(10),
+      minHeight: moderateHeightScale(48),
       fontSize: fontSize.size13,
       fontFamily: fonts.fontMedium,
       color: theme.text,
       textAlign: "center",
+    },
+    styleNameSelected: {
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    styleCheck: {
+      position: "absolute",
+      top: moderateWidthScale(7),
+      right: moderateWidthScale(7),
+      width: moderateWidthScale(24),
+      height: moderateWidthScale(24),
+      borderRadius: moderateWidthScale(12),
+      backgroundColor: theme.darkGreen,
+      borderWidth: 1.5,
+      borderColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
     },
   });
 
@@ -682,14 +731,15 @@ export default function TryOnCategoryPicker({
         title={t(styleLabelKey)}
         maxHeightPercent={0.88}
       >
-        <View style={styles.grid} accessibilityRole="radiogroup">
+        <Text style={styles.styleHint}>{t("tryOnStyleSheetHint")}</Text>
+        <View style={styles.styleGrid} accessibilityRole="radiogroup">
           {styleList.map((b) => {
             const isSelected = b.slug === parts[extraStyleKey];
             const label = t(b.labelKey);
             return (
               <TouchableOpacity
                 key={b.slug}
-                style={[styles.tile, isSelected && styles.tileSelected]}
+                style={styles.styleCard}
                 onPress={() => {
                   onChangeParts({
                     ...parts,
@@ -698,34 +748,47 @@ export default function TryOnCategoryPicker({
                   });
                   setStyleSheetVisible(false);
                 }}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
                 accessibilityLabel={label}
               >
-                <View style={styles.styleImage}>
-                  <SvgXml
-                    xml={
-                      extra === "makeup"
-                        ? makeupIconXml(b.slug)
-                        : beardIconXml(b.slug)
-                    }
-                    width="100%"
-                    height="100%"
-                  />
-                </View>
-                {isSelected && (
-                  <View style={styles.checkBadge}>
-                    <MaterialIcons
-                      name="check"
-                      size={moderateWidthScale(15)}
-                      color={theme.white}
+                <View
+                  style={[
+                    styles.styleCardInner,
+                    isSelected && styles.styleCardInnerSelected,
+                  ]}
+                >
+                  <View style={styles.styleImage}>
+                    <SvgXml
+                      xml={
+                        extra === "makeup"
+                          ? makeupIconXml(b.slug)
+                          : beardIconXml(b.slug)
+                      }
+                      width="100%"
+                      height="100%"
                     />
                   </View>
-                )}
-                <Text style={styles.styleName} numberOfLines={2}>
-                  {label}
-                </Text>
+                  <Text
+                    style={[
+                      styles.styleName,
+                      isSelected && styles.styleNameSelected,
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {label}
+                  </Text>
+                  {isSelected && (
+                    <View style={styles.styleCheck}>
+                      <MaterialIcons
+                        name="check"
+                        size={moderateWidthScale(15)}
+                        color={theme.white}
+                      />
+                    </View>
+                  )}
+                </View>
               </TouchableOpacity>
             );
           })}
