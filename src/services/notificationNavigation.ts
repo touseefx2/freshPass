@@ -38,6 +38,15 @@ import { requestAwaitingOutcomeScroll } from "@/src/services/homeScrollRequest";
 import { appointmentsEndpoints } from "@/src/services/endpoints";
 import { fetchSlotOfferDetail } from "@/src/services/slotOfferService";
 import { clearGivesBackBannerCache } from "@/src/services/givesBackService";
+import {
+  emitAffiliateSignal,
+  reportAffiliateClick,
+} from "@/src/services/affiliateService";
+import {
+  normalizeAffiliateLinkCode,
+  openPendingAffiliateLink,
+  savePendingAffiliateCode,
+} from "@/src/services/pendingAffiliateLink";
 
 export type NotificationSubType =
   | "appointment_scheduled"
@@ -122,7 +131,37 @@ export type NotificationSubType =
   | "staff_paused"
   | "staff_restored"
   // Invite a Pro reward added (type "reward", mode "customer"; model_id = invite id, data.amount_cents)
-  | "invite_reward_earned";
+  | "invite_reward_earned"
+  // Ambassador ranks (type "rank", no mode → customer)
+  | "rank_eligible"
+  | "rank_application_submitted"
+  | "rank_approved"
+  | "rank_declined"
+  | "rank_suspended"
+  | "rank_reinstated"
+  | "points_earned"
+  // Member-to-pro shared videos (type "shared_reel"; model_id / data.shared_reel_id = shared video id).
+  // Pro (mode business): received / reminder. Member (mode customer): accepted (data.reel_id) / declined / expired
+  | "shared_reel_received"
+  | "shared_reel_reminder"
+  | "shared_reel_accepted"
+  | "shared_reel_declined"
+  | "shared_reel_expired"
+  // Weekly Challenge (type "challenge", mode "business", owner only; model_id = data.challenge_cycle_id = challenge id)
+  | "challenge_invitation"
+  | "challenge_entry_closed"
+  | "challenge_category_cancelled"
+  | "challenge_winner"
+  // Affiliate program (type "affiliate"). Pro (mode business, owner only):
+  // affiliate_application_received (data.affiliate_application_id, product_id).
+  // Affiliate (mode customer): application approved / declined (+ reason),
+  // commission_earned (affiliate_commission_id, amount), payout_completed / payout_failed (affiliate_payout_id, amount)
+  | "affiliate_application_received"
+  | "affiliate_application_approved"
+  | "affiliate_application_declined"
+  | "commission_earned"
+  | "payout_completed"
+  | "payout_failed";
 
 /** Business moved to Solo (paused) / back to Business (restored): type and sub_type both */
 const STAFF_PAUSE_TYPES: string[] = ["staff_paused", "staff_restored"];
@@ -364,6 +403,18 @@ async function openAwaitingOutcomes(fromInAppList?: boolean): Promise<void> {
  *   subType master_class_listing_ending → renew payment screen
  * - type "class_enrollment" (student, customer mode; model_id = enrollment) → My classes enrollment screen
  * - type "reward" + sub_type invite_reward_earned (customer mode; model_id = invite id) → Reward balance + history
+ * - type "rank" (customer; push has no mode → customer): points_earned → Points history; rank_declined →
+ *   My Rank + application history; rank_approved → My Rank + "You're now…" popup; other rank_* → My Rank
+ * - type "shared_reel": pro (business owner) received / reminder → Customer Submissions (pending);
+ *   member (customer) accepted + reel_id → reelsFeed (no reel_id → My Reels "Sent"); declined / expired → My Reels "Sent"
+ * - type "challenge" (business owner only; mode business): challenge_winner / challenge_category_cancelled →
+ *   challenges/[challenge_cycle_id] (no id → challenges/pro); challenge_invitation / challenge_entry_closed / other → challenges/pro
+ * - type "affiliate": pro (business owner) affiliate_application_received → Affiliate Applications (pending);
+ *   affiliate (customer) application approved / declined → affiliate/promotions; commission_* → affiliate/commissions;
+ *   payout_* → affiliate/payouts. Push without mode: member side → customer, received → business
+ * - type "product" (website /open?type=product&model_id&ref; customer): ref = affiliate code → click reported
+ *   (errors ignored) → marketplace product; guest → ref kept for after sign-in, product opens
+ * - type "affiliate_payouts" (Stripe onboarding return /open link; customer) → affiliate/payouts (refetch signal)
  * - type "moderation" (push: subType only): warning / posting_suspended + reel_id → reelsFeed (404 → stay);
  *   account_suspended → sign out if still signed in; restored → nothing
  * - type "staff_removed" (removed from a team; model_id = old business, never opened): signed out → sign-in as
@@ -386,6 +437,11 @@ const STAFF_AVAILABILITY_PATH =
 const BUSINESS_AVAILABILITY_PATH =
   "/(main)/dashboard/(account)/(businessProfileSettings)/setupAvailability";
 const CUSTOMERS_PATH = "/(main)/dashboard/(account)/customers";
+const AFFILIATE_APPLICATIONS_PATH =
+  "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateApplications";
+const AFFILIATE_PROMOTIONS_PATH = "/(main)/affiliate/promotions";
+const AFFILIATE_COMMISSIONS_PATH = "/(main)/affiliate/commissions";
+const AFFILIATE_PAYOUTS_PATH = "/(main)/affiliate/payouts";
 
 function navigateToAiMemoriesViaProfileAndTools(router: Router): void {
   router.push("/(main)/dashboard/(account)");
@@ -569,6 +625,69 @@ async function openSetupAfterStaffRemoval(
   go();
 }
 
+/** Side a push belongs to when it carries no `mode` (null = navigate as-is). */
+function defaultPushMode(data: NotificationNavigationData): UserMode | null {
+  if (data.type === "rank") return normalizeUserMode("customer");
+  if (data.type === "affiliate") {
+    return normalizeUserMode(
+      getNotificationSubType(data) === "affiliate_application_received"
+        ? "business"
+        : "customer",
+    );
+  }
+  return null;
+}
+
+/** Affiliate side (customer): the screen for an affiliate sub_type, or null. */
+function affiliateMemberPath(subType: string | null): string | null {
+  if (!subType) return null;
+  if (subType.startsWith("affiliate_application_")) {
+    return AFFILIATE_PROMOTIONS_PATH;
+  }
+  if (subType.startsWith("commission_")) return AFFILIATE_COMMISSIONS_PATH;
+  if (subType.startsWith("payout_")) return AFFILIATE_PAYOUTS_PATH;
+  return null;
+}
+
+/**
+ * Website /open?type=product&model_id&ref: report the affiliate click first
+ * (signed in; errors ignored, the product still opens), then the product.
+ * Guests keep the code for after sign-in (the click only counts signed in).
+ */
+async function openProductFromLink(
+  router: Router,
+  productId: number | null,
+  ref: unknown,
+): Promise<void> {
+  const code = normalizeAffiliateLinkCode(ref);
+  const { isGuest, accessToken } = store.getState().user;
+  let targetId = productId;
+  if (code && !isGuest && accessToken) {
+    try {
+      const result = await reportAffiliateClick(code);
+      targetId = targetId ?? result.product_id;
+    } catch (error) {
+      Logger.warn("Affiliate click (open link) failed:", error);
+    }
+  } else if (code) {
+    savePendingAffiliateCode(code, { skipGuestPrompt: productId != null });
+    // No product to show: the guest gets the sign-in popup instead
+    if (productId == null) {
+      openPendingAffiliateLink();
+      return;
+    }
+  }
+  if (targetId == null) return;
+  router.push({
+    pathname: "/(main)/marketplace/product",
+    params: { productId: String(targetId) },
+  } as any);
+  Logger.log("------>navigateFromNotificationData (product) -> marketplace/product", {
+    product_id: targetId,
+    ref: code,
+  });
+}
+
 /** Let the dashboard remount for the new mode before pushing the target screen */
 const MODE_SWITCH_NAVIGATION_DELAY_MS = 150;
 
@@ -601,7 +720,10 @@ export async function navigateFromPushNotification(
     return;
   }
 
-  const targetMode = normalizeUserMode(data.mode);
+  // Rank pushes carry no mode; they are always about the customer side.
+  // Affiliate pushes send one, but fall back to their side if it is missing
+  const targetMode =
+    normalizeUserMode(data.mode) ?? defaultPushMode(data);
   let user = store.getState().user;
   const isSignedIn = !!user.accessToken && !user.isGuest;
 
@@ -1404,6 +1526,156 @@ export function navigateFromNotificationData(
         model_id: data.model_id,
         subType,
       });
+      return;
+    }
+  }
+
+  // Ambassador ranks (Phase 3). In-app list taps do not switch mode, so a
+  // business-mode tap falls through to the list.
+  if (type === "rank") {
+    const { userRole, isGuest } = store.getState().user;
+    if (userRole === "customer" && !isGuest) {
+      if (subType === "points_earned") {
+        router.push("/(main)/rank/points" as any);
+      } else {
+        router.push({
+          pathname: "/(main)/rank",
+          params:
+            subType === "rank_declined"
+              ? { focus: "applications" }
+              : subType === "rank_approved"
+                ? { celebrate: "1" }
+                : {},
+        } as any);
+      }
+      Logger.log("------>navigateFromNotificationData (rank)", { subType });
+      return;
+    }
+  }
+
+  // Member-to-pro shared videos (Phase 5). In-app list taps do not switch
+  // mode, so a tap on the other side falls through to the list.
+  if (type === "shared_reel") {
+    const { userRole, isGuest } = store.getState().user;
+    if (
+      (subType === "shared_reel_received" ||
+        subType === "shared_reel_reminder") &&
+      userRole === "business"
+    ) {
+      router.push({
+        pathname: "/(main)/customerSubmissions",
+        params: { status: "pending" },
+      } as any);
+      Logger.log("------>navigateFromNotificationData (shared_reel) -> customerSubmissions", {
+        subType,
+        shared_reel_id: data.shared_reel_id ?? data.model_id,
+      });
+      return;
+    }
+    if (
+      (subType === "shared_reel_accepted" ||
+        subType === "shared_reel_declined" ||
+        subType === "shared_reel_expired") &&
+      userRole === "customer" &&
+      !isGuest
+    ) {
+      const reelId =
+        subType === "shared_reel_accepted" ? pickNumber(data, "reel_id") : null;
+      if (reelId != null) {
+        openReelPlayer(router, reelId);
+      } else {
+        router.push({
+          pathname: "/(main)/myReels",
+          params: { tab: "sent" },
+        } as any);
+      }
+      Logger.log("------>navigateFromNotificationData (shared_reel)", {
+        subType,
+        reel_id: reelId,
+      });
+      return;
+    }
+  }
+
+  // Weekly Challenge (Phase 6): business owners only (not staff, customers
+  // or guests). In-app list taps do not switch mode, so a tap on another
+  // side falls through to the list.
+  if (type === "challenge") {
+    const { userRole, isGuest } = store.getState().user;
+    if (userRole === "business" && !isGuest) {
+      const challengeId =
+        subType === "challenge_winner" ||
+        subType === "challenge_category_cancelled"
+          ? pickNumber(data, "challenge_cycle_id", "model_id")
+          : null;
+      if (challengeId != null) {
+        router.push({
+          pathname: "/(main)/challenges/[id]",
+          params: { id: String(challengeId) },
+        } as any);
+      } else {
+        router.push("/(main)/challenges/pro" as any);
+      }
+      Logger.log("------>navigateFromNotificationData (challenge)", {
+        subType,
+        challenge_cycle_id: challengeId,
+      });
+      return;
+    }
+  }
+
+  // Affiliate program (Phase 7). In-app list taps do not switch mode, so a
+  // tap on the other side falls through to the list.
+  if (type === "affiliate") {
+    const { userRole, isGuest } = store.getState().user;
+    if (subType === "affiliate_application_received") {
+      if (userRole === "business" && !isGuest) {
+        router.push({
+          pathname: AFFILIATE_APPLICATIONS_PATH,
+          params: { status: "pending" },
+        } as any);
+        Logger.log(
+          "------>navigateFromNotificationData (affiliate) -> affiliateApplications",
+          {
+            affiliate_application_id: data.affiliate_application_id,
+            product_id: data.product_id,
+          },
+        );
+        return;
+      }
+    } else if (userRole === "customer" && !isGuest) {
+      const path = affiliateMemberPath(subType);
+      if (path) {
+        if (path === AFFILIATE_PAYOUTS_PATH) {
+          emitAffiliateSignal("payoutAccountChanged");
+        }
+        router.push(path as any);
+        Logger.log(`------>navigateFromNotificationData (affiliate) -> ${path}`, {
+          subType,
+        });
+        return;
+      }
+    }
+  }
+
+  // Website /open?type=product&model_id=…&ref={affiliate code}
+  if (type === "product") {
+    const productId = pickNumber(data, "model_id", "product_id");
+    if (productId != null || data.ref) {
+      void openProductFromLink(router, productId, data.ref);
+      return;
+    }
+  }
+
+  // Back from Stripe payout onboarding (/open?type=affiliate_payouts): an open
+  // payouts screen refetches on the signal; navigate (not push) so a payouts
+  // screen already on top is reused instead of stacking a second copy
+  if (type === "affiliate_payouts") {
+    const { userRole, isGuest } = store.getState().user;
+    if (userRole === "customer" && !isGuest) {
+      emitAffiliateSignal("payoutAccountChanged");
+      router.navigate(AFFILIATE_PAYOUTS_PATH as any);
+      Logger.log("------>navigateFromNotificationData (affiliate_payouts) -> payouts");
       return;
     }
   }

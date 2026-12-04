@@ -44,6 +44,9 @@ const TILE_META = {
   myDeals: { titleKey: "sdMyDeals", icon: "local-offer", family: "material", variant: "accent" },
   offers: { titleKey: "proListTitle", icon: "sell", family: "material", variant: "dark" },
   affiliation: { titleKey: "bmAffiliationRequests", icon: "handshake", family: "community", variant: "dark" },
+  customerSubmissions: { titleKey: "srCustomerSubmissions", icon: "video-camera-front", family: "material", variant: "accent" },
+  weeklyChallenge: { titleKey: "wcWeeklyChallenge", icon: "emoji-events", family: "material", variant: "dark" },
+  affiliateApplications: { titleKey: "afpAffiliateApplications", icon: "loyalty", family: "material", variant: "accent" },
   mediaLibrary: { titleKey: "mediaLibrary", icon: "video-library", family: "material", variant: "dark" },
   aiTools: { titleKey: "aiTools", icon: "smart-toy", family: "material", variant: "dark" },
   publicProfile: { titleKey: "viewBusinessProfile", icon: "visibility", family: "material", variant: "cream" },
@@ -266,6 +269,21 @@ export default function BusinessManagementGrid({
           },
         ]
       : []),
+    // Member videos sent to this pro (owners only: this grid is never shown to staff)
+    {
+      key: "customerSubmissions",
+      onPress: () => router.push("/(main)/customerSubmissions" as any),
+    },
+    // Weekly Challenge entry (owners only: this grid is never shown to staff)
+    {
+      key: "weeklyChallenge",
+      onPress: () => router.push("/(main)/challenges/pro" as any),
+    },
+    // Affiliates promoting this pro's products (owners only: never shown to staff)
+    {
+      key: "affiliateApplications",
+      onPress: () => open("affiliateApplications"),
+    },
     {
       key: "mediaLibrary",
       onPress: () => router.push("/(main)/aiTools/toolList" as any),

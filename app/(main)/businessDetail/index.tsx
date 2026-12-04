@@ -64,6 +64,7 @@ import InclusionsModal from "@/src/components/inclusionsModal";
 import Button from "@/src/components/button";
 import { ApiService, checkInternetConnection } from "@/src/services/api";
 import Logger from "@/src/services/logger";
+import { createShareLink } from "@/src/services/shareLinkService";
 import { businessEndpoints, reviewsEndpoints } from "@/src/services/endpoints";
 import {
   RatingBadge,
@@ -1752,6 +1753,8 @@ export default function BusinessDetailScreen() {
     : null;
   const scrollToTarget = params.scroll_to;
   const profileTapSentRef = useRef(false);
+  // One share sheet at a time (the trackable link call can take a moment)
+  const shareBusyRef = useRef(false);
   const scrolledToMembershipsRef = useRef(false);
 
   useEffect(() => {
@@ -2278,8 +2281,26 @@ export default function BusinessDetailScreen() {
   };
 
   const handleShareBusiness = async () => {
+    if (shareBusyRef.current) return;
+    shareBusyRef.current = true;
     try {
-      const shareUrl = `https://getfreshpass.com/businesses/${businessData?.slug ?? ""}`;
+      let shareUrl = `https://getfreshpass.com/businesses/${businessData?.slug ?? ""}`;
+      // Signed-in users share a trackable link (Phase 5 Part A); any failure
+      // or a slow server keeps the plain business link.
+      const shareBusinessId = businessData?.id ?? params.business_id;
+      if (!isGuest && user.accessToken && shareBusinessId) {
+        try {
+          const tracked = await Promise.race([
+            createShareLink("business", shareBusinessId).then(
+              (link) => link.share_url,
+            ),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+          ]);
+          if (tracked) shareUrl = tracked;
+        } catch (error) {
+          Logger.warn("Business share link failed:", error);
+        }
+      }
       const message = t("bizDetShareMessage", {
         name: businessName,
         address: businessAddress,
@@ -2293,6 +2314,8 @@ export default function BusinessDetailScreen() {
       });
     } catch (_error) {
       // Silently ignore share errors for now
+    } finally {
+      shareBusyRef.current = false;
     }
   };
 

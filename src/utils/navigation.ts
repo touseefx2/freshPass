@@ -1,10 +1,12 @@
 import { Href, router } from "expo-router";
 import { MAIN_ROUTES } from "@/src/constant/routes";
+import { openPendingAffiliateLink } from "@/src/services/pendingAffiliateLink";
 import { openPendingBookingLink } from "@/src/services/pendingBookingLink";
 import { openPendingBusinessLink } from "@/src/services/pendingBusinessLink";
 import { openPendingInviteNotice } from "@/src/services/pendingInviteCode";
 import { openPendingOfferLink } from "@/src/services/pendingOfferLink";
 import { openPendingOpenLink } from "@/src/services/pendingOpenLink";
+import { openPendingShareLink } from "@/src/services/pendingShareLink";
 
 /**
  * Clears the auth/onboarding stack and navigates to a single destination.
@@ -30,6 +32,10 @@ export function resetToDashboardHome() {
   openPendingOpenLink();
   // A business page link (getfreshpass.com/{slug}) waiting for home
   openPendingBusinessLink();
+  // A share link (getfreshpass.com/s/{code}) waiting for home
+  openPendingShareLink();
+  // An affiliate link (getfreshpass.com/a/{code}) waiting for home / sign-in
+  openPendingAffiliateLink();
 }
 
 /** Profile tab → a Business Management screen, so back returns to Profile. */

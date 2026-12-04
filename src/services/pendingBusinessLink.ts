@@ -50,6 +50,9 @@ const RESERVED = new Set([
   "invite",
   "r",
   "o",
+  // Ambassador share (/s/{code}) and affiliate (/a/{code}) links
+  "s",
+  "a",
 ]);
 
 /** Path segments of a site link ("/a/b?x" → ["a", "b"]), or null if not a site link. */

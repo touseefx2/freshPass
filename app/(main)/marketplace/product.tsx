@@ -34,6 +34,7 @@ import QuantityStepper from "@/src/components/marketplace/detail/QuantityStepper
 import ReviewSummary from "@/src/components/marketplace/detail/ReviewSummary";
 import ReviewCard from "@/src/components/marketplace/detail/ReviewCard";
 import { ReturnPolicyCard } from "@/src/components/returnPolicyParts";
+import AffiliatePromotionCard from "@/src/components/marketplace/AffiliatePromotionCard";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import { setGuestModeModalVisible } from "@/src/state/slices/generalSlice";
 import { isOwnBusinessInCustomerMode } from "@/src/state/slices/userSlice";
@@ -42,6 +43,7 @@ import { fetchProduct } from "@/src/services/productService";
 import { fetchProductReviews } from "@/src/services/marketplaceService";
 import { addCartItem, getCartErrorMessage } from "@/src/services/cartService";
 import { isRequestCanceled } from "@/src/services/api";
+import { createShareLink } from "@/src/services/shareLinkService";
 import Logger from "@/src/services/logger";
 import { formatShopPrice } from "@/src/constants/demoShopProduct";
 import type { ShopProduct, ShopProductVariant } from "@/src/types/shopProduct";
@@ -330,6 +332,8 @@ export default function MarketplaceProductScreen() {
   const { showBanner } = useNotificationContext();
   const { productId } = useLocalSearchParams<{ productId?: string }>();
   const isGuest = useAppSelector((s) => s.user.isGuest);
+  const hasToken = useAppSelector((s) => !!s.user.accessToken);
+  const shareBusyRef = useRef(false);
 
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -500,26 +504,48 @@ export default function MarketplaceProductScreen() {
   // ── Actions ─────────────────────────────────────────────────────
 
   const onShare = useCallback(async () => {
-    if (!product) return;
+    if (!product || shareBusyRef.current) return;
+    shareBusyRef.current = true;
     const { price } = getUnitPrice(product, variant);
     const sellerName = product.seller?.name;
+    // Signed-in users share a trackable link (Phase 5 Part A); if none can be
+    // made (or it is slow) the text-only message stays as before.
+    let trackedUrl: string | null = null;
+    if (!isGuest && hasToken) {
+      try {
+        trackedUrl = await Promise.race([
+          createShareLink("product", product.id).then((link) => link.share_url),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+        ]);
+      } catch (error) {
+        Logger.warn("Product share link failed:", error);
+      }
+    }
     try {
       await Share.share({
-        message: sellerName
-          ? t("mpPdShareMessage", {
+        message: trackedUrl
+          ? t("shlProductShareMessage", {
               name: product.name,
               price: formatShopPrice(price),
-              seller: sellerName,
+              url: trackedUrl,
             })
-          : t("mpPdShareMessageNoSeller", {
-              name: product.name,
-              price: formatShopPrice(price),
-            }),
+          : sellerName
+            ? t("mpPdShareMessage", {
+                name: product.name,
+                price: formatShopPrice(price),
+                seller: sellerName,
+              })
+            : t("mpPdShareMessageNoSeller", {
+                name: product.name,
+                price: formatShopPrice(price),
+              }),
       });
     } catch {
       // Share sheet closed or unavailable
+    } finally {
+      shareBusyRef.current = false;
     }
-  }, [product, t, variant]);
+  }, [hasToken, isGuest, product, t, variant]);
 
   const openSeller = useCallback(() => {
     const id = product?.seller?.id ?? product?.business_id;
@@ -872,6 +898,8 @@ export default function MarketplaceProductScreen() {
           {product.returnPolicy ? (
             <ReturnPolicyCard policy={product.returnPolicy} />
           ) : null}
+
+          <AffiliatePromotionCard product={product} />
 
           {/* Stock and delivery problems already show in the card above */}
           {block && (block.kind === "own" || block.kind === "paymentsOff" || block.kind === "chooseOption") ? (

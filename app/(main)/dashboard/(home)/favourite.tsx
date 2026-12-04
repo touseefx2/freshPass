@@ -125,7 +125,12 @@ const createStyles = (theme: Theme) =>
     },
   });
 
-export default function FollowingScreen() {
+export default function FollowingScreen({
+  headerExtra,
+}: {
+  /** Shown under the header in every state (Profile → Following adds members) */
+  headerExtra?: React.ReactNode;
+} = {}) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const theme = colors as Theme;
@@ -303,6 +308,7 @@ export default function FollowingScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <StackHeader title={t("following")} />
+      {headerExtra}
       {loading && items.length === 0 ? (
         <View style={styles.loaderContainer}>
           <ActivityIndicator size="large" color={theme.darkGreen} />

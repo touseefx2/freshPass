@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useRef, useCallback } from "react";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   StyleSheet,
   Text,
@@ -61,7 +62,11 @@ type NotificationIconType =
   | "completed"
   | "subscription"
   | "schedule"
-  | "affiliation";
+  | "affiliation"
+  | "rank"
+  | "shared_reel"
+  | "challenge"
+  | "affiliate";
 
 type NotificationItem = {
   id: string;
@@ -358,6 +363,18 @@ export default function NotificationsScreen() {
     }
     if (type === "affiliation") {
       return "affiliation";
+    }
+    if (type === "rank") {
+      return "rank";
+    }
+    if (type === "shared_reel") {
+      return "shared_reel";
+    }
+    if (type === "challenge") {
+      return "challenge";
+    }
+    if (type === "affiliate") {
+      return "affiliate";
     }
     if (type === "update_location") {
       return "schedule";
@@ -735,6 +752,38 @@ export default function NotificationsScreen() {
       case "affiliation":
         return (
           <CircleTickIcon width={24} height={24} color={theme.darkGreen} />
+        );
+      case "rank":
+        return (
+          <MaterialCommunityIcons
+            name="star-four-points-outline"
+            size={24}
+            color={theme.darkGreen}
+          />
+        );
+      case "shared_reel":
+        return (
+          <MaterialCommunityIcons
+            name="video-account"
+            size={24}
+            color={theme.darkGreen}
+          />
+        );
+      case "challenge":
+        return (
+          <MaterialCommunityIcons
+            name="trophy-outline"
+            size={24}
+            color={theme.darkGreen}
+          />
+        );
+      case "affiliate":
+        return (
+          <MaterialCommunityIcons
+            name="handshake-outline"
+            size={24}
+            color={theme.darkGreen}
+          />
         );
       default:
         return (

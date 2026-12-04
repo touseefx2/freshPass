@@ -1,0 +1,103 @@
+/**
+ * Ambassador & Affiliate ranks (backend Phase 3 + Phase 9 §4/§5).
+ * Points, thresholds and locks always come from GET /api/rank — never hard-code.
+ */
+
+export type RankValue = "member" | "ambassador" | "affiliate";
+export type ApplyRank = Exclude<RankValue, "member">;
+
+export type RankProfile = {
+  current_rank: RankValue;
+  current_rank_label: string;
+  confirmed_points: number;
+  lifetime_confirmed_points: number;
+  /** Points earned since becoming Ambassador (counts toward Affiliate). */
+  post_ambassador_points: number;
+  is_suspended: boolean;
+  suspension_reason: string | null;
+  suspension_expires_at: string | null;
+  can_publish_reels: boolean;
+  can_promote_products: boolean;
+  is_stripe_connected: boolean;
+  demoted_at: string | null;
+  demotion_reason: string | null;
+};
+
+export type RankThresholds = {
+  ambassador: number;
+  affiliate: number;
+};
+
+/** Backend will add this list to GET /api/rank (12-04); optional until then. */
+export type PointsPerActivity = {
+  activity: string;
+  label: string;
+  points: number;
+  monthly_limit: number | null;
+};
+
+export type RankInvitation = {
+  id: number;
+  rank: ApplyRank;
+  rank_label: string;
+  shown_at: string | null;
+};
+
+export type RankData = {
+  profile: RankProfile;
+  thresholds: RankThresholds;
+  can_apply_ambassador: boolean;
+  can_apply_affiliate: boolean;
+  pending_invitations: RankInvitation[];
+  points_per_activity: PointsPerActivity[];
+};
+
+export type RankApplicationStatus = "applied" | "approved" | "declined";
+
+export type RankApplication = {
+  id: number;
+  rank: ApplyRank;
+  rank_label: string;
+  status: RankApplicationStatus;
+  reason: string;
+  promotion_plan: string | null;
+  channels: string[] | null;
+  terms_accepted_at: string | null;
+  reviewed_at: string | null;
+  review_reason: string | null;
+  declined_cooldown_until: string | null;
+  created_at: string | null;
+};
+
+export type PointsEntryStatus = "pending" | "confirmed" | "reversed";
+
+export type PointsEntry = {
+  id: number;
+  activity_type: string;
+  activity_label: string;
+  points: number;
+  status: PointsEntryStatus;
+  confirmed_at: string | null;
+  reversed_at: string | null;
+  created_at: string | null;
+};
+
+export type PageMetaLite = {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+};
+
+/** Affiliate apply channels — exactly what the backend accepts (12-04). */
+export const RANK_APPLY_CHANNELS = [
+  "freshpass",
+  "instagram",
+  "tiktok",
+  "facebook",
+  "youtube",
+] as const;
+export type RankApplyChannel = (typeof RANK_APPLY_CHANNELS)[number];
+
+export const RANK_REASON_MAX = 300;
+export const RANK_PROMOTION_PLAN_MAX = 300;

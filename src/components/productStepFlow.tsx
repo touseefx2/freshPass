@@ -117,6 +117,8 @@ type Props = {
   submitting?: boolean;
   serverError?: ProductServerError | null;
   onSubmit: (draft: ProductFormDraft, publish: boolean) => void;
+  /** Edit mode only: opens the product's affiliate settings from Review. */
+  onAffiliateSettings?: () => void;
 };
 
 type Errors = Partial<Record<ProductFieldKey, string>>;
@@ -431,6 +433,7 @@ export default function ProductStepFlow({
   submitting = false,
   serverError = null,
   onSubmit,
+  onAffiliateSettings,
 }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -1942,6 +1945,40 @@ export default function ProductStepFlow({
             </FlowCard>
           </TouchableOpacity>
         </View>
+
+        {onAffiliateSettings ? (
+          <View style={styles.section}>
+            <SectionLabel label={t("afpProAffiliateSettings")} />
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onAffiliateSettings}
+              disabled={submitting}
+              accessibilityRole="button"
+              accessibilityLabel={`${t("afpProAffiliateSettings")}. ${t("afpProAffiliateSettingsHint")}`}
+            >
+              <FlowCard style={styles.delivery}>
+                <MaterialIcons
+                  name="loyalty"
+                  size={moderateWidthScale(24)}
+                  color={theme.darkGreen}
+                />
+                <View style={styles.deliveryText}>
+                  <Text style={styles.deliveryLine}>
+                    {t("afpProAllowToggle")}
+                  </Text>
+                  <Text style={styles.deliveryHint}>
+                    {t("afpProAffiliateSettingsHint")}
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name="chevron-right"
+                  size={moderateWidthScale(22)}
+                  color={theme.lightGreen}
+                />
+              </FlowCard>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </>
     );
   };

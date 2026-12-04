@@ -14,6 +14,8 @@ export interface HandleLocationPermissionResult {
   granted: boolean;
   errorMessage?: string; // Error message to display as red text (if any)
   shouldOpenSettings?: boolean; // Whether to open settings
+  /** An "Open Settings" alert was shown (it is not awaited) */
+  alertShown?: boolean;
 }
 
 // i18n keys, translated when used
@@ -131,7 +133,9 @@ export const requestLocationPermission =
  */
 export const showLocationPermissionAlert = (
   message: string,
-  onOpenSettings: () => void
+  onOpenSettings: () => void,
+  /** Runs once the alert closes, whichever way */
+  onDone?: () => void,
 ) => {
   Alert.alert(
     i18n.t("locPermSvcAlertTitle"),
@@ -140,13 +144,17 @@ export const showLocationPermissionAlert = (
       {
         text: i18n.t("cancel"),
         style: "cancel",
+        onPress: onDone,
       },
       {
         text: i18n.t("locPermSvcOpenSettings"),
-        onPress: onOpenSettings,
+        onPress: () => {
+          onOpenSettings();
+          onDone?.();
+        },
       },
     ],
-    { cancelable: true }
+    { cancelable: true, onDismiss: onDone }
   );
 };
 
@@ -192,7 +200,10 @@ export const openLocationSettings = async (): Promise<void> => {
  * 3. Request permission when the system may still show a dialog
  * Returns result object with granted status and optional error message
  */
-export const handleLocationPermission = async (): Promise<HandleLocationPermissionResult> => {
+export const handleLocationPermission = async (
+  /** Called when a Settings alert shown by this flow closes */
+  onAlertDone?: () => void,
+): Promise<HandleLocationPermissionResult> => {
   const servicesEnabled = await ensureLocationServicesOn();
 
   if (!servicesEnabled) {
@@ -219,10 +230,12 @@ export const handleLocationPermission = async (): Promise<HandleLocationPermissi
       () => {
         void openLocationSettings();
       },
+      onAlertDone,
     );
     return {
       granted: false,
       errorMessage: i18n.t("locPermSvcRequiredSettings"),
+      alertShown: true,
     };
   }
 
@@ -249,14 +262,19 @@ export const handleLocationPermission = async (): Promise<HandleLocationPermissi
   if (!result.canRequestAgain) {
     const noDialogShown = wasBlocked && Date.now() - askedAt < 600;
     if (noDialogShown) {
-      showLocationPermissionAlert(i18n.t(PERMISSION_SETTINGS_MESSAGE_KEY), () => {
-        void openLocationSettings();
-      });
+      showLocationPermissionAlert(
+        i18n.t(PERMISSION_SETTINGS_MESSAGE_KEY),
+        () => {
+          void openLocationSettings();
+        },
+        onAlertDone,
+      );
     }
     // Otherwise the user just tapped "Don't allow" — respect it, no alert.
     return {
       granted: false,
       errorMessage: i18n.t(PERMISSION_SETTINGS_MESSAGE_KEY),
+      alertShown: noDialogShown,
     };
   }
 

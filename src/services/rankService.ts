@@ -1,0 +1,333 @@
+import { ApiService } from "@/src/services/api";
+import { rankEndpoints } from "@/src/services/endpoints";
+import type {
+  ApplyRank,
+  PageMetaLite,
+  PointsEntry,
+  PointsEntryStatus,
+  PointsPerActivity,
+  RankApplication,
+  RankApplicationStatus,
+  RankData,
+  RankInvitation,
+  RankProfile,
+  RankValue,
+} from "@/src/types/rank";
+
+/**
+ * Ambassador & Affiliate ranks (backend Phase 3).
+ * Every number (points, thresholds) and lock comes from the server.
+ */
+
+type Envelope<T> = { success: boolean; message?: string; data: T };
+
+type AnyRecord = Record<string, unknown>;
+const asRecord = (v: unknown): AnyRecord | null =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as AnyRecord) : null;
+const toNum = (v: unknown, fallback = 0): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+const toText = (v: unknown): string | null =>
+  typeof v === "string" && v.trim() ? v : null;
+const toBool = (v: unknown): boolean => v === true || v === 1 || v === "1";
+
+const RANKS: RankValue[] = ["member", "ambassador", "affiliate"];
+const toRank = (v: unknown): RankValue =>
+  RANKS.includes(v as RankValue) ? (v as RankValue) : "member";
+const toApplyRank = (v: unknown): ApplyRank =>
+  v === "affiliate" ? "affiliate" : "ambassador";
+
+function normalizeProfile(raw: unknown): RankProfile {
+  const p = asRecord(raw) ?? {};
+  const current = toRank(p.current_rank);
+  return {
+    current_rank: current,
+    current_rank_label: toText(p.current_rank_label) ?? current,
+    confirmed_points: toNum(p.confirmed_points),
+    lifetime_confirmed_points: toNum(p.lifetime_confirmed_points),
+    post_ambassador_points: toNum(p.post_ambassador_points),
+    is_suspended: toBool(p.is_suspended),
+    suspension_reason: toText(p.suspension_reason),
+    suspension_expires_at: toText(p.suspension_expires_at),
+    can_publish_reels: toBool(p.can_publish_reels),
+    can_promote_products: toBool(p.can_promote_products),
+    is_stripe_connected: toBool(p.is_stripe_connected),
+    demoted_at: toText(p.demoted_at),
+    demotion_reason: toText(p.demotion_reason),
+  };
+}
+
+export function normalizeRankInvitation(raw: unknown): RankInvitation | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  return {
+    id: toNum(r.id),
+    rank: toApplyRank(r.rank),
+    rank_label: toText(r.rank_label) ?? String(r.rank ?? ""),
+    shown_at: toText(r.shown_at),
+  };
+}
+
+function normalizeActivity(raw: unknown): PointsPerActivity | null {
+  const r = asRecord(raw);
+  if (!r) return null;
+  const label = toText(r.label) ?? toText(r.activity);
+  if (!label) return null;
+  return {
+    activity: toText(r.activity) ?? label,
+    label,
+    points: toNum(r.points),
+    monthly_limit:
+      r.monthly_limit == null ? null : toNum(r.monthly_limit, 0) || null,
+  };
+}
+
+function normalizeRankData(raw: unknown): RankData {
+  const d = asRecord(raw) ?? {};
+  const thresholds = asRecord(d.thresholds) ?? {};
+  const invitations = Array.isArray(d.pending_invitations)
+    ? d.pending_invitations
+    : [];
+  const activities = Array.isArray(d.points_per_activity)
+    ? d.points_per_activity
+    : [];
+  return {
+    profile: normalizeProfile(d.profile),
+    thresholds: {
+      ambassador: toNum(thresholds.ambassador),
+      affiliate: toNum(thresholds.affiliate),
+    },
+    can_apply_ambassador: toBool(d.can_apply_ambassador),
+    can_apply_affiliate: toBool(d.can_apply_affiliate),
+    pending_invitations: invitations
+      .map(normalizeRankInvitation)
+      .filter((i): i is RankInvitation => i != null),
+    points_per_activity: activities
+      .map(normalizeActivity)
+      .filter((a): a is PointsPerActivity => a != null),
+  };
+}
+
+function normalizeApplication(raw: unknown): RankApplication | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  const status = (["applied", "approved", "declined"] as const).includes(
+    r.status as RankApplicationStatus,
+  )
+    ? (r.status as RankApplicationStatus)
+    : "applied";
+  return {
+    id: toNum(r.id),
+    rank: toApplyRank(r.rank),
+    rank_label: toText(r.rank_label) ?? String(r.rank ?? ""),
+    status,
+    reason: toText(r.reason) ?? "",
+    promotion_plan: toText(r.promotion_plan),
+    channels: Array.isArray(r.channels)
+      ? r.channels.filter((c): c is string => typeof c === "string")
+      : null,
+    terms_accepted_at: toText(r.terms_accepted_at),
+    reviewed_at: toText(r.reviewed_at),
+    review_reason: toText(r.review_reason),
+    declined_cooldown_until: toText(r.declined_cooldown_until),
+    created_at: toText(r.created_at),
+  };
+}
+
+function normalizePointsEntry(raw: unknown): PointsEntry | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  const status = (["pending", "confirmed", "reversed"] as const).includes(
+    r.status as PointsEntryStatus,
+  )
+    ? (r.status as PointsEntryStatus)
+    : "confirmed";
+  return {
+    id: toNum(r.id),
+    activity_type: toText(r.activity_type) ?? "",
+    activity_label:
+      toText(r.activity_label) ?? toText(r.activity_type) ?? "",
+    points: toNum(r.points),
+    status,
+    confirmed_at: toText(r.confirmed_at),
+    reversed_at: toText(r.reversed_at),
+    created_at: toText(r.created_at),
+  };
+}
+
+// Last rank answer, so the Profile and My Rank screens show it at once
+// while a fresh one loads. Plain functions (not read inside a hook body).
+let cachedRank: RankData | null = null;
+export function getCachedRank(): RankData | null {
+  return cachedRank;
+}
+export function clearRankCache(): void {
+  cachedRank = null;
+}
+
+/** GET /api/rank */
+export async function fetchRank(): Promise<RankData> {
+  const response = await ApiService.get<Envelope<unknown>>(rankEndpoints.profile);
+  const data = normalizeRankData(response?.data);
+  cachedRank = data;
+  return data;
+}
+
+/** GET /api/rank/invitations — not dismissed yet */
+export async function fetchRankInvitations(): Promise<RankInvitation[]> {
+  const response = await ApiService.get<Envelope<unknown>>(
+    rankEndpoints.invitations,
+  );
+  const list = asRecord(response?.data)?.invitations;
+  return Array.isArray(list)
+    ? list
+        .map(normalizeRankInvitation)
+        .filter((i): i is RankInvitation => i != null)
+    : [];
+}
+
+/** POST /api/rank/invitations/{id}/shown */
+export async function markRankInvitationShown(id: number): Promise<void> {
+  await ApiService.post(rankEndpoints.invitationShown(id));
+}
+
+/** POST /api/rank/invitations/{id}/dismiss */
+export async function dismissRankInvitation(id: number): Promise<void> {
+  await ApiService.post(rankEndpoints.invitationDismiss(id));
+}
+
+export type RankApplyInput = {
+  rank: ApplyRank;
+  reason: string;
+  promotion_plan?: string;
+  channels?: string[];
+};
+
+/** POST /api/rank/apply (201) */
+export async function applyForRank(
+  input: RankApplyInput,
+): Promise<RankApplication | null> {
+  const body: AnyRecord = {
+    rank: input.rank,
+    reason: input.reason.trim(),
+    terms_accepted: true,
+  };
+  if (input.rank === "affiliate") {
+    body.promotion_plan = (input.promotion_plan ?? "").trim();
+    body.channels = input.channels ?? [];
+  }
+  const response = await ApiService.post<Envelope<unknown>>(
+    rankEndpoints.apply,
+    body,
+  );
+  if (response && response.success === false) {
+    throw new Error(response.message || "");
+  }
+  return normalizeApplication(asRecord(response?.data)?.application);
+}
+
+/** GET /api/rank/applications — newest first */
+export async function fetchRankApplications(): Promise<RankApplication[]> {
+  const response = await ApiService.get<Envelope<unknown>>(
+    rankEndpoints.applications,
+  );
+  const list = asRecord(response?.data)?.applications;
+  return Array.isArray(list)
+    ? list
+        .map(normalizeApplication)
+        .filter((a): a is RankApplication => a != null)
+    : [];
+}
+
+/** GET /api/rank/points — paginated ledger */
+export async function fetchPointsHistory(
+  page = 1,
+  perPage = 20,
+): Promise<{ entries: PointsEntry[]; meta: PageMetaLite }> {
+  const response = await ApiService.get<Envelope<unknown>>(
+    rankEndpoints.points(page, perPage),
+  );
+  const d = asRecord(response?.data) ?? {};
+  const meta = asRecord(d.meta) ?? {};
+  const entries = Array.isArray(d.entries)
+    ? d.entries
+        .map(normalizePointsEntry)
+        .filter((e): e is PointsEntry => e != null)
+    : [];
+  return {
+    entries,
+    meta: {
+      current_page: toNum(meta.current_page, page),
+      per_page: toNum(meta.per_page, perPage),
+      total: toNum(meta.total, entries.length),
+      last_page: Math.max(1, toNum(meta.last_page, page)),
+    },
+  };
+}
+
+/** Progress toward the next rank, from the server's own numbers. */
+export function getRankProgress(data: RankData): {
+  next: "ambassador" | "affiliate" | null;
+  current: number;
+  target: number;
+  ratio: number;
+} {
+  const { profile, thresholds } = data;
+  if (profile.current_rank === "member") {
+    const target = thresholds.ambassador;
+    const current = profile.confirmed_points;
+    return {
+      next: "ambassador",
+      current,
+      target,
+      ratio: target > 0 ? Math.min(1, current / target) : 0,
+    };
+  }
+  if (profile.current_rank === "ambassador") {
+    const target = thresholds.affiliate;
+    const current = profile.post_ambassador_points;
+    return {
+      next: "affiliate",
+      current,
+      target,
+      ratio: target > 0 ? Math.min(1, current / target) : 0,
+    };
+  }
+  return { next: null, current: 0, target: 0, ratio: 1 };
+}
+
+/** Points for one activity once the backend sends the list; null otherwise. */
+export function getActivityPoints(
+  data: RankData | null,
+  activity: string,
+): number | null {
+  const found = data?.points_per_activity.find((a) => a.activity === activity);
+  return found && found.points > 0 ? found.points : null;
+}
+
+// ── Small signals between screens ──
+// My Rank asks the celebration handler to look for invitations (the guide:
+// "poll on app launch or when navigating to the rank screen"), and the apply
+// form tells My Rank to reload after a submit.
+type Signal = "checkInvitations" | "rankChanged";
+const signalListeners = new Set<(signal: Signal) => void>();
+
+export function subscribeToRankSignals(
+  listener: (signal: Signal) => void,
+): () => void {
+  signalListeners.add(listener);
+  return () => {
+    signalListeners.delete(listener);
+  };
+}
+
+export function emitRankSignal(signal: Signal): void {
+  signalListeners.forEach((listener) => {
+    try {
+      listener(signal);
+    } catch {
+      // a broken listener must never break the caller
+    }
+  });
+}

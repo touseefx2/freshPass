@@ -17,6 +17,18 @@ import {
   sitePageHref,
 } from "@/src/services/pendingBusinessLink";
 import {
+  isShareLink,
+  openPendingShareLink,
+  parseShareCode,
+  savePendingShareCode,
+} from "@/src/services/pendingShareLink";
+import {
+  isAffiliateLink,
+  openPendingAffiliateLink,
+  parseAffiliateLinkCode,
+  savePendingAffiliateCode,
+} from "@/src/services/pendingAffiliateLink";
+import {
   holdInviteFromLink,
   isInviteLink,
   isInviteNoticeUserSignedIn,
@@ -121,6 +133,30 @@ export function redirectSystemPath({
       // App already running: open now if home is up, otherwise it waits for
       // the splash / login. "" = stay on the current screen.
       if (isAppShellReady()) openPendingBookingLink();
+      return "";
+    }
+
+    // Share link (getfreshpass.com/s/{code}): held until home is up, then
+    // the app follows the redirect (click counted) and opens the reel /
+    // business / product, or the page in the WebView
+    if (isShareLink(path)) {
+      const code = parseShareCode(path);
+      if (!code) return initial ? "/" : "";
+      savePendingShareCode(code, path);
+      if (initial) return "/";
+      if (isAppShellReady()) openPendingShareLink();
+      return "";
+    }
+
+    // Affiliate tracking link (getfreshpass.com/a/{code}): held until home is
+    // up (kept for after sign-in when signed out / guest), then the click is
+    // reported and the product it belongs to opens
+    if (isAffiliateLink(path)) {
+      const code = parseAffiliateLinkCode(path);
+      if (!code) return initial ? "/" : "";
+      savePendingAffiliateCode(code);
+      if (initial) return "/";
+      if (isAppShellReady()) openPendingAffiliateLink();
       return "";
     }
 

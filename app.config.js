@@ -20,7 +20,8 @@ const facebookPlugin = facebookAppId
     ]
   : null;
 
-// Dev website links (Invite a Pro /invite/{code}, business pages /{slug}):
+// Dev website links (Invite a Pro /invite/{code}, business pages /{slug},
+// reels /r/{id}, share links /s/{code}, affiliate links /a/{code}):
 // only in builds that talk to the dev API, never in a release on the live API.
 const DEV_INVITE_HOST = "dev.getfreshpass.com";
 const usesDevApi = (process.env.EXPO_PUBLIC_API_BASE_URL || "").includes(
@@ -53,6 +54,42 @@ module.exports = {
         ...(appJson.expo.android.intentFilters || []),
         ...(usesDevApi
           ? [
+              {
+                action: "VIEW",
+                autoVerify: true,
+                data: [
+                  {
+                    scheme: "https",
+                    host: DEV_INVITE_HOST,
+                    pathPrefix: "/r/",
+                  },
+                ],
+                category: ["BROWSABLE", "DEFAULT"],
+              },
+              {
+                action: "VIEW",
+                autoVerify: true,
+                data: [
+                  {
+                    scheme: "https",
+                    host: DEV_INVITE_HOST,
+                    pathPrefix: "/s/",
+                  },
+                ],
+                category: ["BROWSABLE", "DEFAULT"],
+              },
+              {
+                action: "VIEW",
+                autoVerify: true,
+                data: [
+                  {
+                    scheme: "https",
+                    host: DEV_INVITE_HOST,
+                    pathPrefix: "/a/",
+                  },
+                ],
+                category: ["BROWSABLE", "DEFAULT"],
+              },
               {
                 action: "VIEW",
                 autoVerify: true,

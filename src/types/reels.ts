@@ -130,6 +130,12 @@ export type OwnerReel = {
   is_mine?: boolean;
   created_at?: string;
   updated_at?: string;
+  /** Member tagged in the reel (accepted shared video / member post) */
+  featured_member?: ReelFeaturedMember | null;
+  /** true when the tagged member posted it */
+  posted_by_member?: boolean;
+  /** Affiliate's product reel code */
+  affiliate_code?: string | null;
 };
 
 /** Public feed reel object */
@@ -157,6 +163,20 @@ export type FeedReel = {
   stats: ReelStats;
   viewer: ReelViewer;
   share_url?: string | null;
+  /** Member tagged in the reel (shared video / member post); null when nobody */
+  featured_member?: ReelFeaturedMember | null;
+  /** true when the tagged member posted it — show the member as the poster */
+  posted_by_member?: boolean;
+  /** Affiliate's product reel: report a click before opening the product */
+  affiliate_code?: string | null;
+};
+
+/** Member tagged on a reel (Phase 5 / Phase 9 §7.4). */
+export type ReelFeaturedMember = {
+  id: number;
+  name: string;
+  /** null unless the member has a public fan profile */
+  username: string | null;
 };
 
 export type ReelCategoryCard = {

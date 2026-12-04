@@ -1537,3 +1537,179 @@ export const promotionEndpoints = {
     return `/api/promotions/${id}${query ? `?${query}` : ""}`;
   },
 };
+
+/** Ambassador & Affiliate ranks (Phase 3): points, invitations, applications. */
+export const rankEndpoints = {
+  profile: `/api/rank`,
+  invitations: `/api/rank/invitations`,
+  invitationShown: (id: number | string) => `/api/rank/invitations/${id}/shown`,
+  invitationDismiss: (id: number | string) =>
+    `/api/rank/invitations/${id}/dismiss`,
+  apply: `/api/rank/apply`,
+  applications: `/api/rank/applications`,
+  points: (page = 1, perPage = 20) =>
+    `/api/rank/points?page=${page}&per_page=${perPage}`,
+};
+
+/** Public fan profiles, member follow + block (Phase 4, Phase 9 §2–3). */
+export const fanProfileEndpoints = {
+  mine: `/api/fan-profile`,
+  byUsername: (username: string) =>
+    `/api/fan-profile/${encodeURIComponent(username)}`,
+  reels: (username: string, cursor?: string | null, perPage = 12) => {
+    const q = new URLSearchParams();
+    q.append("per_page", String(perPage));
+    if (cursor) q.append("cursor", cursor);
+    return `/api/fan-profile/${encodeURIComponent(username)}/reels?${q.toString()}`;
+  },
+  follow: (userId: number | string) => `/api/fan-profile/follow/${userId}`,
+  block: (userId: number | string) => `/api/fan-profile/block/${userId}`,
+  followers: (page = 1, perPage = 20) =>
+    `/api/fan-profile/followers?page=${page}&per_page=${perPage}`,
+  following: (page = 1, perPage = 20) =>
+    `/api/fan-profile/following?page=${page}&per_page=${perPage}`,
+  blocked: `/api/fan-profile/blocked`,
+};
+
+/** Trackable share links for a reel, business or product (Phase 5 Part A). */
+export const shareLinkEndpoints = {
+  /** POST { type, id } — returns the existing link when there is one */
+  create: `/api/share-links`,
+  list: (page = 1, perPage = 20) =>
+    `/api/share-links?page=${page}&per_page=${perPage}`,
+  stats: (id: number | string) => `/api/share-links/${id}/stats`,
+};
+
+/** Member-to-pro video sharing (Phase 5 Part B). */
+export const sharedReelEndpoints = {
+  /** Member, multipart */
+  create: `/api/shared-reels`,
+  sent: (page = 1, perPage = 20) =>
+    `/api/shared-reels/sent?page=${page}&per_page=${perPage}`,
+  resend: (id: number | string) => `/api/shared-reels/${id}/resend`,
+  /** Pro (business mode); status omitted = all */
+  received: (status?: string, page = 1, perPage = 20) => {
+    const q = new URLSearchParams();
+    if (status) q.append("status", status);
+    q.append("page", String(page));
+    q.append("per_page", String(perPage));
+    return `/api/shared-reels/received?${q.toString()}`;
+  },
+  accept: (id: number | string) => `/api/shared-reels/${id}/accept`,
+  decline: (id: number | string) => `/api/shared-reels/${id}/decline`,
+};
+
+/** Weekly Challenge (Phase 6): members vote, pros enter. */
+export const challengeEndpoints = {
+  current: `/api/challenges/current`,
+  byId: (id: number | string) => `/api/challenges/${id}`,
+  entries: (categoryId: number | string, page = 1, perPage = 20) =>
+    `/api/challenges/categories/${categoryId}/entries?page=${page}&per_page=${perPage}`,
+  /** POST, no body */
+  vote: (entryId: number | string) => `/api/challenges/entries/${entryId}/vote`,
+  /** 404 until winners are announced */
+  winners: (id: number | string) => `/api/challenges/${id}/winners`,
+  spotlight: `/api/challenges/spotlight`,
+  past: (page = 1, perPage = 10) =>
+    `/api/challenges/past?page=${page}&per_page=${perPage}`,
+  /** Business owners only (403 without a business) */
+  pro: `/api/challenges/pro`,
+  /** POST { challenge_category_id, reel_id } */
+  submitEntry: (challengeId: number | string) =>
+    `/api/challenges/${challengeId}/entries`,
+};
+
+/** Affiliate product promotion, affiliate side (Phase 7 Part A, Phase 9 §8). */
+export const affiliateEndpoints = {
+  products: (search?: string | null, page = 1, perPage = 20) => {
+    const q = new URLSearchParams();
+    const term = search?.trim();
+    if (term) q.append("search", term);
+    q.append("page", String(page));
+    q.append("per_page", String(perPage));
+    return `/api/affiliate/products?${q.toString()}`;
+  },
+  /** POST { product_id, reuse_reel?, reel_id? } */
+  createApplication: `/api/affiliate/applications`,
+  /** status omitted = all */
+  applications: (status?: string | null, page = 1, perPage = 20) => {
+    const q = new URLSearchParams();
+    if (status) q.append("status", status);
+    q.append("page", String(page));
+    q.append("per_page", String(perPage));
+    return `/api/affiliate/applications?${q.toString()}`;
+  },
+  /** POST, no body → { product_id } */
+  click: (code: string) =>
+    `/api/affiliate/clicks/${encodeURIComponent(code)}`,
+  earnings: `/api/affiliate/earnings`,
+  /** from / to = YYYY-MM-DD by sale date */
+  commissions: (
+    params: {
+      status?: string | null;
+      from?: string | null;
+      to?: string | null;
+      page?: number;
+      perPage?: number;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (params.status) q.append("status", params.status);
+    if (params.from) q.append("from", params.from);
+    if (params.to) q.append("to", params.to);
+    q.append("page", String(params.page ?? 1));
+    q.append("per_page", String(params.perPage ?? 20));
+    return `/api/affiliate/commissions?${q.toString()}`;
+  },
+  payouts: (page = 1, perPage = 20) =>
+    `/api/affiliate/payouts?page=${page}&per_page=${perPage}`,
+  /** GET, refreshes the Stripe status */
+  payoutAccount: `/api/affiliate/payout-account`,
+  /** POST { return_url } → { url } (single use, short-lived) */
+  payoutOnboarding: `/api/affiliate/payout-account/onboarding`,
+};
+
+/** Affiliate product promotion, pro side (Phase 7 Part B, business owners). */
+export const businessAffiliateEndpoints = {
+  /** GET settings, PUT { is_promotable, commission_percentage } */
+  productSettings: (productId: number | string) =>
+    `/api/business/affiliates/products/${productId}`,
+  applications: (
+    params: {
+      status?: string | null;
+      productId?: number | string | null;
+      page?: number;
+      perPage?: number;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (params.status) q.append("status", params.status);
+    if (params.productId != null && params.productId !== "") {
+      q.append("product_id", String(params.productId));
+    }
+    q.append("page", String(params.page ?? 1));
+    q.append("per_page", String(params.perPage ?? 20));
+    return `/api/business/affiliates/applications?${q.toString()}`;
+  },
+  approve: (id: number | string) =>
+    `/api/business/affiliates/applications/${id}/approve`,
+  /** Optional { reason } (max 255) */
+  decline: (id: number | string) =>
+    `/api/business/affiliates/applications/${id}/decline`,
+  /** Optional { reason } (max 255) */
+  revoke: (id: number | string) =>
+    `/api/business/affiliates/applications/${id}/revoke`,
+};
+
+/** Reels posted by Ambassadors / Affiliates (Phase 9 §7). */
+export const memberReelEndpoints = {
+  list: (page = 1, perPage = 20) =>
+    `/api/member-reels?page=${page}&per_page=${perPage}`,
+  /** POST multipart (look / product own video) */
+  create: `/api/member-reels`,
+  byId: (id: number | string) => `/api/member-reels/${id}`,
+  /** DELETE */
+  remove: (id: number | string) => `/api/member-reels/${id}`,
+  /** Pros with a completed visit (backend: coming; 404 until live) */
+  pros: `/api/member-reels/pros`,
+};

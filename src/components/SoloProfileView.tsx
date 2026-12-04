@@ -299,6 +299,24 @@ export default function SoloProfileView({
       title: t("soloAffiliationTitle"),
       note: affiliationStatus,
     },
+    {
+      // Member videos sent to this pro; owners only (not in staffTiles)
+      key: "customerSubmissions",
+      onPress: () => router.push("/(main)/customerSubmissions" as any),
+    },
+    {
+      // Weekly Challenge entry; owners only (not in staffTiles)
+      key: "weeklyChallenge",
+      onPress: () => router.push("/(main)/challenges/pro" as any),
+    },
+    {
+      // Affiliates promoting this pro's products; owners only (not in staffTiles)
+      key: "affiliateApplications",
+      onPress: () =>
+        router.push(
+          "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateApplications" as any,
+        ),
+    },
     soloTile("mediaLibrary"),
     soloTile("aiTools"),
   ];

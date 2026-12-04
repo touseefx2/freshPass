@@ -22,7 +22,7 @@ import { useHiringPlanGate } from "@/src/hooks/useHiringPlanGate";
 import { useDealsPlanGate } from "@/src/hooks/useDealsPlanGate";
 import DashboardHeader from "@/src/components/DashboardHeader";
 import { MaterialIcons, MaterialCommunityIcons, Entypo } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ApiService } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { userEndpoints } from "@/src/services/endpoints";
@@ -41,6 +41,7 @@ import BusinessManagementGrid from "@/src/components/BusinessManagementGrid";
 import AppImage from "@/src/components/AppImage";
 import AppVersionLabel from "@/src/components/AppVersionLabel";
 import { resolveApiImageUrl } from "@/src/utils/media";
+import { fetchRank } from "@/src/services/rankService";
 
 const CARD_WIDTH_PERCENT = "48%";
 
@@ -58,7 +59,13 @@ const SOLO_BUSINESS_ROUTES: Record<string, string> = {
 };
 
 /** Customer tiles added later that do not shift the other tiles' icon colours. */
-const COLOUR_CYCLE_SKIP_KEYS = ["myClasses", "invitePro"];
+const COLOUR_CYCLE_SKIP_KEYS = [
+  "myClasses",
+  "invitePro",
+  "myRank",
+  "fanProfile",
+  "myReels",
+];
 
 type IconVariant = "dark" | "accent" | "cream";
 type IconFamily = "material" | "community";
@@ -725,6 +732,16 @@ export default function AccountScreen() {
     return true;
   }, [businessStatus, dispatch, userRole]);
 
+  // Ambassador program (Phase 9 §1): load the rank once per visit so My Rank
+  // opens with fresh numbers and every lock reads the same answer.
+  const rankEnabled = isCustomer && !isGuest;
+  useFocusEffect(
+    useCallback(() => {
+      if (!rankEnabled) return;
+      fetchRank().catch((err) => Logger.warn("Rank load failed:", err));
+    }, [rankEnabled]),
+  );
+
   const handleLogout = async () => {
     if (isGuest) {
       await ApiService.logout();
@@ -892,6 +909,12 @@ export default function AccountScreen() {
         pathname: "/(main)/businessDetail",
         params: { business_id: bid.toString(), viewMode: "true" },
       } as any);
+    } else if (key === "myRank") {
+      router.push("/(main)/rank" as any);
+    } else if (key === "fanProfile") {
+      router.push("/(main)/fanProfile" as any);
+    } else if (key === "myReels") {
+      router.push("/(main)/myReels" as any);
     } else if (key === "logout") {
       handleLogout();
     } else if (key === "delete") {
@@ -948,6 +971,12 @@ export default function AccountScreen() {
         return { name: "bookmark", family: "material" };
       case "following":
         return { name: "person-add", family: "material" };
+      case "myRank":
+        return { name: "star-four-points-outline", family: "community" };
+      case "fanProfile":
+        return { name: "account-star-outline", family: "community" };
+      case "myReels":
+        return { name: "movie-open-star-outline", family: "community" };
       case "viewBusiness":
         return { name: "visibility", family: "material" };
       case "affiliationRequests":
@@ -1131,6 +1160,10 @@ export default function AccountScreen() {
     ...(!isGuest
       ? [{ key: "personal", title: t("personalInformation") }]
       : []),
+    // Ambassador program: rank, points and the program's features
+    ...(isCustomer && !isGuest
+      ? [{ key: "myRank", title: t("rankMyRank") }]
+      : []),
     ...(userRole === "staff" && !isGuest
       ? [
           { key: "availability", title: t("setAvailability") },
@@ -1185,6 +1218,14 @@ export default function AccountScreen() {
     ...(isCustomer && !isGuest
       ? [{ key: "following", title: t("following") }]
       : []),
+    // Public fan profile: followers, followed members, blocked users
+    ...(isCustomer && !isGuest
+      ? [{ key: "fanProfile", title: t("fanPublicProfile") }]
+      : []),
+    // My Reels: reels I'm tagged in + videos I sent to pros
+    ...(isCustomer && !isGuest
+      ? [{ key: "myReels", title: t("myReels") }]
+      : []),
     // Invite a Pro: share link, reward balance + history
     ...(isCustomer && !isGuest
       ? [{ key: "invitePro", title: t("ipScreenTitle") }]
@@ -1220,7 +1261,8 @@ export default function AccountScreen() {
           {rows.map((row, index) => {
             const isDelete = row.key === "delete";
             const iconMeta = getIconMeta(row.key);
-            // "My classes" and "Invite a Pro" are skipped in the colour cycle
+            // Tiles added later (My classes, Invite a Pro, ambassador tiles)
+            // are skipped in the colour cycle
             // so the rows after them keep the icon colours they had before
             const classesBefore = rows
               .slice(0, index)

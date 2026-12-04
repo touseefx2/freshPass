@@ -65,6 +65,36 @@ const createStyles = (theme: Theme) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    errorWrap: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: moderateWidthScale(32),
+      gap: moderateHeightScale(14),
+      backgroundColor: theme.black,
+      zIndex: 3,
+    },
+    errorText: {
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontMedium,
+      color: theme.white,
+      textAlign: "center",
+    },
+    errorButton: {
+      minHeight: 44,
+      minWidth: widthScale(120),
+      paddingHorizontal: moderateWidthScale(24),
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    errorButtonText: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
   });
 
 function PreviewPlayer({
@@ -80,6 +110,8 @@ function PreviewPlayer({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [isReady, setIsReady] = useState(false);
+  // Bad or expired URL: the player reports an error instead of loading forever
+  const [failed, setFailed] = useState(false);
 
   // Same player as chat / AI results: expo-video with native controls.
   const player = useVideoPlayer(uri, (p) => {
@@ -92,6 +124,9 @@ function PreviewPlayer({
     const sub = player.addListener("statusChange", ({ status }) => {
       if (status === "readyToPlay") {
         setIsReady(true);
+        setFailed(false);
+      } else if (status === "error") {
+        setFailed(true);
       }
     });
     return () => sub.remove();
@@ -118,13 +153,32 @@ function PreviewPlayer({
             if (!isReady) setIsReady(true);
           }}
         />
-        {!isReady && (
+        {!isReady && !failed && (
           <View style={styles.loader} pointerEvents="none">
             <ActivityIndicator size="large" color={theme.white} />
             <Text style={styles.loaderText}>{t("loading")}</Text>
           </View>
         )}
       </View>
+      {failed ? (
+        <View style={styles.errorWrap} accessibilityRole="alert">
+          <MaterialIcons
+            name="videocam-off"
+            size={moderateWidthScale(44)}
+            color={theme.white}
+          />
+          <Text style={styles.errorText}>{t("srVideoCantPlay")}</Text>
+          <TouchableOpacity
+            style={styles.errorButton}
+            onPress={onClose}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t("close")}
+          >
+            <Text style={styles.errorButtonText}>{t("close")}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <TouchableOpacity
         style={[
           styles.closeButton,

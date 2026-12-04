@@ -26,6 +26,8 @@ import {
   View,
   ViewToken,
   type AppStateStatus,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import AppImage from "@/src/components/AppImage";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -45,6 +47,8 @@ import {
   normalizeShopProduct,
 } from "@/src/utils/shopProductHelpers";
 import { setShopProduct } from "@/src/state/slices/shopCartSlice";
+import { reportAffiliateClick } from "@/src/services/affiliateService";
+import { savePendingAffiliateCode } from "@/src/services/pendingAffiliateLink";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -116,11 +120,21 @@ import {
 import { ApiService } from "@/src/services/api";
 import { businessEndpoints, userEndpoints } from "@/src/services/endpoints";
 import { setUserDetails } from "@/src/state/slices/userSlice";
+import { createShareLink } from "@/src/services/shareLinkService";
 
 const { width: SCREEN_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get("window");
 
 /** Fallback only — the server sends `share_url` on every feed item. */
 const REEL_SHARE_BASE_URL = "https://getfreshpass.com/r";
+/** How long Share waits for a trackable link before using the plain one. */
+const SHARE_LINK_WAIT_MS = 6000;
+
+/** Top-bar round icon button (back / more) — the tab row leaves room for one each side. */
+const TOP_ICON_SIZE = moderateWidthScale(36);
+/** Free space each side of a floating tab row: bar padding + icon + gap. */
+const FEED_TABS_SIDE = moderateWidthScale(12) + TOP_ICON_SIZE + moderateWidthScale(8);
+/** Tab row offset under the safe area — same as the reel's top bar. */
+const FEED_TABS_TOP = moderateHeightScale(6);
 
 /** Space reserved above the seek track for pills / CTAs. */
 const SEEK_BAR_CLEARANCE = heightScale(22);
@@ -178,6 +192,9 @@ function mapOwnerReelToFeedReel(
       saves: 0,
     },
     viewer: { liked: false, saved: false, following: false },
+    featured_member: owner.featured_member ?? null,
+    posted_by_member: owner.posted_by_member ?? false,
+    affiliate_code: owner.affiliate_code ?? null,
   };
 }
 
@@ -278,15 +295,51 @@ const createStyles = (theme: Theme) =>
     },
     feedTabs: {
       flex: 1,
+      height: TOP_ICON_SIZE,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: moderateWidthScale(16),
+      gap: moderateWidthScale(12),
       marginLeft: moderateWidthScale(8),
       marginRight: moderateWidthScale(8),
     },
+    /** Tab row drawn on its own (empty state / loading), centred between the corner icons. */
+    feedTabsFloating: {
+      position: "absolute",
+      flex: 0,
+      left: FEED_TABS_SIDE,
+      right: FEED_TABS_SIDE,
+      marginLeft: 0,
+      marginRight: 0,
+      zIndex: 25,
+      elevation: 25,
+    },
+    /** Hides the loading skeleton's brand so the tabs read cleanly over it. */
+    feedTabsCover: {
+      position: "absolute",
+      left: FEED_TABS_SIDE,
+      right: FEED_TABS_SIDE,
+      backgroundColor: theme.black,
+      zIndex: 24,
+      elevation: 24,
+    },
+    /** Keeps the tabs centred when the reel has no right-side icon. */
+    feedTabsSpacer: {
+      width: TOP_ICON_SIZE,
+      height: TOP_ICON_SIZE,
+    },
+    feedTabBtn: {
+      flexShrink: 1,
+      minHeight: TOP_ICON_SIZE,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(3),
+      paddingHorizontal: moderateWidthScale(2),
+    },
     feedTabText: {
-      fontSize: fontSize.size15,
+      flexShrink: 1,
+      fontSize: fontSize.size14,
       fontFamily: fonts.fontMedium,
       color: theme.white50,
       textShadowColor: `${theme.black}CC`,
@@ -819,6 +872,104 @@ function uniqueById<T extends { id: number }>(items: T[]): T[] {
   return items.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
 }
 
+type FeedTabKey = "for_you" | "following";
+
+const FEED_TAB_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
+
+type FeedTabsBarProps = {
+  feedTab: FeedTabKey;
+  /** Browsing a home/swipe category — For You looks inactive until cleared. */
+  categoryScoped: boolean;
+  onFeedTabChange: (tab: FeedTabKey) => void;
+  /** Challenges is a link (opens the Weekly Challenge), never an active tab. */
+  onChallengesPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** For You / Following / Challenges — one row used by the reel, empty and loading views. */
+const FeedTabsBar = React.memo(function FeedTabsBar({
+  feedTab,
+  categoryScoped,
+  onFeedTabChange,
+  onChallengesPress,
+  styles,
+  theme,
+  style,
+}: FeedTabsBarProps) {
+  const { t } = useTranslation();
+  const forYouActive = feedTab === "for_you" && !categoryScoped;
+  const followingActive = feedTab === "following";
+  return (
+    <View
+      style={[styles.feedTabs, style]}
+      pointerEvents="box-none"
+      accessibilityRole="tablist"
+    >
+      <TouchableOpacity
+        style={styles.feedTabBtn}
+        onPress={() => onFeedTabChange("for_you")}
+        hitSlop={FEED_TAB_HIT_SLOP}
+        activeOpacity={0.7}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: forYouActive }}
+      >
+        <Text
+          style={[styles.feedTabText, forYouActive && styles.feedTabTextActive]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
+          {t("forYouTab")}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.feedTabBtn}
+        onPress={() => onFeedTabChange("following")}
+        hitSlop={FEED_TAB_HIT_SLOP}
+        activeOpacity={0.7}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: followingActive }}
+      >
+        <Text
+          style={[
+            styles.feedTabText,
+            followingActive && styles.feedTabTextActive,
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
+          {t("following")}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.feedTabBtn}
+        onPress={onChallengesPress}
+        hitSlop={FEED_TAB_HIT_SLOP}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={t("wcChallengesTab")}
+      >
+        <MaterialIcons
+          name="emoji-events"
+          size={moderateWidthScale(15)}
+          color={theme.goldenBuy}
+        />
+        <Text
+          style={styles.feedTabText}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
+          {t("wcChallengesTab")}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
 type ReelItemProps = {
   reel: FeedReel;
   /** Playing now (current page, feed focused, app active). */
@@ -831,17 +982,19 @@ type ReelItemProps = {
   isPreview?: boolean;
   canPublish?: boolean;
   publishing?: boolean;
-  // showFeedTabs?: boolean;
-  // feedTab?: "for_you" | "following";
-  // /** True while browsing a home/swipe category — For You looks inactive until cleared. */
-  // categoryScoped?: boolean;
+  showFeedTabs?: boolean;
+  feedTab?: FeedTabKey;
+  /** True while browsing a home/swipe category — For You looks inactive until cleared. */
+  categoryScoped?: boolean;
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
   itemHeight: number;
   topInset: number;
   bottomInset: number;
   onBack: () => void;
-  // onFeedTabChange?: (tab: "for_you" | "following") => void;
+  onFeedTabChange?: (tab: FeedTabKey) => void;
+  /** Challenges tab: opens the Weekly Challenge (sign-in popup for guests). */
+  onChallengesPress?: () => void;
   onLike: (reel: FeedReel) => void;
   onSave: (reel: FeedReel) => void;
   onComment: (reel: FeedReel) => void;
@@ -851,10 +1004,14 @@ type ReelItemProps = {
   onProfile: (reel: FeedReel) => void;
   /** Staff row under the business: opens that staff's profile. */
   onPostedBy: (reel: FeedReel) => void;
+  /** Tagged member row (featured_member): opens their fan profile. */
+  onMemberPress: (reel: FeedReel) => void;
   onWantLook: (reel: FeedReel) => void;
   /** Customer closed the product card on this reel (until the feed is reopened). */
   productDismissed?: boolean;
   onDismissProduct?: (reelId: number) => void;
+  /** Shop Now on the product card (reports the affiliate click first). */
+  onOpenProduct: (reel: FeedReel) => void;
   /** Class detail answered 404 for this reel's class: hide its card. */
   classUnavailable?: boolean;
   onPublish?: () => void;
@@ -873,16 +1030,17 @@ function ReelFeedItemBase({
   isPreview = false,
   canPublish = false,
   publishing = false,
-  // showFeedTabs = false,
-  // feedTab = "for_you",
-  // categoryScoped = false,
+  showFeedTabs = false,
+  feedTab = "for_you",
+  categoryScoped = false,
   styles,
   theme,
   itemHeight,
   topInset,
   bottomInset,
   onBack,
-  // onFeedTabChange,
+  onFeedTabChange,
+  onChallengesPress,
   onLike,
   onSave,
   onComment,
@@ -891,9 +1049,11 @@ function ReelFeedItemBase({
   onFollow,
   onProfile,
   onPostedBy,
+  onMemberPress,
   onWantLook,
   productDismissed = false,
   onDismissProduct,
+  onOpenProduct,
   classUnavailable = false,
   onPublish,
   trackPlays = false,
@@ -1416,7 +1576,9 @@ function ReelFeedItemBase({
   // Staff who posted it (null: owner / Freshy / left) — shown under the business
   const postedByName = reel.posted_by?.name?.trim() || "";
   const postedByAvatarUri = resolveApiImageUrl(reel.posted_by?.image_url);
-  const dispatch = useAppDispatch();
+  // Member tagged on the reel (shared video / member's own Ambassador reel)
+  const featuredMemberName = reel.featured_member?.name?.trim() || "";
+  const featuredMemberUsername = reel.featured_member?.username?.trim() || "";
   const shopProduct = reel.product ?? null;
   // Closed classes (started / unpublished, or 404 when opened) hide their card
   const showReelClass =
@@ -1552,48 +1714,32 @@ function ReelFeedItemBase({
           />
         </TouchableOpacity>
 
-        {/* For You / Following tabs — hidden for now; restore when tab UI ships
-        {showFeedTabs && onFeedTabChange ? (
-          <View style={styles.feedTabs}>
-            <TouchableOpacity onPress={() => onFeedTabChange("for_you")}>
-              <Text
-                style={[
-                  styles.feedTabText,
-                  feedTab === "for_you" &&
-                    !categoryScoped &&
-                    styles.feedTabTextActive,
-                ]}
-              >
-                {t("forYouTab")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => onFeedTabChange("following")}>
-              <Text
-                style={[
-                  styles.feedTabText,
-                  feedTab === "following" && styles.feedTabTextActive,
-                ]}
-              >
-                {t("following")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-        */}
-        <View style={styles.brandLeft} pointerEvents="none">
-          <LeafLogo
-            width={moderateWidthScale(22)}
-            height={moderateWidthScale(22)}
-            color1={theme.orangeBrown}
-            color2={theme.white}
+        {showFeedTabs && onFeedTabChange && onChallengesPress ? (
+          // Tabs replace the brand so all three fit between the corner icons
+          <FeedTabsBar
+            feedTab={feedTab}
+            categoryScoped={categoryScoped}
+            onFeedTabChange={onFeedTabChange}
+            onChallengesPress={onChallengesPress}
+            styles={styles}
+            theme={theme}
           />
-          <View style={styles.brandTextCol}>
-            <Text style={styles.brandTitle}>FRESHPASS</Text>
-            <Text style={styles.brandTagline} numberOfLines={1}>
-              {t("alwaysReadyAlwaysYou")}
-            </Text>
+        ) : (
+          <View style={styles.brandLeft} pointerEvents="none">
+            <LeafLogo
+              width={moderateWidthScale(22)}
+              height={moderateWidthScale(22)}
+              color1={theme.orangeBrown}
+              color2={theme.white}
+            />
+            <View style={styles.brandTextCol}>
+              <Text style={styles.brandTitle}>FRESHPASS</Text>
+              <Text style={styles.brandTagline} numberOfLines={1}>
+                {t("alwaysReadyAlwaysYou")}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         {canPublish && onPublish ? (
           <TouchableOpacity
@@ -1626,6 +1772,8 @@ function ReelFeedItemBase({
               color={theme.white}
             />
           </TouchableOpacity>
+        ) : showFeedTabs ? (
+          <View style={styles.feedTabsSpacer} pointerEvents="none" />
         ) : null}
       </View>
 
@@ -1835,6 +1983,32 @@ function ReelFeedItemBase({
               </TouchableOpacity>
             )}
 
+            {!!featuredMemberName && (
+              <TouchableOpacity
+                style={styles.postedByRow}
+                onPress={() => onMemberPress(reel)}
+                disabled={!featuredMemberUsername || socialLocked}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                accessibilityRole={featuredMemberUsername ? "button" : "text"}
+              >
+                <View
+                  style={[styles.postedByAvatar, styles.postedByAvatarEmpty]}
+                >
+                  <MaterialIcons
+                    name={reel.posted_by_member ? "star" : "local-offer"}
+                    size={moderateWidthScale(12)}
+                    color={theme.white}
+                  />
+                </View>
+                <Text style={styles.postedByName} numberOfLines={1}>
+                  {reel.posted_by_member
+                    ? t("srPostedByMember", { name: featuredMemberName })
+                    : t("srFeaturingMember", { name: featuredMemberName })}
+                </Text>
+              </TouchableOpacity>
+            )}
+
             {(cityState || !!categoryName) && (
               <View style={styles.metaRow}>
                 {!!cityState && (
@@ -1969,13 +2143,7 @@ function ReelFeedItemBase({
                 <TouchableOpacity
                   style={styles.shopBtn}
                   activeOpacity={0.85}
-                  onPress={() => {
-                    dispatch(setShopProduct(shopProduct!));
-                    router.push({
-                      pathname: "/(main)/shop/productDetail" as any,
-                      params: { productId: shopProduct!.id },
-                    });
-                  }}
+                  onPress={() => onOpenProduct(reel)}
                 >
                   <MaterialIcons
                     name="shopping-cart"
@@ -2350,6 +2518,12 @@ export default function ReelsFeedScreen() {
   const firstReelId = feedFirstReelId;
 
   const [feedTab, setFeedTab] = useState<"for_you" | "following">(initialTab);
+  // A cached tab comes back at its saved reel: the list remounts per tab
+  // (key) and starts there (initialScrollIndex) when the key matches.
+  const [restoreScroll, setRestoreScroll] = useState<{
+    key: string;
+    index: number;
+  } | null>(null);
   const [reels, setReels] = useState<FeedReel[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -2635,8 +2809,13 @@ export default function ReelsFeedScreen() {
           }
           return;
         }
+        // Only For You asks for the opened reel, so a Following load (tab
+        // tapped while For You is still loading) never uses it up
         const useFirstReel =
-          !append && !firstReelUsedRef.current && !!firstReelId;
+          !append &&
+          !firstReelUsedRef.current &&
+          !!firstReelId &&
+          feedTab === "for_you";
         const inFreshy = feedTab === "for_you" && isFreshySection(categoryId);
         let { reels: fetchedReels, meta } = inFreshy
           ? await fetchFreshyFeed({
@@ -2679,11 +2858,15 @@ export default function ReelsFeedScreen() {
             movedToFreshy = true;
           } else if (picked && inFreshy) {
             fetchedReels = [{ ...picked, is_freshy: true }, ...fetchedReels];
+          } else if (picked && !found) {
+            // A reel loaded by id (e.g. a member-posted reel, not in the
+            // feed) goes first instead of silently opening another reel
+            fetchedReels = [picked, ...fetchedReels];
           }
         }
         // Same id twice = two "active" cells playing at once.
         const pageReels = uniqueById(fetchedReels);
-        if (!append) {
+        if (!append && feedTab === "for_you") {
           firstReelUsedRef.current = true;
         }
         setReels((prev) => {
@@ -2826,6 +3009,8 @@ export default function ReelsFeedScreen() {
       if (
         isPreviewMode ||
         isOwnerMode ||
+        // Category swipe belongs to For You; Following has no categories
+        feedTabRef.current === "following" ||
         showSwipeGuide ||
         categorySwitchLockRef.current ||
         categoryCards.length < 2
@@ -2848,6 +3033,7 @@ export default function ReelsFeedScreen() {
       categorySwitchLockRef.current = true;
       firstReelUsedRef.current = false;
       tabCacheRef.current.for_you = emptyTabCache();
+      setRestoreScroll(null);
       setLoading(true);
       setReels([]);
       setCursor(null);
@@ -2876,9 +3062,9 @@ export default function ReelsFeedScreen() {
     ],
   );
 
-  /* For You / Following tab switcher — restore with tab UI
-  const handleFeedTabChange = useCallback(
-    (tab: "for_you" | "following") => {
+  // For You / Following tab switcher
+  const handleFeedTabChangeImpl = useCallback(
+    (tab: FeedTabKey) => {
       if (isPreviewMode || isOwnerMode) return;
 
       const clearingCategory = tab === "for_you" && !!categoryId;
@@ -2909,6 +3095,7 @@ export default function ReelsFeedScreen() {
       setFeedTab(tab);
 
       if (clearingCategory) {
+        setRestoreScroll(null);
         setReels([]);
         setCursor(null);
         setHasMore(false);
@@ -2921,6 +3108,14 @@ export default function ReelsFeedScreen() {
       const cached = tabCacheRef.current[tab];
       if (cached.loaded) {
         loadSeqRef.current += 1; // drop any in-flight load for the old tab
+        const savedIndex = cached.reels.findIndex(
+          (r) => r.id === cached.activeId,
+        );
+        setRestoreScroll(
+          savedIndex > 0
+            ? { key: `${tab}-${categoryId || "all"}`, index: savedIndex }
+            : null,
+        );
         setReels(cached.reels);
         setCursor(cached.cursor);
         setHasMore(cached.hasMore);
@@ -2930,6 +3125,7 @@ export default function ReelsFeedScreen() {
         setLoading(false);
         return;
       }
+      setRestoreScroll(null);
       setReels([]);
       setCursor(null);
       setHasMore(false);
@@ -2953,7 +3149,29 @@ export default function ReelsFeedScreen() {
       requiresLogin,
     ],
   );
-  */
+  // Stable handle for the memoised reel items: the switcher above changes on
+  // every swipe (activeId / reels), so items call through this ref instead.
+  const feedTabChangeRef = useRef(handleFeedTabChangeImpl);
+  useEffect(() => {
+    feedTabChangeRef.current = handleFeedTabChangeImpl;
+  }, [handleFeedTabChangeImpl]);
+  const handleFeedTabChange = useCallback((tab: FeedTabKey) => {
+    feedTabChangeRef.current(tab);
+  }, []);
+
+  // Challenges tab is a link, not a feed: it opens the Weekly Challenge.
+  const challengesTapAtRef = useRef(0);
+  const openChallenges = useCallback(() => {
+    // Challenge APIs need a token (a guest call would 401)
+    if (isGuest || !user.accessToken) {
+      dispatch(setGuestModeModalVisible(true));
+      return;
+    }
+    const now = Date.now();
+    if (now - challengesTapAtRef.current < 1000) return; // double tap
+    challengesTapAtRef.current = now;
+    router.push("/(main)/challenges" as any);
+  }, [dispatch, isGuest, router, user.accessToken]);
 
   const categoryPanGesture = useMemo(
     () =>
@@ -2961,6 +3179,7 @@ export default function ReelsFeedScreen() {
         .enabled(
           !isPreviewMode &&
             !isOwnerMode &&
+            feedTab === "for_you" &&
             !showSwipeGuide &&
             categoryCards.length > 1,
         )
@@ -2979,6 +3198,7 @@ export default function ReelsFeedScreen() {
         }),
     [
       categoryCards.length,
+      feedTab,
       isOwnerMode,
       isPreviewMode,
       showSwipeGuide,
@@ -3236,6 +3456,27 @@ export default function ReelsFeedScreen() {
           ? await unfollowBusiness(businessId)
           : await followBusiness(businessId, { reelId: reel.id });
         applyFollowState(businessId, result.following, result.followers);
+        // The other tab's saved list: Following reloads (its reels and empty
+        // state depend on who you follow); For You gets the new follow state
+        if (feedTabRef.current === "for_you") {
+          tabCacheRef.current.following = emptyTabCache();
+        } else {
+          const saved = tabCacheRef.current.for_you;
+          saved.reels = saved.reels.map((r) =>
+            r.business?.id === businessId
+              ? {
+                  ...r,
+                  viewer: { ...r.viewer, following: result.following },
+                  business: {
+                    ...r.business,
+                    ...(result.followers != null
+                      ? { followers_count: result.followers }
+                      : {}),
+                  },
+                }
+              : r,
+          );
+        }
       } catch (error: any) {
         applyFollowState(businessId, prev, prevCount ?? null);
         const status = error?.response?.status ?? error?.status;
@@ -3251,7 +3492,15 @@ export default function ReelsFeedScreen() {
         );
       }
     },
-    [applyFollowState, dispatch, isGuest, showBanner, t, user.accessToken],
+    [
+      applyFollowState,
+      dispatch,
+      emptyTabCache,
+      isGuest,
+      showBanner,
+      t,
+      user.accessToken,
+    ],
   );
 
   const handleSave = useCallback(
@@ -3334,9 +3583,28 @@ export default function ReelsFeedScreen() {
     [],
   );
 
+  // One share at a time: a double tap must not open two sheets / links
+  const shareBusyRef = useRef(false);
   const handleShare = useCallback(
     async (reel: FeedReel) => {
-      const url = reel.share_url || `${REEL_SHARE_BASE_URL}/${reel.id}`;
+      if (shareBusyRef.current) return;
+      shareBusyRef.current = true;
+      let url = reel.share_url || `${REEL_SHARE_BASE_URL}/${reel.id}`;
+      // Signed-in users share a trackable link (Phase 5 Part A); any failure
+      // or a slow server falls back to the plain reel link.
+      if (!isGuest && user.accessToken) {
+        try {
+          const tracked = await Promise.race([
+            createShareLink("reel", reel.id).then((link) => link.share_url),
+            new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), SHARE_LINK_WAIT_MS),
+            ),
+          ]);
+          if (tracked) url = tracked;
+        } catch (error) {
+          Logger.warn(`Share link for reel ${reel.id} failed:`, error);
+        }
+      }
       try {
         const result = await Share.share({
           message: reel.caption ? `${reel.caption}\n${url}` : url,
@@ -3347,6 +3615,8 @@ export default function ReelsFeedScreen() {
         Logger.error(`Failed to open share sheet for reel ${reel.id}:`, error);
         showBanner(t("error"), t("failedToShareReel"), "error", 2500);
         return;
+      } finally {
+        shareBusyRef.current = false;
       }
       // Counting is best-effort and must not block the share itself.
       const { shares } = await shareReel(reel.id);
@@ -3357,7 +3627,7 @@ export default function ReelsFeedScreen() {
         ),
       );
     },
-    [showBanner, t],
+    [isGuest, showBanner, t, user.accessToken],
   );
 
   const handleMore = useCallback((reel: FeedReel) => {
@@ -3478,6 +3748,40 @@ export default function ReelsFeedScreen() {
     setDismissedProductReelIds((prev) => new Set(prev).add(reelId));
   }, []);
 
+  // Shop Now on a reel's product. An Affiliate's product reel carries
+  // `affiliate_code`: report the click first (signed in; errors ignored) or
+  // keep it for after sign-in (guest)
+  // so a purchase credits the Affiliate. One open at a time.
+  const productOpenBusyRef = useRef(false);
+  const openReelProduct = useCallback(
+    async (reel: FeedReel) => {
+      const product = reel.product;
+      if (!product || productOpenBusyRef.current) return;
+      productOpenBusyRef.current = true;
+      try {
+        const code = reel.affiliate_code?.trim();
+        if (code && !isGuest && user.accessToken) {
+          try {
+            await reportAffiliateClick(code);
+          } catch (error) {
+            Logger.warn("Reel affiliate click failed:", error);
+          }
+        } else if (code) {
+          // Guest: report it right after sign-in (product is already open)
+          savePendingAffiliateCode(code, { skipGuestPrompt: true });
+        }
+        dispatch(setShopProduct(product));
+        router.push({
+          pathname: "/(main)/shop/productDetail" as any,
+          params: { productId: product.id },
+        });
+      } finally {
+        productOpenBusyRef.current = false;
+      }
+    },
+    [dispatch, isGuest, router, user.accessToken],
+  );
+
   // Classes that answered 404 when opened from a reel (ended, listing expired,
   // full, removed) — their cards stay hidden until the feed is reloaded.
   const [unavailableClassIds, setUnavailableClassIds] = useState<Set<number>>(
@@ -3519,6 +3823,23 @@ export default function ReelsFeedScreen() {
       });
     },
     [openProfile, router],
+  );
+
+  const openFeaturedMember = useCallback(
+    (reel: FeedReel) => {
+      const username = reel.featured_member?.username?.trim();
+      if (!username) return;
+      // Fan profiles need a signed-in user (a guest call would 401)
+      if (isGuest || !user.accessToken) {
+        dispatch(setGuestModeModalVisible(true));
+        return;
+      }
+      router.push({
+        pathname: "/(main)/fanProfile/u/[username]",
+        params: { username },
+      } as any);
+    },
+    [dispatch, isGuest, router, user.accessToken],
   );
 
   const bookFromLook = useCallback(
@@ -3727,6 +4048,11 @@ export default function ReelsFeedScreen() {
     </View>
   ) : null;
 
+  const showFeedTabs = !isPreviewMode && !isOwnerMode;
+  // One list per tab + category, so a tab switch starts at that tab's reel
+  const feedListKey = `${feedTab}-${categoryId || "all"}`;
+  const categoryScoped = feedTab === "for_you" && !!categoryId;
+
   if (loading && reels.length === 0) {
     return (
       <GestureDetector gesture={categoryPanGesture}>
@@ -3737,6 +4063,33 @@ export default function ReelsFeedScreen() {
             barStyle="light-content"
           />
           <ReelsFeedSkeleton onBack={goBack} />
+          {showFeedTabs ? (
+            // Same row as on a reel, so the tabs don't jump in after loading
+            <>
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.feedTabsCover,
+                  {
+                    top: insets.top + moderateHeightScale(4),
+                    height: TOP_ICON_SIZE + moderateHeightScale(8),
+                  },
+                ]}
+              />
+              <FeedTabsBar
+                feedTab={feedTab}
+                categoryScoped={categoryScoped}
+                onFeedTabChange={handleFeedTabChange}
+                onChallengesPress={openChallenges}
+                styles={styles}
+                theme={theme}
+                style={[
+                  styles.feedTabsFloating,
+                  { top: insets.top + FEED_TABS_TOP },
+                ]}
+              />
+            </>
+          ) : null}
           {categoryToastNode}
         </View>
       </GestureDetector>
@@ -3769,11 +4122,16 @@ export default function ReelsFeedScreen() {
             styles.iconBtn,
             {
               position: "absolute",
-              top: insets.top + moderateHeightScale(8),
+              top: insets.top + FEED_TABS_TOP,
               left: moderateWidthScale(12),
+              zIndex: 26,
+              elevation: 26,
             },
           ]}
           onPress={() => router.back()}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={t("back")}
         >
           <MaterialIcons
             name="arrow-back"
@@ -3781,44 +4139,21 @@ export default function ReelsFeedScreen() {
             color={theme.white}
           />
         </TouchableOpacity>
-        {/* For You / Following tabs — hidden for now
-        {!isPreviewMode && !isOwnerMode ? (
-          <View
+        {showFeedTabs ? (
+          // Row starts after the back button, so both stay tappable
+          <FeedTabsBar
+            feedTab={feedTab}
+            categoryScoped={categoryScoped}
+            onFeedTabChange={handleFeedTabChange}
+            onChallengesPress={openChallenges}
+            styles={styles}
+            theme={theme}
             style={[
-              styles.feedTabs,
-              {
-                position: "absolute",
-                top: insets.top + moderateHeightScale(16),
-                left: 0,
-                right: 0,
-              },
+              styles.feedTabsFloating,
+              { top: insets.top + FEED_TABS_TOP },
             ]}
-          >
-            <TouchableOpacity onPress={() => handleFeedTabChange("for_you")}>
-              <Text
-                style={[
-                  styles.feedTabText,
-                  feedTab === "for_you" &&
-                    !categoryId &&
-                    styles.feedTabTextActive,
-                ]}
-              >
-                {t("forYouTab")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => handleFeedTabChange("following")}>
-              <Text
-                style={[
-                  styles.feedTabText,
-                  feedTab === "following" && styles.feedTabTextActive,
-                ]}
-              >
-                {t("following")}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          />
         ) : null}
-        */}
         <Text style={styles.emptyTitle}>{emptyMessage}</Text>
         {showSignIn ? (
           <TouchableOpacity
@@ -3843,8 +4178,14 @@ export default function ReelsFeedScreen() {
       <GestureDetector gesture={categoryPanGesture}>
         <View style={{ flex: 1 }}>
           <FlatList
-            key={categoryId || "all"}
+            key={feedListKey}
             data={reels}
+            initialScrollIndex={
+              restoreScroll?.key === feedListKey &&
+              restoreScroll.index < reels.length
+                ? restoreScroll.index
+                : undefined
+            }
             keyExtractor={(item) => String(item.id)}
             pagingEnabled
             showsVerticalScrollIndicator={false}
@@ -3891,16 +4232,17 @@ export default function ReelsFeedScreen() {
                   isPreviewMode && previewStatus === "draft" && previewCanChange
                 }
                 publishing={publishing}
-                // showFeedTabs={!isPreviewMode && !isOwnerMode}
-                // feedTab={feedTab}
-                // categoryScoped={feedTab === "for_you" && !!categoryId}
+                showFeedTabs={showFeedTabs}
+                feedTab={feedTab}
+                categoryScoped={categoryScoped}
                 styles={styles}
                 theme={theme}
                 itemHeight={pageHeight}
                 topInset={insets.top}
                 bottomInset={feedBottomInset}
                 onBack={goBack}
-                // onFeedTabChange={handleFeedTabChange}
+                onFeedTabChange={handleFeedTabChange}
+                onChallengesPress={openChallenges}
                 onLike={handleLike}
                 onSave={handleSave}
                 onComment={handleComment}
@@ -3909,9 +4251,11 @@ export default function ReelsFeedScreen() {
                 onFollow={handleFollow}
                 onProfile={openProfile}
                 onPostedBy={openPostedBy}
+                onMemberPress={openFeaturedMember}
                 onWantLook={wantLook}
                 productDismissed={dismissedProductReelIds.has(item.id)}
                 onDismissProduct={dismissProduct}
+                onOpenProduct={openReelProduct}
                 classUnavailable={
                   item.master_class != null &&
                   unavailableClassIds.has(item.master_class.id)

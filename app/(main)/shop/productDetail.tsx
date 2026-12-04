@@ -35,6 +35,7 @@ import {
 import ProductRating from "@/src/components/marketplace/ProductRating";
 import VariantChips from "@/src/components/marketplace/detail/VariantChips";
 import { ReturnPolicyCard } from "@/src/components/returnPolicyParts";
+import AffiliatePromotionCard from "@/src/components/marketplace/AffiliatePromotionCard";
 import { formatShopPrice } from "@/src/constants/demoShopProduct";
 import {
   setShippingMethod,
@@ -606,6 +607,8 @@ export default function ProductDetailScreen() {
             <ReturnPolicyCard policy={product.returnPolicy} withTitle={false} />
           </>
         ) : null}
+
+        <AffiliatePromotionCard product={product} titleVariant="section" />
 
         {unavailable ? (
           <InfoNote

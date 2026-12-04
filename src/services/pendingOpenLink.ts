@@ -11,6 +11,8 @@ import { store } from "@/src/state/store";
  * Email buttons that go through the website's /open page:
  *   https://getfreshpass.com/open?type=ai_tools&web=/settings/ai-tools   (universal link, later)
  *   com.freshpass://open?type=ai_tools                                    (web page fallback)
+ *   …/open?type=product&model_id={id}&ref={affiliate code}               (affiliate web page)
+ *   …/open?type=affiliate_payouts                                         (Stripe payout onboarding return)
  * The query is treated like push data (type, ids…), held until home is up,
  * then opened with the same navigation as a push tap.
  */
@@ -19,6 +21,8 @@ type OpenLinkData = Record<string, string>;
 let pendingData: OpenLinkData | undefined;
 
 const OPEN_DELAY_MS = 100;
+/** /open types that always belong to the customer side */
+const CUSTOMER_SIDE_TYPES = ["ai_tools", "product", "affiliate_payouts"];
 
 function splitUrl(url: string): { path: string; query: string } {
   const withoutHash = url.split("#")[0];
@@ -65,8 +69,12 @@ export function openPendingOpenLink(): void {
 
   pendingData = undefined;
   // Credits are bought on the customer side: an owner/staff with a customer
-  // side is switched to it first (same as a push with mode "customer")
-  if (data.type === "ai_tools" && !data.mode) data.mode = "customer";
+  // side is switched to it first (same as a push with mode "customer").
+  // Same for a Marketplace product (type=product, affiliate ref) and the
+  // affiliate's Stripe payout onboarding return (type=affiliate_payouts)
+  if (CUSTOMER_SIDE_TYPES.includes(data.type) && !data.mode) {
+    data.mode = "customer";
+  }
 
   InteractionManager.runAfterInteractions(() => {
     setTimeout(() => {

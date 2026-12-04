@@ -1,6 +1,10 @@
 import type { TFunction } from "i18next";
 import { formatShopPrice } from "@/src/constants/demoShopProduct";
 import type {
+  AffiliateApplicationStatus,
+  AffiliatePromotion,
+} from "@/src/types/affiliateProgram";
+import type {
   ProductReturnPolicy,
   ShopDeliveryOptions,
   ShopProduct,
@@ -185,6 +189,60 @@ export function normalizeReturnPolicy(value: unknown): ProductReturnPolicy | nul
   };
 }
 
+const AFFILIATE_APPLICATION_STATUSES: AffiliateApplicationStatus[] = [
+  "pending",
+  "approved",
+  "declined",
+  "revoked",
+];
+
+/**
+ * `affiliatePromotion` on product detail (Phase 9 §8.1) → typed card data;
+ * null when missing or null (product not open to affiliates).
+ */
+export function normalizeAffiliatePromotion(
+  value: unknown,
+): AffiliatePromotion | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Raw;
+  const myApp =
+    raw.my_application && typeof raw.my_application === "object"
+      ? (raw.my_application as Raw)
+      : null;
+  const myStatus = AFFILIATE_APPLICATION_STATUSES.includes(myApp?.status)
+    ? (myApp?.status as AffiliateApplicationStatus)
+    : "pending";
+  const proReels = Array.isArray(raw.pro_reels)
+    ? raw.pro_reels
+        .filter((r: unknown): r is Raw => !!r && typeof r === "object")
+        .filter((r: Raw) => r.id != null)
+        .map((r: Raw) => ({
+          id: toNum(r.id),
+          caption: toStr(r.caption),
+          thumbnail_url:
+            toStr(r.thumbnail_url) ??
+            (r.video && typeof r.video === "object"
+              ? toStr((r.video as Raw).thumbnail_url)
+              : null),
+        }))
+    : [];
+  return {
+    commission_percentage: toNum(raw.commission_percentage),
+    commission_per_sale: toNullableNum(raw.commission_per_sale),
+    pro_reels: proReels,
+    my_application:
+      myApp && myApp.id != null
+        ? {
+            id: toNum(myApp.id),
+            status: myStatus,
+            status_label: toStr(myApp.status_label) ?? myStatus,
+          }
+        : null,
+    can_apply:
+      raw.can_apply === true || raw.can_apply === 1 || raw.can_apply === "1",
+  };
+}
+
 /** Product from any endpoint (owner, customer, catalog, reel feed) with every field filled. */
 export function normalizeShopProduct(raw: any): ShopProduct {
   const src = (raw && typeof raw === "object" ? raw : {}) as Raw;
@@ -248,6 +306,9 @@ export function normalizeShopProduct(raw: any): ShopProduct {
         : undefined,
     moderation: normalizeModeration(src.moderation),
     returnPolicy: normalizeReturnPolicy(src.returnPolicy),
+    affiliatePromotion: normalizeAffiliatePromotion(
+      src.affiliatePromotion ?? src.affiliate_promotion,
+    ),
   };
 }
 

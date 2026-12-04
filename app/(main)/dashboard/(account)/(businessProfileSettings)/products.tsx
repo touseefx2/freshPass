@@ -367,6 +367,7 @@ const createStyles = (theme: Theme) =>
       alignSelf: "stretch",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: moderateHeightScale(6),
     },
     iconBtn: {
       width: moderateWidthScale(34),
@@ -377,6 +378,9 @@ const createStyles = (theme: Theme) =>
     },
     deleteBtn: {
       backgroundColor: "rgba(186, 26, 26, 0.08)",
+    },
+    affiliateBtn: {
+      backgroundColor: theme.lightGreen07,
     },
     bottomBar: {
       paddingHorizontal: moderateWidthScale(20),
@@ -675,6 +679,16 @@ export default function ProductsInventoryScreen() {
   const openEdit = (item: ShopProduct) =>
     router.push({
       pathname: "./editProduct" as any,
+      params: { id: item.id },
+    });
+
+  // Only products listed in the Marketplace can be promoted by affiliates
+  const canPromote = (item: ShopProduct) =>
+    item.showInMarketplace === true && item.published === true;
+
+  const openAffiliate = (item: ShopProduct) =>
+    router.push({
+      pathname: "./productAffiliate" as any,
       params: { id: item.id },
     });
 
@@ -1016,6 +1030,21 @@ export default function ProductsInventoryScreen() {
                       color={theme.red}
                     />
                   </TouchableOpacity>
+                  {canPromote(item) ? (
+                    <TouchableOpacity
+                      style={[styles.iconBtn, styles.affiliateBtn]}
+                      onPress={() => openAffiliate(item)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t("afpProAffiliateSettings")}: ${item.name}`}
+                    >
+                      <MaterialIcons
+                        name="loyalty"
+                        size={moderateWidthScale(18)}
+                        color={theme.buttonBack}
+                      />
+                    </TouchableOpacity>
+                  ) : null}
                   <View style={styles.iconBtn}>
                     <MaterialIcons
                       name="chevron-right"

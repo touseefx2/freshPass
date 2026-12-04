@@ -70,6 +70,16 @@ export default function EditProductScreen() {
     [dispatch, product, router, submitting, showBanner, t],
   );
 
+  // Affiliate settings live on their own screen (saved separately)
+  const productId = product?.id;
+  const openAffiliateSettings = useCallback(() => {
+    if (productId == null) return;
+    router.push({
+      pathname: "./productAffiliate" as any,
+      params: { id: productId },
+    });
+  }, [productId, router]);
+
   if (!product || !initial) {
     return (
       <View
@@ -103,6 +113,7 @@ export default function EditProductScreen() {
       submitting={submitting}
       serverError={serverError}
       onSubmit={handleSubmit}
+      onAffiliateSettings={openAffiliateSettings}
     />
   );
 }

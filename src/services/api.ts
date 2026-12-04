@@ -328,6 +328,20 @@ const handleLogout = async (options?: { skipApi?: boolean }) => {
     store.dispatch(clearInventory());
     store.dispatch(clearMarketCart());
     store.dispatch(resetUser());
+    // Rank answer is cached outside Redux; never show it to the next account
+    try {
+      const { clearRankCache } = await import("./rankService");
+      clearRankCache();
+    } catch (err) {
+      Logger.warn("Rank cache clear failed:", err);
+    }
+    // Share links belong to the account that made them
+    try {
+      const { clearShareLinkCache } = await import("./shareLinkService");
+      clearShareLinkCache();
+    } catch (err) {
+      Logger.warn("Share link cache clear failed:", err);
+    }
     // Next login must re-register the device push token
     try {
       const { clearLastSentExpoPushToken } = await import("./pushTokenService");

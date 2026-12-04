@@ -1,3 +1,5 @@
+import type { AffiliatePromotion } from "@/src/types/affiliateProgram";
+
 export type ShopShippingMethod = "standard" | "local_pickup";
 
 /** Salon-level delivery setting. Shipping is charged once per order. */
@@ -137,6 +139,11 @@ export interface ShopProduct {
   moderation?: ShopProductModeration | null;
   /** Null when the payload has no `returnPolicy` (older responses). */
   returnPolicy?: ProductReturnPolicy | null;
+  /**
+   * Product detail (`affiliatePromotion`, Phase 9 §8.1): null when the
+   * product is not open to affiliates or the payload has none.
+   */
+  affiliatePromotion?: AffiliatePromotion | null;
 }
 
 export type ShopStockFilter = "all" | "in_stock" | "low_stock";

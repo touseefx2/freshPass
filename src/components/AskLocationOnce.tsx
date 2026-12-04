@@ -7,7 +7,10 @@ import { useAppDispatch, useAppSelector } from "@/src/hooks/hooks";
 import { tryGetPosition } from "@/src/constant/functions";
 import { handleLocationPermission } from "@/src/services/locationPermissionService";
 import { setLocation } from "@/src/state/slices/userSlice";
-import { setCurrentLocation } from "@/src/state/slices/generalSlice";
+import {
+  setCurrentLocation,
+  setLocationPromptVisible,
+} from "@/src/state/slices/generalSlice";
 import LocationEnableModal from "@/src/components/locationEnableModal";
 
 // The enable popup shows at most once per app session across ALL screens —
@@ -132,6 +135,8 @@ export default function AskLocationOnce({
   const hasLocation = user.location?.lat != null && user.location?.long != null;
   const isCustomerOrGuest = user.isGuest || user.userRole === "customer";
   const [showModal, setShowModal] = useState(false);
+  // Enable tapped: system permission dialog / Settings alert still to come
+  const [permissionFlowActive, setPermissionFlowActive] = useState(false);
 
   const isCustomerRef = useRef(isCustomerOrGuest);
   isCustomerRef.current = isCustomerOrGuest;
@@ -189,9 +194,16 @@ export default function AskLocationOnce({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFocused, modeSwitchOpen]);
 
+  // Declined flow ends when the user leaves this screen
+  useEffect(() => {
+    if (!isFocused) setPermissionFlowActive(false);
+  }, [isFocused]);
+
   // Back from phone Settings / another app
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
+      // "background" only: the system permission dialog makes iOS "inactive"
+      if (state === "background") setPermissionFlowActive(false);
       if (state === "active" && isFocusedRef.current) void check();
     });
     return () => sub.remove();
@@ -201,22 +213,49 @@ export default function AskLocationOnce({
   const handleClose = (shouldGetLocation?: boolean) => {
     setShowModal(false);
     if (!shouldGetLocation) return;
+    setPermissionFlowActive(true);
     // Let the popup finish closing first — iOS drops an Alert shown mid-dismiss
     setTimeout(async () => {
+      let done = true;
       try {
-        const result = await handleLocationPermission();
+        const result = await handleLocationPermission(() =>
+          setPermissionFlowActive(false),
+        );
         if (result.granted) {
           await fetchAndSaveCurrentLocation(dispatch);
+        } else if (result.alertShown) {
+          // The "Open Settings" alert is still up (not awaited): stay busy
+          // until it closes (or the screen / app is left)
+          done = false;
         }
       } catch (error) {
         Logger.error("Enable location from popup failed:", error);
+      } finally {
+        if (done) setPermissionFlowActive(false);
       }
     }, 400);
   };
 
+  const promptVisible = showModal && isFocused && !modeSwitchOpen;
+  const promptBusy = promptVisible || permissionFlowActive;
+  // Tell other popups (rank celebration) to wait until this one is closed.
+  // Several screens mount this; only the one that opened it clears it.
+  const reportedOpenRef = useRef(false);
+  useEffect(() => {
+    if (promptBusy === reportedOpenRef.current) return;
+    reportedOpenRef.current = promptBusy;
+    dispatch(setLocationPromptVisible(promptBusy));
+  }, [dispatch, promptBusy]);
+  useEffect(
+    () => () => {
+      if (reportedOpenRef.current) dispatch(setLocationPromptVisible(false));
+    },
+    [dispatch],
+  );
+
   return (
     <LocationEnableModal
-      visible={showModal && isFocused && !modeSwitchOpen}
+      visible={promptVisible}
       onClose={handleClose}
     />
   );

@@ -106,6 +106,8 @@ export interface GeneralState {
   modeSwitchModalVisible: boolean;
   /** Window rect of the logo chevron the mode menu hangs from */
   modeSwitchAnchor: ModeSwitchAnchor | null;
+  /** Customer "Enable location" popup is open (other popups wait for it) */
+  locationPromptVisible: boolean;
   /** After Create from Stripe congrats — don't auto-open business plans this session */
   suppressBusinessPlansAutoOpen: boolean;
   /** After Solo/Business plan purchase success; not persisted */
@@ -196,6 +198,7 @@ const initialState: GeneralState = {
   stripeConnectModalVisible: false,
   modeSwitchModalVisible: false,
   modeSwitchAnchor: null,
+  locationPromptVisible: false,
   suppressBusinessPlansAutoOpen: false,
   businessPlanPurchasedCongratsVisible: false,
   tryOnPurchaseSuccessModalVisible: false,
@@ -342,6 +345,9 @@ const generalSlice = createSlice({
     },
     setModeSwitchAnchor(state, action: PayloadAction<ModeSwitchAnchor | null>) {
       state.modeSwitchAnchor = action.payload;
+    },
+    setLocationPromptVisible(state, action: PayloadAction<boolean>) {
+      state.locationPromptVisible = action.payload;
     },
     setSuppressBusinessPlansAutoOpen(state, action: PayloadAction<boolean>) {
       state.suppressBusinessPlansAutoOpen = action.payload;
@@ -582,6 +588,7 @@ const generalSlice = createSlice({
       state.stripeConnectModalVisible = false;
       state.modeSwitchModalVisible = false;
       state.modeSwitchAnchor = null;
+      state.locationPromptVisible = false;
       state.suppressBusinessPlansAutoOpen = false;
       state.tryOnPurchaseSuccessModalVisible = false;
       state.tryOnPurchaseSuccessSource = null;
@@ -623,6 +630,7 @@ export const {
   setBusinessPlansModalBusinessOnly,
   setStripeConnectModalVisible,
   setModeSwitchModalVisible,
+  setLocationPromptVisible,
   setModeSwitchAnchor,
   setSuppressBusinessPlansAutoOpen,
   setBusinessPlanPurchasedCongratsVisible,

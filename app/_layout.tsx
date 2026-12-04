@@ -32,6 +32,7 @@ import { SelfieCameraHost } from "@/src/components/selfieCamera";
 import StripeConnectModalHandler from "@/src/components/StripeConnectModalHandler";
 import StripeConnectedCongratsModalHandler from "@/src/components/StripeConnectedCongratsModalHandler";
 import TryOnPurchaseSuccessModalHandler from "@/src/components/TryOnPurchaseSuccessModalHandler";
+import RankInvitationModalHandler from "@/src/components/RankInvitationModalHandler";
 import BusinessPlanPurchasedCongratsModalHandler from "@/src/components/BusinessPlanPurchasedCongratsModalHandler";
 import BusinessPlansModalHandler from "@/src/components/BusinessPlansModalHandler";
 import ModeSwitchModalHandler from "@/src/components/ModeSwitchModalHandler";
@@ -151,6 +152,7 @@ export default function RootLayout() {
                     <StripeConnectModalHandler />
                     <StripeConnectedCongratsModalHandler />
                     <TryOnPurchaseSuccessModalHandler />
+                    <RankInvitationModalHandler />
                     <BusinessPlanPurchasedCongratsModalHandler />
                     <BusinessPlansModalHandler />
                     <ModeSwitchModalHandler />
