@@ -17,6 +17,7 @@ import { syncExpoPushTokenToBackend } from "@/src/services/pushTokenService";
 import { getActiveChatUserId } from "@/src/services/activeChatTracker";
 import { notifyAppointmentsChanged } from "@/src/services/appointmentChangeEvents";
 import { notifyBusinessOrdersChanged } from "@/src/services/orderService";
+import { emitAffiliateSignal } from "@/src/services/affiliateService";
 
 // Pushes that can change an appointment's status (see notificationNavigation)
 const APPOINTMENT_PUSH_TYPES = [
@@ -132,6 +133,20 @@ export default function ExpoNotificationHandler() {
           (pushType === "order" && isBusinessModeRef.current)
         ) {
           notifyBusinessOrdersChanged();
+        }
+        // Affiliate push (application answered, commission, payout) → open
+        // promotions / dashboard / payouts screens reload
+        if (pushType === "affiliate") {
+          const pushData = notification.request.content.data as
+            | { subType?: unknown; sub_type?: unknown }
+            | undefined;
+          const subType = pushData?.subType ?? pushData?.sub_type;
+          emitAffiliateSignal(
+            typeof subType === "string" &&
+              subType.startsWith("affiliate_application_")
+              ? "applicationReviewed"
+              : "payoutAccountChanged",
+          );
         }
       },
     );

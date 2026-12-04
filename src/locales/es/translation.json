@@ -7593,5 +7593,6 @@
   "srSentEarnPoints": "Ganarás {{points}} puntos de rango cuando tu profesional lo publique.",
   "followingMembersRow": "Miembros que sigues",
   "mrStatusHeld": "En revisión",
-  "mrHeldHint": "Tu reel está en revisión. Se publicará cuando se apruebe."
+  "mrHeldHint": "Tu reel está en revisión. Se publicará cuando se apruebe.",
+  "afpOwedTextNoPayable": "Se reembolsó una venta después de que te pagaran. Se descontarán {{amount}} de tus ganancias futuras."
 }

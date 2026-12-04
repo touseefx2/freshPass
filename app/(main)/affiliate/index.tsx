@@ -432,7 +432,13 @@ export default function AffiliateDashboardScreen() {
             tone="warm"
             icon="undo"
             title={t("afpOwedTitle", { amount: formatAffiliateMoney(earnings.owed) })}
-            text={t("afpOwedText", { amount: formatAffiliateMoney(earnings.payable) })}
+            text={
+              earnings.payable > 0
+                ? t("afpOwedText", { amount: formatAffiliateMoney(earnings.payable) })
+                : t("afpOwedTextNoPayable", {
+                    amount: formatAffiliateMoney(earnings.owed),
+                  })
+            }
             style={styles.block}
           />
         ) : null}

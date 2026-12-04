@@ -63,6 +63,8 @@ export function usePagedList<T>({
   const [loadingMore, setLoadingMore] = useState(false);
 
   const requestRef = useRef(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const loadingMoreRef = useRef(false);
   const hasItemsRef = useRef(false);
   hasItemsRef.current = items.length > 0;
@@ -86,9 +88,23 @@ export function usePagedList<T>({
       try {
         const result = await fetchPage(1);
         if (request !== requestRef.current) return;
-        setItems(mergeUnique([], result.items, getKey));
-        setPage(1);
-        setLastPage(Math.max(1, result.lastPage || 1));
+        const fresh = mergeUnique([], result.items, getKey);
+        if (mode === "quiet" && pageRef.current > 1) {
+          // Quiet refresh past page 1: update page 1, keep the loaded tail
+          // (no shrink / scroll jump / refetch of page 2)
+          const keys = new Set(fresh.map(getKey));
+          setItems((prev) => [
+            ...fresh,
+            ...prev
+              .slice(result.items.length)
+              .filter((item) => !keys.has(getKey(item))),
+          ]);
+          setLastPage((lp) => Math.max(lp, result.lastPage || 1));
+        } else {
+          setItems(fresh);
+          setPage(1);
+          setLastPage(Math.max(1, result.lastPage || 1));
+        }
         setTotal(result.total ?? null);
         setLoaded(true);
       } catch (err) {

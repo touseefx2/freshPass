@@ -7235,6 +7235,7 @@
   "afpPendingNote": "Pending commissions become available after the return window closes.",
   "afpOwedTitle": "{{amount}} owed back",
   "afpOwedText": "A sale was refunded after you were paid. It comes off your next payout, so {{amount}} is payable now.",
+  "afpOwedTextNoPayable": "A sale was refunded after you were paid. {{amount}} comes off your future earnings.",
   "afpThisMonth": "This month",
   "afpMonthSales": "Sales",
   "afpMonthEarned": "Earned",

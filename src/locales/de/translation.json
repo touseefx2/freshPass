@@ -7545,5 +7545,6 @@
   "srSentEarnPoints": "Du erhältst {{points}} Rangpunkte, wenn dein Profi es postet.",
   "followingMembersRow": "Mitglieder, denen du folgst",
   "mrStatusHeld": "In Prüfung",
-  "mrHeldHint": "Dein Reel wird geprüft. Es geht live, sobald es freigegeben ist."
+  "mrHeldHint": "Dein Reel wird geprüft. Es geht live, sobald es freigegeben ist.",
+  "afpOwedTextNoPayable": "Ein Verkauf wurde erstattet, nachdem du bezahlt wurdest. {{amount}} wird von deinen künftigen Einnahmen abgezogen."
 }

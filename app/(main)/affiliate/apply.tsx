@@ -174,7 +174,9 @@ export default function AffiliateApplyScreen() {
 
   const goPromotions = useCallback(
     (status?: string) => {
-      router.replace({
+      // Back to a Promotions screen already in the stack (it reloads on the
+      // "applied" signal); otherwise replace this screen with it
+      router.dismissTo({
         pathname: "/(main)/affiliate/promotions",
         params: status ? { status } : {},
       } as any);

@@ -232,7 +232,7 @@ export default function AffiliatePayoutsScreen() {
             <View style={styles.autoCell}>
               <Text style={styles.autoCellLabel}>{t("afpNextPayout")}</Text>
               <Text style={styles.autoCellValue}>
-                {formatAffiliateMoney(earnings.payable)}
+                {formatAffiliateMoney(Math.max(0, earnings.payable))}
               </Text>
             </View>
             <View style={styles.autoDivider} />

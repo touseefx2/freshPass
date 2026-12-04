@@ -7542,5 +7542,6 @@
   "srSentEarnPoints": "プロが投稿すると {{points}} ランクポイントがもらえます。",
   "followingMembersRow": "フォロー中のメンバー",
   "mrStatusHeld": "審査中",
-  "mrHeldHint": "リールは審査中です。承認されると公開されます。"
+  "mrHeldHint": "リールは審査中です。承認されると公開されます。",
+  "afpOwedTextNoPayable": "支払い後に販売が返金されました。{{amount}} は今後の収益から差し引かれます。"
 }

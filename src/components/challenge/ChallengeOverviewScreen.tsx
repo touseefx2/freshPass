@@ -558,6 +558,9 @@ function Timeline({
   theme: Theme;
 }) {
   const { t } = useTranslation();
+  // Voting status but no longer taking votes (8-9 PM gap): voting has
+  // closed, winners are next
+  const effStep = step === 2 && !challenge.accepts_votes ? 3 : step;
   const rows: { key: string; label: string; iso: string | null }[] = [
     { key: "entries", label: t("wcTimelineEntriesClose"), iso: challenge.entries_close_at },
     { key: "opens", label: t("wcTimelineVotingOpens"), iso: challenge.voting_opens_at },
@@ -573,8 +576,8 @@ function Timeline({
       <FlowCard style={styles.timelineCard}>
         {rows.map((row, index) => {
           // Completed: every step done, the last one included
-          const done = step > index || (step >= 3 && index === 3);
-          const current = !done && step === index;
+          const done = effStep > index || (step >= 3 && index === 3);
+          const current = !done && effStep === index;
           const last = index === rows.length - 1;
           const time = formatChallengeTime(row.iso) || t("wcTimeTbc");
           return (

@@ -1649,7 +1649,8 @@ export function navigateFromNotificationData(
         if (path === AFFILIATE_PAYOUTS_PATH) {
           emitAffiliateSignal("payoutAccountChanged");
         }
-        router.push(path as any);
+        // navigate (not push): an affiliate screen already on top is reused
+        router.navigate(path as any);
         Logger.log(`------>navigateFromNotificationData (affiliate) -> ${path}`, {
           subType,
         });

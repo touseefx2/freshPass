@@ -231,8 +231,11 @@ export default function ChallengeCategoryScreen() {
         const result = await voteForEntry(entry.id);
         const votes =
           result.votes_count > 0 ? result.votes_count : entry.votes_count + 1;
+        // Keep ranks right: highest first (stable sort keeps tie order)
         setEntries((prev) =>
-          prev.map((e) => (e.id === entry.id ? { ...e, votes_count: votes } : e)),
+          prev
+            .map((e) => (e.id === entry.id ? { ...e, votes_count: votes } : e))
+            .sort((a, b) => b.votes_count - a.votes_count),
         );
         myVotedRef.current = entry.id;
         setMyVotedId(entry.id);

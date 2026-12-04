@@ -276,9 +276,10 @@ export default function AffiliateApplicationsScreen() {
   const applyAnswered = useCallback(
     (id: number) => {
       setRows((prev) => prev.filter((r) => r.id !== id));
-      void loadFirst(tab, productFilter, "quiet");
+      // Live tab / filter: the user may have switched tab while it ran
+      void loadFirst(tabRef.current, filterRef.current, "quiet");
     },
-    [loadFirst, productFilter, tab],
+    [loadFirst],
   );
 
   /** Answered elsewhere (422) or gone (404): banner + reload the tab. */
@@ -286,9 +287,9 @@ export default function AffiliateApplicationsScreen() {
     (message: string) => {
       setReasonOpen(false);
       showBanner(t("error"), message, "error", 4000);
-      void loadFirst(tab, productFilter, "quiet");
+      void loadFirst(tabRef.current, filterRef.current, "quiet");
     },
-    [loadFirst, productFilter, showBanner, t, tab],
+    [loadFirst, showBanner, t],
   );
 
   const runApprove = useCallback(

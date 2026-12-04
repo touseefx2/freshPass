@@ -7593,5 +7593,6 @@
   "srSentEarnPoints": "Vous gagnerez {{points}} points de rang quand votre pro la publiera.",
   "followingMembersRow": "Membres que vous suivez",
   "mrStatusHeld": "En cours d'examen",
-  "mrHeldHint": "Votre reel est en cours d'examen. Il sera publié une fois approuvé."
+  "mrHeldHint": "Votre reel est en cours d'examen. Il sera publié une fois approuvé.",
+  "afpOwedTextNoPayable": "Une vente a été remboursée après votre paiement. {{amount}} sera déduit de vos gains futurs."
 }
