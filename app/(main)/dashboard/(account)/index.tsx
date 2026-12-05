@@ -37,7 +37,11 @@ import {
   usesSoloProfileLayout,
 } from "@/src/state/slices/userSlice";
 import SoloProfileView from "@/src/components/SoloProfileView";
-import BusinessManagementGrid from "@/src/components/BusinessManagementGrid";
+import BusinessManagementGrid, {
+  ManagementTileGrid,
+  type ManagementTile,
+  type ManagementTileKey,
+} from "@/src/components/BusinessManagementGrid";
 import AppImage from "@/src/components/AppImage";
 import AppVersionLabel from "@/src/components/AppVersionLabel";
 import { resolveApiImageUrl } from "@/src/utils/media";
@@ -58,15 +62,6 @@ const SOLO_BUSINESS_ROUTES: Record<string, string> = {
   team: "team",
 };
 
-/** Customer tiles added later that do not shift the other tiles' icon colours. */
-const COLOUR_CYCLE_SKIP_KEYS = [
-  "myClasses",
-  "invitePro",
-  "myRank",
-  "fanProfile",
-  "myReels",
-];
-
 type IconVariant = "dark" | "accent" | "cream";
 type IconFamily = "material" | "community";
 
@@ -75,7 +70,7 @@ function getIconVariant(index: number): IconVariant {
   return variants[index % 3];
 }
 
-/* ── Grid card used by non-business roles ── */
+/* ── 2-column grid card (guest Profile, same as before) ── */
 function ProfileSettingCard({
   title,
   iconName,
@@ -204,7 +199,7 @@ function ProfileSettingCard({
   );
 }
 
-/* ── Big nav card for business Profile page ── */
+/* ── Big nav card at the top of the Profile page (business + customer) ── */
 function ProfileNavCard({
   title,
   subtitle,
@@ -213,6 +208,8 @@ function ProfileNavCard({
   iconFamily = "material",
   iconVariant,
   avatarUri,
+  roundIcon = false,
+  darkSubtitle = false,
   onPress,
   theme,
   styles,
@@ -222,6 +219,10 @@ function ProfileNavCard({
   badgeText?: string;
   /** Profile photo instead of the icon tile, when the user has one */
   avatarUri?: string | null;
+  /** No photo: a round person placeholder (customer card, client sample) */
+  roundIcon?: boolean;
+  /** Darker subtitle text (customer card) */
+  darkSubtitle?: boolean;
   iconName: string;
   iconFamily?: IconFamily;
   iconVariant: IconVariant;
@@ -275,6 +276,14 @@ function ProfileNavCard({
           <View style={[styles.navCardFace, { borderRadius: radius }]}>
             {avatarUri ? (
               <AppImage uri={avatarUri} style={styles.navCardAvatar} />
+            ) : roundIcon ? (
+              <View style={[styles.navCardAvatar, styles.navCardRoundIcon]}>
+                <MaterialIcons
+                  name="person"
+                  size={moderateWidthScale(34)}
+                  color={theme.darkGreen}
+                />
+              </View>
             ) : (
               <View
                 style={[
@@ -311,7 +320,13 @@ function ProfileNavCard({
               <Text style={styles.navCardTitle} numberOfLines={1}>
                 {title}
               </Text>
-              <Text style={styles.navCardSubtitle} numberOfLines={2}>
+              <Text
+                style={[
+                  styles.navCardSubtitle,
+                  darkSubtitle && styles.navCardSubtitleDark,
+                ]}
+                numberOfLines={2}
+              >
                 {subtitle}
               </Text>
               {badgeText ? (
@@ -605,6 +620,9 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen5,
     },
+    navCardSubtitleDark: {
+      color: theme.textMuted,
+    },
     ownerBadge: {
       alignSelf: "flex-start",
       backgroundColor: theme.orangeBrown30,
@@ -640,6 +658,11 @@ const createStyles = (theme: Theme) =>
       height: moderateWidthScale(60),
       borderRadius: moderateWidthScale(30),
       overflow: "hidden",
+    },
+    navCardRoundIcon: {
+      backgroundColor: theme.goldenBuy + "59",
+      alignItems: "center",
+      justifyContent: "center",
     },
     settingsListBlock: {
       gap: moderateHeightScale(8),
@@ -1148,93 +1171,105 @@ export default function AccountScreen() {
   }
 
   /* ════════════════════════════════════════════════
-     Non-business layout (customer / staff / guest)
-     — unchanged grid
+     Guest: same page as before (Account settings, 2-column cards)
      ════════════════════════════════════════════════ */
-  type Row = {
-    key: string;
-    title: string;
-  };
+  if (isGuest) {
+    const guestRows = [
+      { key: "language", title: t("language") },
+      { key: "notifications", title: t("notificationSettings") },
+      { key: "rules", title: t("rulesAndTerms") },
+      { key: "logout", title: t("signIn") },
+    ];
+    return (
+      <View style={styles.container}>
+        <DashboardHeaderClient />
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.headerBlock}>
+            <Text style={styles.title}>{t("accountSettings")}</Text>
+            <Text style={styles.subtitle}>
+              {t("manageAccountPreferences")}
+            </Text>
+          </View>
+          <View style={styles.gridContainer}>
+            {guestRows.map((row, index) => {
+              const iconMeta = getIconMeta(row.key);
+              return (
+                <ProfileSettingCard
+                  key={row.key}
+                  title={row.title}
+                  iconName={iconMeta.name}
+                  iconFamily={iconMeta.family}
+                  onPress={() => handleRowPress(row.key)}
+                  theme={theme}
+                  styles={styles}
+                  iconVariant={getIconVariant(index)}
+                />
+              );
+            })}
+          </View>
+          <AppVersionLabel />
+        </ScrollView>
+      </View>
+    );
+  }
 
-  const rows: Row[] = [
-    ...(!isGuest
-      ? [{ key: "personal", title: t("personalInformation") }]
-      : []),
-    // Ambassador program: rank, points and the program's features
-    ...(isCustomer && !isGuest
-      ? [{ key: "myRank", title: t("rankMyRank") }]
-      : []),
-    ...(userRole === "staff" && !isGuest
+  /* ════════════════════════════════════════════════
+     Customer: Profile header, My Profile Details card, "My activity" grid,
+     then the Account settings list
+     ════════════════════════════════════════════════ */
+  const signedIn = isCustomer && !isGuest;
+  const tile = (
+    key: ManagementTileKey,
+    title?: string,
+  ): ManagementTile => ({
+    key,
+    title,
+    onPress: () => handleRowPress(key),
+  });
+
+  // "My activity" grid: same items and order as before. Personal information
+  // is reached from the My Profile Details card → Account Info
+  const activityTiles: ManagementTile[] = [
+    ...(signedIn ? [tile("myRank")] : []),
+    // Customer-only, as before (a guest's userRole is null, not "customer")
+    ...(isCustomer ? [tile("aiTools")] : []),
+    ...(signedIn
       ? [
-          { key: "availability", title: t("setAvailability") },
-          // Own appointments with the status + date filters
-          { key: "myAppointments", title: t("myAppointments") },
-          { key: "uploadWork", title: t("uploadYourWork") },
-          // Staff post reels for the business within the owner's monthly number
-          { key: "mediaLibrary", title: t("mediaLibrary") },
-          // AI reel requests + generate reel live inside AI Tools
-          { key: "aiTools", title: t("aiTools") },
+          tile("myOrders"),
+          tile("savedProducts"),
+          tile("myJobApplications"),
+          tile("myClasses"),
         ]
       : []),
-    ...(isCustomer && !isGuest
+    ...(isCustomer ? [tile("subscriptions"), tile("reviews")] : []),
+    ...(signedIn
+      ? [
+          tile("myLooks"),
+          tile("following"),
+          tile("fanProfile"),
+          tile("myReels"),
+          tile("invitePro"),
+        ]
+      : []),
+  ];
+
+  // Settings stay a separate list (same rows as the business Profile page)
+  const settingsRows: { key: string; title: string; isDelete?: boolean }[] = [
+    ...(signedIn
       ? [{ key: "paymentMethods", title: t("walletProfileRow") }]
       : []),
-    ...(isCustomer
-      ? [{ key: "country", title: t("country") }]
-      : []),
-    ...(isCustomer
-      ? [{ key: "aiTools", title: t("aiTools") }]
-      : []),
+    ...(isCustomer ? [{ key: "country", title: t("country") }] : []),
     { key: "language", title: t("language") },
-    ...((userRole === "staff") && !isGuest && !isCustomer
-      ? [{ key: "leaveRequest", title: t("leaveRequest") || "Leave Request" }]
-      : []),
     { key: "notifications", title: t("notificationSettings") },
-    // Products bought from reels, with their tracking
-    ...(isCustomer && !isGuest
-      ? [{ key: "myOrders", title: t("myOrders") }]
-      : []),
-    // Marketplace products saved with the heart
-    ...(isCustomer && !isGuest
-      ? [{ key: "savedProducts", title: t("mpSavedTitle") }]
-      : []),
-    // Jobs applied for at salons (owner / staff too, from customer mode)
-    ...(isCustomer && !isGuest
-      ? [{ key: "myJobApplications", title: t("jobMyApplications") }]
-      : []),
-    // Master classes the customer paid a seat for
-    ...(isCustomer && !isGuest
-      ? [{ key: "myClasses", title: t("mcMyClasses") }]
-      : []),
-    ...(isCustomer
-      ? [{ key: "subscriptions", title: t("memberships") }]
-      : []),
-    ...(isCustomer
-      ? [{ key: "reviews", title: t("reviews") }]
-      : []),
-    ...(isCustomer && !isGuest
-      ? [{ key: "myLooks", title: t("myLooks") }]
-      : []),
-    ...(isCustomer && !isGuest
-      ? [{ key: "following", title: t("following") }]
-      : []),
-    // Public fan profile: followers, followed members, blocked users
-    ...(isCustomer && !isGuest
-      ? [{ key: "fanProfile", title: t("fanPublicProfile") }]
-      : []),
-    // My Reels: reels I'm tagged in + videos I sent to pros
-    ...(isCustomer && !isGuest
-      ? [{ key: "myReels", title: t("myReels") }]
-      : []),
-    // Invite a Pro: share link, reward balance + history
-    ...(isCustomer && !isGuest
-      ? [{ key: "invitePro", title: t("ipScreenTitle") }]
-      : []),
     { key: "rules", title: t("rulesAndTerms") },
     ...(!isGuest ? [{ key: "feedback", title: t("feedback") }] : []),
     { key: "logout", title: isGuest ? t("signIn") : t("logOut") },
     ...(!isGuest
-      ? [{ key: "delete", title: t("deleteAccount") }]
+      ? [{ key: "delete", title: t("deleteAccount"), isDelete: true }]
       : []),
   ];
 
@@ -1251,38 +1286,64 @@ export default function AccountScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerBlock}>
-          <Text style={styles.title}>{t("accountSettings")}</Text>
-          <Text style={styles.subtitle}>
-            {t("manageAccountPreferences")}
+          <Text style={styles.title} accessibilityRole="header">
+            {t("profilePageTitle")}
           </Text>
+          <Text style={styles.subtitle}>{t("customerProfileSubtitle")}</Text>
         </View>
 
-        <View style={styles.gridContainer}>
-          {rows.map((row, index) => {
-            const isDelete = row.key === "delete";
+        {signedIn ? (
+          <View style={styles.navCardsBlock}>
+            <ProfileNavCard
+              title={t("myProfileDetails")}
+              subtitle={t("myProfileDetailsSub")}
+              iconName="person"
+              iconVariant="cream"
+              roundIcon
+              darkSubtitle
+              avatarUri={resolveApiImageUrl(user.profile_image_url)}
+              onPress={() => router.push("/(main)/myProfileDetails" as any)}
+              theme={theme}
+              styles={styles}
+            />
+          </View>
+        ) : null}
+
+        {activityTiles.length > 0 ? (
+          <>
+            <View style={styles.sectionHeaderBlock}>
+              <Text style={styles.sectionHeaderText} accessibilityRole="header">
+                {t("myActivity")}
+              </Text>
+            </View>
+            <ManagementTileGrid
+              tiles={activityTiles}
+              horizontalPadding={moderateWidthScale(16)}
+            />
+          </>
+        ) : null}
+
+        <View style={styles.sectionHeaderBlock}>
+          <Text style={styles.sectionHeaderText} accessibilityRole="header">
+            {t("accountSettings")}
+          </Text>
+        </View>
+        <View style={styles.settingsListBlock}>
+          {settingsRows.map((row, index) => {
             const iconMeta = getIconMeta(row.key);
-            // Tiles added later (My classes, Invite a Pro, ambassador tiles)
-            // are skipped in the colour cycle
-            // so the rows after them keep the icon colours they had before
-            const classesBefore = rows
-              .slice(0, index)
-              .filter((r) => COLOUR_CYCLE_SKIP_KEYS.includes(r.key)).length;
-            const variantIndex = COLOUR_CYCLE_SKIP_KEYS.includes(row.key)
-              ? index - classesBefore + 1
-              : index - classesBefore;
             return (
-              <ProfileSettingCard
+              <SettingsRow
                 key={row.key}
                 title={row.title}
                 iconName={iconMeta.name}
                 iconFamily={iconMeta.family}
+                iconVariant={getIconVariant(index)}
                 onPress={() => handleRowPress(row.key)}
-                disabled={isDelete && deleteLoading}
-                isDelete={isDelete}
-                loading={isDelete && deleteLoading}
+                disabled={row.isDelete && deleteLoading}
+                isDelete={row.isDelete}
+                loading={row.isDelete && deleteLoading}
                 theme={theme}
                 styles={styles}
-                iconVariant={getIconVariant(variantIndex)}
               />
             );
           })}

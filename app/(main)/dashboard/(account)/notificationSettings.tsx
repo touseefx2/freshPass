@@ -214,12 +214,17 @@ export default function NotificationSettingsScreen() {
   const { showBanner } = useNotificationContext();
   const userRole = useAppSelector((s) => s.user.userRole);
   const isBusiness = userRole === "business";
+  // Guests have no account: the preferences API needs a token (a 401 signs
+  // the app out) and the account switches don't apply to them, so they only
+  // get the phone notification settings link
+  const isGuest = useAppSelector((s) => s.user.isGuest);
 
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isGuest);
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isGuest) return;
     let cancelled = false;
     (async () => {
       try {
@@ -242,11 +247,11 @@ export default function NotificationSettingsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [showBanner, t]);
+  }, [isGuest, showBanner, t]);
 
   const patchPref = useCallback(
     async (patch: Partial<NotificationPreferences>, key: string) => {
-      if (!prefs) return;
+      if (!prefs || isGuest) return;
       const previous = prefs;
       setPrefs({ ...prefs, ...patch });
       setSavingKey(key);
@@ -266,7 +271,7 @@ export default function NotificationSettingsScreen() {
         setSavingKey(null);
       }
     },
-    [prefs, showBanner, t],
+    [isGuest, prefs, showBanner, t],
   );
 
   const generalPrefs: { key: BoolPrefKey; title: string }[] = [
@@ -325,6 +330,43 @@ export default function NotificationSettingsScreen() {
     </View>
   );
 
+  // Phone settings link (system sounds, badges, permissions)
+  const phoneSettingsCard = (
+    <TouchableOpacity
+      style={styles.phoneSettingsCard}
+      onPress={openNotificationSettings}
+      activeOpacity={0.7}
+    >
+      <View style={styles.phoneSettingsInner}>
+        <View style={styles.phoneSettingsIcon}>
+          <MaterialIcons
+            name={
+              Platform.OS === "ios"
+                ? "phone-iphone"
+                : "phone-android"
+            }
+            size={20}
+            color={theme.white}
+          />
+        </View>
+        <View style={styles.phoneSettingsTextWrap}>
+          <Text style={styles.phoneSettingsTitle}>
+            {t("prefPhoneSettings")}
+          </Text>
+          <Text style={styles.phoneSettingsSub}>
+            {t("prefPhoneSettingsSub")}
+          </Text>
+        </View>
+        <MaterialIcons
+          name="chevron-right"
+          size={22}
+          color={theme.lightGreen5}
+          style={styles.chevron}
+        />
+      </View>
+    </TouchableOpacity>
+  );
+
   return (
     <View style={styles.container}>
       <StackHeader title={t("notificationSettings")} />
@@ -339,7 +381,9 @@ export default function NotificationSettingsScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {loading ? (
+        {isGuest ? (
+          phoneSettingsCard
+        ) : loading ? (
           <View style={styles.loader}>
             <ActivityIndicator size="small" color={theme.darkGreen} />
           </View>
@@ -438,40 +482,7 @@ export default function NotificationSettingsScreen() {
                 )
               : null}
 
-            {/* Phone settings link */}
-            <TouchableOpacity
-              style={styles.phoneSettingsCard}
-              onPress={openNotificationSettings}
-              activeOpacity={0.7}
-            >
-              <View style={styles.phoneSettingsInner}>
-                <View style={styles.phoneSettingsIcon}>
-                  <MaterialIcons
-                    name={
-                      Platform.OS === "ios"
-                        ? "phone-iphone"
-                        : "phone-android"
-                    }
-                    size={20}
-                    color={theme.white}
-                  />
-                </View>
-                <View style={styles.phoneSettingsTextWrap}>
-                  <Text style={styles.phoneSettingsTitle}>
-                    {t("prefPhoneSettings")}
-                  </Text>
-                  <Text style={styles.phoneSettingsSub}>
-                    {t("prefPhoneSettingsSub")}
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={22}
-                  color={theme.lightGreen5}
-                  style={styles.chevron}
-                />
-              </View>
-            </TouchableOpacity>
+            {phoneSettingsCard}
           </>
         ) : null}
       </ScrollView>

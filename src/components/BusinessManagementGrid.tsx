@@ -54,6 +54,20 @@ const TILE_META = {
   myAppointments: { titleKey: "myAppointments", icon: "event-note", family: "material", variant: "accent" },
   uploadWork: { titleKey: "myPortfolio", icon: "photo-library", family: "material", variant: "dark" },
   leaveRequest: { titleKey: "leaveRequest", icon: "event-busy", family: "material", variant: "accent" },
+  // Customer Profile "My activity"
+  personal: { titleKey: "personalInformation", icon: "person", family: "material", variant: "dark" },
+  myRank: { titleKey: "rankMyRank", icon: "star-four-points-outline", family: "community", variant: "accent" },
+  fanProfile: { titleKey: "fanPublicProfile", icon: "account-star-outline", family: "community", variant: "dark" },
+  myReels: { titleKey: "myReels", icon: "movie-open-star-outline", family: "community", variant: "accent" },
+  myOrders: { titleKey: "myOrders", icon: "receipt-long", family: "material", variant: "dark" },
+  savedProducts: { titleKey: "mpSavedTitle", icon: "favorite-border", family: "material", variant: "accent" },
+  myLooks: { titleKey: "myLooks", icon: "bookmark", family: "material", variant: "dark" },
+  following: { titleKey: "following", icon: "person-add", family: "material", variant: "cream" },
+  subscriptions: { titleKey: "memberships", icon: "crown", family: "community", variant: "accent" },
+  reviews: { titleKey: "reviews", icon: "star", family: "material", variant: "dark" },
+  myClasses: { titleKey: "mcMyClasses", icon: "school-outline", family: "community", variant: "accent" },
+  myJobApplications: { titleKey: "jobMyApplications", icon: "work-outline", family: "material", variant: "dark" },
+  invitePro: { titleKey: "ipScreenTitle", icon: "account-plus-outline", family: "community", variant: "accent" },
 } as const satisfies Record<
   string,
   {

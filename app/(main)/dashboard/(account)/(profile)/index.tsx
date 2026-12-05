@@ -19,7 +19,7 @@ import {
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { useDispatch } from "react-redux";
 import { openFullImageModal } from "@/src/state/slices/generalSlice";
 
@@ -139,12 +139,23 @@ export default function ProfileScreen() {
   const dispatch = useDispatch();
   const user = useAppSelector((state) => state.user);
 
+  // Also shown on the main stack as /accountInfo (My Profile Details →
+  // Account Info, no tab bar): there the relative links would not resolve
+  const segments = useSegments() as string[];
+  const onAccountInfo = segments.includes("accountInfo");
+
   const handleEditPress = () => {
-    router.push("./editProfile");
+    router.push(
+      (onAccountInfo ? "/(main)/accountInfo/editProfile" : "./editProfile") as any,
+    );
   };
 
   const handleChangePasswordPress = () => {
-    router.push("./changePassword");
+    router.push(
+      (onAccountInfo
+        ? "/(main)/accountInfo/changePassword"
+        : "./changePassword") as any,
+    );
   };
 
   const profileImageUri = user?.profile_image_url
