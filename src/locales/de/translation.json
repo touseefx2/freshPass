@@ -7932,5 +7932,7 @@
   "businessProfileQrSaveFailed": "QR-Code konnte nicht gespeichert werden",
   "businessProfileQrPermission": "Erlaube FreshPass in den Einstellungen, Fotos hinzuzufügen, und versuche es erneut.",
   "businessProfileQrShareFailed": "QR-Code konnte nicht geteilt werden",
-  "businessProfileQrA11y": "QR-Code für {{url}}"
+  "businessProfileQrA11y": "QR-Code für {{url}}",
+  "rankPendingPoints": "{{points}} ausstehende Punkte (zählen nach Bestätigung)",
+  "rankUsedThisMonth": "{{used}}/{{limit}} diesen Monat"
 }

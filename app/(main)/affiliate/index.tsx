@@ -719,8 +719,10 @@ export default function AffiliateDashboardScreen() {
                 <PromotionCard
                   key={app.id}
                   application={app}
-                  onPress={() =>
-                    go(TILE_ROUTES.promotions, { status: "approved" })
+                  onPress={(item) =>
+                    go("/(main)/affiliate/promotion", {
+                      applicationId: String(item.id),
+                    })
                   }
                   onCreateReel={(item) => openPostReel(item, false)}
                   onUseProReel={(item) => openPostReel(item, true)}

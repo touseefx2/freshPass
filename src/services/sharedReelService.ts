@@ -245,6 +245,11 @@ export async function sendSharedReel(params: {
   if (seconds == null || !(seconds > 0)) {
     throw new Error(i18n.t("srVideoLengthUnknown"));
   }
+  // Length unknown at pick time is only known now: same limit as the form
+  const maxSeconds = getSharedReelMaxSeconds();
+  if (seconds - 0.1 > maxSeconds) {
+    throw new Error(i18n.t("srVideoTooLong", { seconds: maxSeconds }));
+  }
   // Rounded up; a hair of tolerance so a 60.04 s recording is still sent as 60
   const durationSeconds = Math.max(1, Math.ceil(seconds - 0.1));
 

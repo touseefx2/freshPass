@@ -7980,5 +7980,7 @@
   "businessProfileQrSaveFailed": "Impossible d'enregistrer le code QR",
   "businessProfileQrPermission": "Autorisez FreshPass à ajouter des photos dans les Réglages, puis réessayez.",
   "businessProfileQrShareFailed": "Impossible de partager le code QR",
-  "businessProfileQrA11y": "Code QR pour {{url}}"
+  "businessProfileQrA11y": "Code QR pour {{url}}",
+  "rankPendingPoints": "{{points}} points en attente (comptés une fois confirmés)",
+  "rankUsedThisMonth": "{{used}}/{{limit}} ce mois-ci"
 }

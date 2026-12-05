@@ -7932,5 +7932,7 @@
   "businessProfileQrSaveFailed": "Couldn't save the QR code",
   "businessProfileQrPermission": "Allow FreshPass to add photos in Settings, then try again.",
   "businessProfileQrShareFailed": "Couldn't share the QR code",
-  "businessProfileQrA11y": "QR code for {{url}}"
+  "businessProfileQrA11y": "QR code for {{url}}",
+  "rankPendingPoints": "{{points}} pending points (count once confirmed)",
+  "rankUsedThisMonth": "{{used}}/{{limit}} this month"
 }

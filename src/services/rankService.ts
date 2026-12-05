@@ -29,6 +29,11 @@ const toNum = (v: unknown, fallback = 0): number => {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
+const toNumOrNull = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 const toText = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v : null;
 const toBool = (v: unknown): boolean => v === true || v === 1 || v === "1";
@@ -56,6 +61,7 @@ function normalizeProfile(raw: unknown): RankProfile {
     is_stripe_connected: toBool(p.is_stripe_connected),
     demoted_at: toText(p.demoted_at),
     demotion_reason: toText(p.demotion_reason),
+    pending_points: toNumOrNull(p.pending_points),
   };
 }
 
@@ -80,6 +86,8 @@ function normalizeActivity(raw: unknown): PointsPerActivity | null {
     label,
     points: toNum(r.points),
     note: toText(r.note),
+    monthly_limit: toNumOrNull(r.monthly_limit),
+    used_this_month: toNumOrNull(r.used_this_month),
   };
 }
 
@@ -92,8 +100,13 @@ function normalizeRankData(raw: unknown): RankData {
   const activities = Array.isArray(d.points_per_activity)
     ? d.points_per_activity
     : [];
+  const profile = normalizeProfile(d.profile);
+  // pending_points may come next to `profile` instead of inside it
+  if (profile.pending_points == null) {
+    profile.pending_points = toNumOrNull(d.pending_points);
+  }
   return {
-    profile: normalizeProfile(d.profile),
+    profile,
     thresholds: {
       ambassador: toNum(thresholds.ambassador),
       affiliate: toNum(thresholds.affiliate),

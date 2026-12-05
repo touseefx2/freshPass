@@ -189,6 +189,16 @@ export default function AffiliatePromotionsScreen() {
         renderItem={({ item }) => (
           <PromotionCard
             application={item}
+            // Approved: open its Tracking Link screen (sample p36 chevron)
+            onPress={
+              item.status === "approved"
+                ? (app) =>
+                    router.push({
+                      pathname: "/(main)/affiliate/promotion",
+                      params: { applicationId: String(app.id) },
+                    } as any)
+                : undefined
+            }
             onCreateReel={(app) => openPostReel(app, false)}
             onUseProReel={(app) => openPostReel(app, true)}
           />

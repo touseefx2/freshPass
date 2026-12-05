@@ -21,6 +21,8 @@ export type RankProfile = {
   is_stripe_connected: boolean;
   demoted_at: string | null;
   demotion_reason: string | null;
+  /** Points earned but not confirmed yet (never fill the bar); null = not sent */
+  pending_points: number | null;
 };
 
 export type RankThresholds = {
@@ -35,6 +37,9 @@ export type PointsPerActivity = {
   points: number;
   /** Server hint shown under the label (e.g. a monthly limit), when sent */
   note: string | null;
+  /** Monthly cap and how much of it this member used (QA Fix 03), when sent */
+  monthly_limit: number | null;
+  used_this_month: number | null;
 };
 
 export type RankInvitation = {

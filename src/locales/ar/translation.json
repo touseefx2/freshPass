@@ -8229,5 +8229,7 @@
   "businessProfileQrSaveFailed": "تعذّر حفظ رمز QR",
   "businessProfileQrPermission": "اسمح لتطبيق FreshPass بإضافة الصور من الإعدادات، ثم حاول مرة أخرى.",
   "businessProfileQrShareFailed": "تعذّرت مشاركة رمز QR",
-  "businessProfileQrA11y": "رمز QR لـ {{url}}"
+  "businessProfileQrA11y": "رمز QR لـ {{url}}",
+  "rankPendingPoints": "{{points}} نقطة قيد الانتظار (تُحتسب بعد التأكيد)",
+  "rankUsedThisMonth": "{{used}}/{{limit}} هذا الشهر"
 }

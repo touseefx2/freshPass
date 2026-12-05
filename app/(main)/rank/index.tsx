@@ -228,6 +228,14 @@ export default function MyRankScreen() {
   }
 
   const { profile, thresholds } = rank;
+  // Marketplace purchase points are for Ambassadors and above (QA Fix 03)
+  const activities =
+    profile.current_rank === "member"
+      ? rank.points_per_activity.filter(
+          (a) => !/purchase|marketplace/i.test(a.activity),
+        )
+      : rank.points_per_activity;
+  const pendingPoints = profile.pending_points ?? 0;
   const progress = getRankProgress(rank);
   const currentIndex = RANK_ORDER.indexOf(profile.current_rank);
   const pendingApplication = applications.find((a) => a.status === "applied");
@@ -388,7 +396,7 @@ export default function MyRankScreen() {
                 <Text style={styles.heroTitle} numberOfLines={2}>
                   {journeyTitle}
                 </Text>
-                {rank.points_per_activity.length > 0 ? (
+                {activities.length > 0 ? (
                   <TouchableOpacity
                     activeOpacity={0.7}
                     onPress={() => setRulesVisible(true)}
@@ -452,6 +460,18 @@ export default function MyRankScreen() {
           </View>
           <View style={styles.heroFooter}>
             <Text style={styles.heroLine}>{journeyLine}</Text>
+            {pendingPoints > 0 ? (
+              <View style={styles.heroPendingRow}>
+                <MaterialCommunityIcons
+                  name="clock-outline"
+                  size={iconScale(14)}
+                  color={theme.goldenBuy}
+                />
+                <Text style={styles.heroPending}>
+                  {t("rankPendingPoints", { points: formatPoints(pendingPoints) })}
+                </Text>
+              </View>
+            ) : null}
             {profile.lifetime_confirmed_points !== shownPoints ? (
               <Text style={styles.heroNote}>
                 {t("rankLifetimePoints", {
@@ -574,7 +594,7 @@ export default function MyRankScreen() {
         ) : null}
 
         {/* ── Earn Points (only when the server sends the list) ── */}
-        {rank.points_per_activity.length > 0 ? (
+        {activities.length > 0 ? (
           <>
             <View style={styles.earnHead}>
               <Text style={styles.earnTitle} accessibilityRole="header">
@@ -607,7 +627,7 @@ export default function MyRankScreen() {
               </TouchableOpacity>
             </View>
             <View style={styles.earnCard}>
-              {rank.points_per_activity.map((activity, index) => (
+              {activities.map((activity, index) => (
                 <EarnRow
                   key={activity.activity}
                   activity={activity}
@@ -788,7 +808,7 @@ export default function MyRankScreen() {
 
       <CapsRulesModal
         visible={rulesVisible}
-        activities={rank.points_per_activity}
+        activities={activities}
         onClose={() => setRulesVisible(false)}
         onHistory={() => {
           setRulesVisible(false);
@@ -1062,11 +1082,20 @@ function EarnRow({
 }) {
   const { t } = useTranslation();
   const pts = t("rankEarnPill", { points: formatPoints(activity.points) });
+  const limit = activity.monthly_limit;
+  const used = activity.used_this_month;
+  const usage =
+    limit != null && limit > 0 && used != null
+      ? t("rankUsedThisMonth", {
+          used: formatPoints(Math.min(used, limit)),
+          limit: formatPoints(limit),
+        })
+      : null;
   return (
     <View
       style={[styles.earnRow, !first && styles.earnRowBorder]}
       accessible
-      accessibilityLabel={[activity.label, activity.note, pts]
+      accessibilityLabel={[activity.label, activity.note, usage, pts]
         .filter(Boolean)
         .join(", ")}
     >
@@ -1081,6 +1110,21 @@ function EarnRow({
         <Text style={styles.earnLabel}>{activity.label}</Text>
         {activity.note ? (
           <Text style={styles.earnLimit}>{activity.note}</Text>
+        ) : null}
+        {usage != null && limit != null && used != null ? (
+          <View style={styles.usageRow}>
+            <View style={styles.usageTrack}>
+              <View
+                style={[
+                  styles.usageFill,
+                  {
+                    width: `${Math.round(Math.max(0, Math.min(1, used / limit)) * 100)}%`,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={styles.usageText}>{usage}</Text>
+          </View>
         ) : null}
       </View>
       <View style={styles.earnPill}>
@@ -1358,6 +1402,17 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.white,
     },
+    heroPendingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(5),
+    },
+    heroPending: {
+      flexShrink: 1,
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.goldenBuy,
+    },
     heroNote: {
       fontSize: fontSize.size12,
       lineHeight: fontSize.size12 * 1.4,
@@ -1625,6 +1680,31 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size12,
       fontFamily: fonts.fontMedium,
       color: theme.textMuted,
+    },
+    usageRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+      marginTop: moderateHeightScale(5),
+    },
+    usageTrack: {
+      flex: 1,
+      maxWidth: moderateWidthScale(110),
+      height: moderateHeightScale(5),
+      borderRadius: moderateHeightScale(3),
+      backgroundColor: theme.lightGreen1,
+      overflow: "hidden",
+    },
+    usageFill: {
+      height: "100%",
+      borderRadius: moderateHeightScale(3),
+      backgroundColor: theme.successGreen,
+    },
+    usageText: {
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+      fontVariant: ["tabular-nums"],
     },
     earnPill: {
       minWidth: moderateWidthScale(64),

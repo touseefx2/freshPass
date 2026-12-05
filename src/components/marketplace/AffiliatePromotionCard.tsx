@@ -28,6 +28,7 @@ import {
 } from "@/src/components/affiliate/affiliateParts";
 import { isOwnBusinessInCustomerMode } from "@/src/state/slices/userSlice";
 import { fetchRank, getCachedRank } from "@/src/services/rankService";
+import type { RankData } from "@/src/types/rank";
 import type { ShopProduct } from "@/src/types/shopProduct";
 import type { AffiliateApplicationStatus } from "@/src/types/affiliateProgram";
 
@@ -208,6 +209,14 @@ const STATUS_FALLBACK_KEYS: Record<AffiliateApplicationStatus, string> = {
   revoked: "afpCardStatusRevoked",
 };
 
+/** Approved Affiliate (can_promote_products) with live commerce switched on. */
+function canSeeAffiliateOffers(rank: RankData | null | undefined): boolean {
+  return (
+    rank?.affiliate_commerce_enabled === true &&
+    rank.profile.can_promote_products === true
+  );
+}
+
 /**
  * Product detail: "Affiliate Promotion" offer card (Phase 9 §8.1, client QA
  * Fix 09 screen 02). Shown only to signed-in customers (customer mode) when
@@ -247,9 +256,10 @@ export default function AffiliatePromotionCard({
     isOwnBusinessInCustomerMode(s.user, businessId),
   );
 
-  // Live affiliate commerce (QA Fix 07): hidden while it is Coming Soon
-  const [commerceOn, setCommerceOn] = useState(
-    () => getCachedRank()?.affiliate_commerce_enabled === true,
+  // Only approved Affiliates see offers (QA Fix 09), and only while live
+  // affiliate commerce is on (QA Fix 07: hidden while it is Coming Soon)
+  const [commerceOn, setCommerceOn] = useState(() =>
+    canSeeAffiliateOffers(getCachedRank()),
   );
   const needsRank = !!promotion && canView && !isOwnProduct;
   useEffect(() => {
@@ -257,7 +267,7 @@ export default function AffiliatePromotionCard({
     let active = true;
     fetchRank()
       .then((rank) => {
-        if (active) setCommerceOn(rank.affiliate_commerce_enabled === true);
+        if (active) setCommerceOn(canSeeAffiliateOffers(rank));
       })
       .catch(() => undefined);
     return () => {

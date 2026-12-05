@@ -7929,5 +7929,7 @@
   "businessProfileQrSaveFailed": "QRコードを保存できませんでした",
   "businessProfileQrPermission": "設定でFreshPassに写真の追加を許可してから、もう一度お試しください。",
   "businessProfileQrShareFailed": "QRコードを共有できませんでした",
-  "businessProfileQrA11y": "{{url}} のQRコード"
+  "businessProfileQrA11y": "{{url}} のQRコード",
+  "rankPendingPoints": "保留中のポイント {{points}}（確定後に加算）",
+  "rankUsedThisMonth": "今月 {{used}}/{{limit}}"
 }
