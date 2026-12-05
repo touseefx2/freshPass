@@ -27,6 +27,7 @@ import { FanAvatar } from "@/src/components/ambassador/fanParts";
 import { fetchRank, getCachedRank } from "@/src/services/rankService";
 import {
   fetchMyFanProfile,
+  isFanProfileSetUp,
   uploadAccountAvatar,
 } from "@/src/services/fanProfileService";
 import { getApiFieldError } from "@/src/services/afterVisitService";
@@ -61,7 +62,10 @@ export default function MyProfileDetailsScreen() {
   );
 
   const [rank, setRank] = useState<RankData | null>(() => getCachedRank());
+  const userId = useAppSelector((s) => s.user.id);
   const [fan, setFan] = useState<FanProfile | null>(null);
+  // null = not known yet
+  const [fanSetUp, setFanSetUp] = useState<boolean | null>(null);
   const [fanLoading, setFanLoading] = useState(true);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -79,8 +83,11 @@ export default function MyProfileDetailsScreen() {
         })
         .catch((err) => Logger.warn("Profile details rank failed:", err));
       fetchMyFanProfile()
-        .then((data) => {
-          if (active) setFan(data);
+        .then(async (data) => {
+          const setUp = await isFanProfileSetUp(data, userId);
+          if (!active) return;
+          setFan(data);
+          setFanSetUp(setUp);
         })
         .catch((err) => Logger.warn("Profile details fan profile failed:", err))
         .finally(() => {
@@ -89,7 +96,7 @@ export default function MyProfileDetailsScreen() {
       return () => {
         active = false;
       };
-    }, [signedIn]),
+    }, [signedIn, userId]),
   );
 
   const handlePhoto = async (uri: string) => {
@@ -116,8 +123,8 @@ export default function MyProfileDetailsScreen() {
 
   // Not set up yet → straight to setup; otherwise (or unknown) the own
   // fan profile screen, which also offers setup when it is private
-  const isPublic = fan?.is_public === true;
-  const needsSetup = fan != null && !fan.is_public;
+  const isPublic = fan != null && fanSetUp === true;
+  const needsSetup = fan != null && fanSetUp === false;
   const openPublicProfile = () => {
     if (needsSetup) {
       router.push({

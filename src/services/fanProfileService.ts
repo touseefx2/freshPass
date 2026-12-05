@@ -2,6 +2,7 @@ import { ApiService } from "@/src/services/api";
 import { fanProfileEndpoints, userEndpoints } from "@/src/services/endpoints";
 import { prepareImageForUpload } from "@/src/utils/prepareImageForUpload";
 import { resolveApiImageUrl } from "@/src/utils/media";
+import { LocalStorageService } from "@/src/services/storage";
 import type { FeedReel, PageMeta } from "@/src/types/reels";
 import type {
   FanProfile,
@@ -75,6 +76,28 @@ function normalizeListRow(raw: unknown): FanProfile | null {
 
 function profileFrom(response: unknown): FanProfile | null {
   return normalizeFanProfile(asRecord(asRecord(response)?.data)?.profile);
+}
+
+/**
+ * Own public profile counts as set up only once the member agreed to the
+ * privacy consent: the server creates new profiles with is_public true but no
+ * consent. Consent = privacy_consent_at, or the agreement this phone saved on
+ * the setup screen (profiles made before the server sent that date).
+ */
+export async function isFanProfileSetUp(
+  profile: FanProfile,
+  userId: number | string | null | undefined,
+): Promise<boolean> {
+  if (!profile.is_public) return false;
+  if (profile.privacy_consent_at) return true;
+  if (userId == null) return false;
+  try {
+    return (
+      (await LocalStorageService.getItem(`fanProfileConsent:${userId}`)) === "1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** GET /api/fan-profile — creates the profile on first use. */

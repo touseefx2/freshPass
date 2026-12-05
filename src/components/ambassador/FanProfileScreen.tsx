@@ -35,6 +35,7 @@ import {
   fetchFanProfile,
   fetchFanReels,
   fetchMyFanProfile,
+  isFanProfileSetUp,
   followMember,
   unblockMember,
   unfollowMember,
@@ -90,6 +91,8 @@ export default function FanProfileScreen({ username }: { username?: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  // Own profile: public AND privacy consent given (null = not known yet)
+  const [ownSetUp, setOwnSetUp] = useState<boolean | null>(null);
 
   const requestRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -127,13 +130,33 @@ export default function FanProfileScreen({ username }: { username?: string }) {
       try {
         let next: FanProfile;
         if (username) {
-          const view = await fetchFanProfile(username);
-          if (request !== requestRef.current) return;
-          next = view.profile;
-          setIsFollowing(view.is_following);
+          try {
+            const view = await fetchFanProfile(username);
+            if (request !== requestRef.current) return;
+            next = view.profile;
+            setIsFollowing(view.is_following);
+          } catch (err) {
+            // A private profile is 404 even for its owner (e.g. tapping your
+            // own name on a reel before setting up): show your own view
+            if (errorStatus(err) !== 404 || myId == null) throw err;
+            const mine = await fetchMyFanProfile().catch(() => null);
+            if (request !== requestRef.current) return;
+            if (
+              !mine ||
+              mine.username.toLowerCase() !== username.trim().toLowerCase()
+            ) {
+              throw err;
+            }
+            next = mine;
+          }
         } else {
           next = await fetchMyFanProfile();
           if (request !== requestRef.current) return;
+        }
+        if (!username || (myId != null && next.user_id === Number(myId))) {
+          const setUp = await isFanProfileSetUp(next, myId);
+          if (request !== requestRef.current) return;
+          setOwnSetUp(setUp);
         }
         setProfile(next);
         if (next.username) await loadReels(next.username, request);
@@ -162,7 +185,7 @@ export default function FanProfileScreen({ username }: { username?: string }) {
         }
       }
     },
-    [loadReels, t, username],
+    [loadReels, myId, t, username],
   );
 
   // Own profile comes back from the edit screen: show the saved values
@@ -445,7 +468,7 @@ export default function FanProfileScreen({ username }: { username?: string }) {
         ) : null}
       </View>
 
-      {isOwn && !profile.is_public ? (
+      {isOwn && ownSetUp === false ? (
         <View style={styles.setupCard}>
           <View style={styles.setupTop}>
             <View style={styles.setupIcon}>
