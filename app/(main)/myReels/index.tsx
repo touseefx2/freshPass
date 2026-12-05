@@ -26,21 +26,38 @@ import StackHeader from "@/src/components/StackHeader";
 import FlowButton from "@/src/components/reelFlow/flowButton";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import {
-  FeatureRow,
-  LockedFeatureCard,
   SegmentTabs,
   StatusPill,
   type PillTone,
 } from "@/src/components/ambassador/parts";
 import { ReelGridTile, useGridTileWidth } from "@/src/components/ambassador/fanParts";
 import ProPickerSheet, { type PickedPro } from "@/src/components/ambassador/ProPickerSheet";
-import { fetchFanReels, fetchMyFanProfile } from "@/src/services/fanProfileService";
+import LocalVideoPreviewModal from "@/src/components/localVideoPreviewModal";
+import { InfoNote } from "@/src/components/reelFlow/flowParts";
+import { useShareReelForm } from "@/src/components/ambassador/useShareReelForm";
+import {
+  ConsentRow,
+  GreenActionButton,
+  ProSelectRow,
+  ReelPhotoBanner,
+  ReelsPageTitle,
+  UploadProgressCard,
+  UploadReelTile,
+  UploadToFreshPassCard,
+  VideoFileRow,
+} from "@/src/components/ambassador/shareReelParts";
+import {
+  fetchFanReels,
+  fetchMyFanProfile,
+  isFanProfileSetUp,
+} from "@/src/services/fanProfileService";
+import { LocalStorageService } from "@/src/services/storage";
 import {
   fetchSentSharedReels,
   resendSharedReel,
   takeMyReelsSentTabRequest,
 } from "@/src/services/sharedReelService";
-import { fetchRank, getActivityPoints, getCachedRank } from "@/src/services/rankService";
+import { fetchRank, getCachedRank } from "@/src/services/rankService";
 import {
   deleteMemberReel,
   fetchMemberReels,
@@ -51,7 +68,7 @@ import { isRequestCanceled } from "@/src/services/api";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import Logger from "@/src/services/logger";
 import { resolveApiImageUrl } from "@/src/utils/media";
-import { formatPoints, formatRankDate } from "@/src/utils/rankFormat";
+import { formatPoints, formatRankDate, rankName } from "@/src/utils/rankFormat";
 import type { FeedReel } from "@/src/types/reels";
 import type { RankData } from "@/src/types/rank";
 import type { SharedReel, SharedReelStatus } from "@/src/types/sharedReel";
@@ -71,6 +88,13 @@ const STATUS_TONE: Record<SharedReelStatus, PillTone> = {
   accepted: "success",
   declined: "danger",
   expired: "neutral",
+};
+
+const STATUS_LABEL_KEY: Record<SharedReelStatus, string> = {
+  pending: "mrSentStatusPending",
+  accepted: "mrSentStatusPublished",
+  declined: "mrSentStatusDeclined",
+  expired: "mrSentStatusExpired",
 };
 
 const POSTED_TONE: Record<MemberReelStatus, PillTone> = {
@@ -177,6 +201,56 @@ export default function MyReelsScreen() {
   const deletingRef = useRef(false);
   const deleteAlertRef = useRef(false);
 
+  // ── Share a Reel With My Pro, inline (client sample, QA Fix 04) ──
+  const shareForm = useShareReelForm();
+  const [sharePickerVisible, setSharePickerVisible] = useState(false);
+  const [sharePreviewVisible, setSharePreviewVisible] = useState(false);
+  // "Reel Sent!" opens only while this screen is on top
+  const focusedRef = useRef(false);
+  const pendingSentRef = useRef<{ name: string } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      const pending = pendingSentRef.current;
+      if (pending) {
+        pendingSentRef.current = null;
+        router.push({
+          pathname: "/(main)/shareReel",
+          params: { sent: "1", sentName: pending.name, from: "myReels" },
+        } as any);
+      }
+      return () => {
+        focusedRef.current = false;
+      };
+    }, [router]),
+  );
+
+  // ── First feature: offer the public profile once ──
+  const userId = useAppSelector((state) => state.user.id);
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const [fanSetUp, setFanSetUp] = useState<boolean | null>(null);
+  const [offerDismissed, setOfferDismissed] = useState<boolean | null>(null);
+  const offerKey = userId != null ? `firstFeatureOffer:${userId}` : null;
+  useEffect(() => {
+    if (!offerKey) return;
+    let active = true;
+    LocalStorageService.getItem(offerKey)
+      .then((value) => {
+        if (active) setOfferDismissed(value === "1");
+      })
+      .catch(() => {
+        if (active) setOfferDismissed(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [offerKey]);
+  const dismissOffer = useCallback(() => {
+    setOfferDismissed(true);
+    if (offerKey) void LocalStorageService.setItem(offerKey, "1").catch(() => {});
+  }, [offerKey]);
+
   // ── Send again ──
   const [pickerVisible, setPickerVisible] = useState(false);
   const [resendingId, setResendingId] = useState<number | null>(null);
@@ -193,6 +267,9 @@ export default function MyReelsScreen() {
     try {
       const profile = await fetchMyFanProfile();
       if (request !== taggedRequestRef.current) return;
+      void isFanProfileSetUp(profile, userIdRef.current).then((ok) => {
+        if (request === taggedRequestRef.current) setFanSetUp(ok);
+      });
       const name = profile.username?.trim() || null;
       setUsername(name);
       if (!name) {
@@ -565,66 +642,167 @@ export default function MyReelsScreen() {
   const canPublish = canPost ?? rank?.profile.can_publish_reels === true;
   const lockKnown = canPost != null || rank != null;
   const suspended = rank?.profile.is_suspended === true;
-  // Only when GET /api/rank sends points_per_activity (never hard-coded)
-  const earnPoints = getActivityPoints(rank, "featured_in_reel");
+
+  const openSentConfirmation = (proName: string) => {
+    router.push({
+      pathname: "/(main)/shareReel",
+      params: { sent: "1", sentName: proName, from: "myReels" },
+    } as any);
+  };
+  const shareName = shareForm.pro?.title || null;
+  const shareVideo = shareForm.video;
+  const sendInline = async () => {
+    const proName = shareForm.pro?.title ?? "";
+    const ok = await shareForm.send();
+    if (!ok) return;
+    shareForm.reset();
+    setTab("sent");
+    void loadSent("quiet");
+    // Moved to another screen during the upload: confirm when back here
+    if (focusedRef.current) openSentConfirmation(proName);
+    else pendingSentRef.current = { name: proName };
+  };
+  const changeShareVideo = () => {
+    Alert.alert(t("srChangeVideo"), undefined, [
+      { text: t("srChooseFromPhone"), onPress: () => void shareForm.takeVideo("device") },
+      { text: t("srRecordVideo"), onPress: () => void shareForm.takeVideo("camera") },
+      { text: t("cancel"), style: "cancel" },
+    ]);
+  };
+  const ambassadorPoints = rank ? formatPoints(rank.thresholds.ambassador) : null;
+  // Featured once (accepted video or a tagged reel) but no public profile yet
+  const showFeatureOffer =
+    fanSetUp === false &&
+    offerDismissed === false &&
+    (sent.some((s) => s.status === "accepted") || reels.length > 0);
 
   const header = (
     <View style={styles.header}>
-      {/* ── Share a Reel With My Pro ── */}
-      <View style={styles.hero}>
-        <View style={styles.heroTop}>
-          <View style={styles.heroIcon}>
+      <ReelsPageTitle title={t("mrReelsTitle")} sub={t("mrReelsSub")} />
+
+      {showFeatureOffer ? (
+        <View style={styles.offerCard}>
+          <View style={styles.offerTop}>
             <MaterialCommunityIcons
-              name="movie-open-star-outline"
-              size={iconScale(26)}
-              color={theme.goldenBuy}
+              name="star-circle"
+              size={iconScale(30)}
+              color={theme.goldBorder}
+            />
+            <View style={styles.flex}>
+              <Text style={styles.offerTitle}>{t("mrFeatureOfferTitle")}</Text>
+              <Text style={styles.offerText}>{t("mrFeatureOfferText")}</Text>
+            </View>
+          </View>
+          <View style={styles.offerActions}>
+            <FlowButton
+              compact
+              label={t("pdSetUpPublicProfile")}
+              icon="public"
+              onPress={() => {
+                dismissOffer();
+                router.push({
+                  pathname: "/(main)/fanProfile/setup",
+                  params: { mode: "setup" },
+                } as any);
+              }}
+              style={styles.flex}
+            />
+            <FlowButton
+              compact
+              variant="text"
+              label={t("mrFeatureOfferLater")}
+              onPress={dismissOffer}
             />
           </View>
-          <View style={styles.flex}>
-            <Text style={styles.heroTitle}>{t("srShareTitle")}</Text>
-            <Text style={styles.heroText}>{t("mrHeroText")}</Text>
-            {earnPoints != null ? (
-              <Text style={styles.heroEarn}>
-                {t("srEarnPoints", { points: formatPoints(earnPoints) })}
-              </Text>
-            ) : null}
-          </View>
         </View>
-        <FlowButton
-          variant="light"
-          label={t("mrShareVideo")}
-          icon="send"
-          onPress={() =>
-            router.push({
-              pathname: "/(main)/shareReel",
-              params: { from: "myReels" },
-            } as any)
-          }
-        />
+      ) : null}
+
+      {/* ── Share a Reel With My Pro (inline, open to every member) ── */}
+      <View style={styles.shareCard}>
+        <ReelPhotoBanner variant="share" earnPoints={shareForm.earnPoints} />
+        <View style={styles.shareBody}>
+          {shareVideo ? (
+            <>
+              <VideoFileRow
+                video={shareVideo}
+                thumbUri={shareForm.thumbUri}
+                onPreview={() => setSharePreviewVisible(true)}
+                onRemove={shareForm.removeVideo}
+                onChange={changeShareVideo}
+                disabled={shareForm.sending}
+              />
+              <ProSelectRow
+                variant="compact"
+                pro={shareForm.pro}
+                onPress={() => setSharePickerVisible(true)}
+                disabled={shareForm.sending}
+              />
+              <ConsentRow
+                checked={shareForm.permission}
+                onToggle={shareForm.togglePermission}
+                proName={shareName}
+                disabled={shareForm.sending}
+              />
+            </>
+          ) : (
+            <View style={styles.shareRow}>
+              <UploadReelTile
+                maxSeconds={shareForm.maxSeconds}
+                onPress={() => void shareForm.takeVideo("device")}
+                disabled={shareForm.sending}
+              />
+              <ProSelectRow
+                variant="compact"
+                pro={shareForm.pro}
+                onPress={() => setSharePickerVisible(true)}
+                disabled={shareForm.sending}
+              />
+            </View>
+          )}
+          {shareForm.formError ? (
+            <InfoNote tone="error" icon="error-outline" text={shareForm.formError} />
+          ) : null}
+          {shareForm.sending ? (
+            <UploadProgressCard
+              percent={Math.round(Math.max(0, Math.min(1, shareForm.progress)) * 100)}
+              phase={shareForm.phase}
+              onCancel={shareForm.cancelUpload}
+            />
+          ) : (
+            <GreenActionButton
+              label={t("srSendToMyPro")}
+              icon="send-outline"
+              disabled={!shareForm.canSend}
+              onPress={() => void sendInline()}
+            />
+          )}
+        </View>
       </View>
 
-      {/* ── Post a reel (Ambassadors / Affiliates, can_post) ── */}
+      {/* ── Upload Reel to FreshPass: locked until Ambassador approval ── */}
       {lockKnown ? (
-        canPublish ? (
-          <FeatureRow
-            icon="movie-open-plus-outline"
-            title={t("mrPostReelTitle")}
-            text={t("mrPostReelReadyText")}
-            onPress={openPostReel}
-            style={styles.lockCard}
-          />
-        ) : (
-          <LockedFeatureCard
-            title={t("mrPostReelTitle")}
-            text={
-              suspended
+        <UploadToFreshPassCard
+          locked={!canPublish}
+          text={
+            canPublish
+              ? t("mrPostReelReadyText")
+              : suspended
                 ? rank?.profile.suspension_reason || t("mrPostReelSuspended")
-                : t("mrPostReelLockedText")
-            }
-            onPress={() => router.push("/(main)/rank" as any)}
-            style={styles.lockCard}
-          />
-        )
+                : t("mrUploadLockedText")
+          }
+          pillText={
+            canPublish
+              ? t("mrPostReelButton")
+              : ambassadorPoints
+                ? t("mrUnlockAtAmbassador", {
+                    rank: rankName("ambassador"),
+                    points: ambassadorPoints,
+                  })
+                : t("rankLockPostActive")
+          }
+          onPress={canPublish ? openPostReel : () => router.push("/(main)/rank" as any)}
+          style={styles.lockCard}
+        />
       ) : null}
 
       <SegmentTabs<Tab>
@@ -711,6 +889,16 @@ export default function MyReelsScreen() {
           }
           showsVerticalScrollIndicator={false}
         />
+        <ProPickerSheet
+          visible={sharePickerVisible}
+          onClose={() => setSharePickerVisible(false)}
+          onSelect={shareForm.setPro}
+        />
+        <LocalVideoPreviewModal
+          visible={sharePreviewVisible}
+          uri={shareForm.video?.uri ?? null}
+          onClose={() => setSharePreviewVisible(false)}
+        />
       </View>
     );
   }
@@ -778,6 +966,16 @@ export default function MyReelsScreen() {
           }
           showsVerticalScrollIndicator={false}
         />
+        <ProPickerSheet
+          visible={sharePickerVisible}
+          onClose={() => setSharePickerVisible(false)}
+          onSelect={shareForm.setPro}
+        />
+        <LocalVideoPreviewModal
+          visible={sharePreviewVisible}
+          uri={shareForm.video?.uri ?? null}
+          onClose={() => setSharePreviewVisible(false)}
+        />
       </View>
     );
   }
@@ -841,6 +1039,16 @@ export default function MyReelsScreen() {
           />
         }
         showsVerticalScrollIndicator={false}
+      />
+      <ProPickerSheet
+        visible={sharePickerVisible}
+        onClose={() => setSharePickerVisible(false)}
+        onSelect={shareForm.setPro}
+      />
+      <LocalVideoPreviewModal
+        visible={sharePreviewVisible}
+        uri={shareForm.video?.uri ?? null}
+        onClose={() => setSharePreviewVisible(false)}
       />
       <ProPickerSheet
         visible={pickerVisible}
@@ -918,7 +1126,7 @@ const SentVideoCard = React.memo(function SentVideoCard({
               {item.business?.title || t("srYourPro")}
             </Text>
           </View>
-          <StatusPill label={item.status_label} tone={STATUS_TONE[item.status]} />
+          <StatusPill label={t(STATUS_LABEL_KEY[item.status])} tone={STATUS_TONE[item.status]} />
           {sentDate ? (
             <Text style={styles.metaText}>{t("mrSentOn", { date: sentDate })}</Text>
           ) : null}
@@ -1132,6 +1340,54 @@ const createStyles = (theme: Theme) =>
       paddingTop: moderateHeightScale(16),
       paddingBottom: moderateHeightScale(12),
     },
+    shareCard: {
+      marginTop: moderateHeightScale(14),
+      borderRadius: moderateWidthScale(20),
+      backgroundColor: theme.white,
+      borderWidth: 1,
+      borderColor: theme.lightGreen1,
+      overflow: "hidden",
+    },
+    shareBody: {
+      padding: moderateWidthScale(10),
+      gap: moderateHeightScale(10),
+    },
+    shareRow: {
+      flexDirection: "row",
+      alignItems: "stretch",
+      gap: moderateWidthScale(10),
+    },
+    offerCard: {
+      marginTop: moderateHeightScale(14),
+      borderRadius: moderateWidthScale(16),
+      borderWidth: 1,
+      borderColor: theme.goldBorder,
+      backgroundColor: theme.tileGoldCream,
+      padding: moderateWidthScale(14),
+      gap: moderateHeightScale(10),
+    },
+    offerTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+    },
+    offerTitle: {
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    offerText: {
+      marginTop: moderateHeightScale(2),
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    offerActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+    },
     hero: {
       backgroundColor: theme.darkGreen,
       borderRadius: moderateWidthScale(20),
@@ -1174,7 +1430,7 @@ const createStyles = (theme: Theme) =>
       color: theme.goldenBuy,
     },
     lockCard: {
-      marginTop: moderateHeightScale(12),
+      marginTop: moderateHeightScale(14),
     },
     tabs: {
       marginTop: moderateHeightScale(18),

@@ -118,6 +118,9 @@ export default function ChallengeOverviewScreen({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<"failed" | "notFound" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Clock read at each load (a plain Date.now() in render is cached by the
+  // React Compiler, so the spotlight row would never flip to done)
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
 
   const requestRef = useRef(0);
   const overviewRef = useRef<ChallengeOverview | null>(null);
@@ -157,6 +160,7 @@ export default function ChallengeOverviewScreen({
         ]);
         if (request !== requestRef.current) return;
         setOverview(data);
+        setLoadedAt(Date.now());
         if (spot) setSpotlight(spot);
         setError(null);
       } catch (err) {
@@ -331,7 +335,13 @@ export default function ChallengeOverviewScreen({
     >
       <HeroCard challenge={challenge} step={step} styles={styles} theme={theme} />
 
-      <Timeline challenge={challenge} step={step} styles={styles} theme={theme} />
+      <Timeline
+        challenge={challenge}
+        step={step}
+        now={loadedAt}
+        styles={styles}
+        theme={theme}
+      />
 
       {isCurrent && spotlight.length > 0 ? (
         <>
@@ -436,6 +446,8 @@ function HeroCard({
   theme: Theme;
 }) {
   const { t } = useTranslation();
+  // Customers vote, pros enter (QA Fix 08)
+  const isCustomer = useAppSelector((st) => st.user.userRole === "customer");
   const week = weekLabel(challenge, t);
   const statusLabel = challengeStatusLabel(challenge);
   const votingOpens = formatChallengeTime(challenge.voting_opens_at);
@@ -445,7 +457,7 @@ function HeroCard({
   let nowText: string;
   let nowSub: string | null = null;
   if (challenge.accepts_votes) {
-    nowText = t("wcNowVoting");
+    nowText = isCustomer ? t("wcNowVoting") : t("wcNowVotingPro");
     nowSub = votingCloses ? t("wcVotingClosesAt", { time: votingCloses }) : null;
   } else if (challenge.accepts_entries) {
     nowText = votingOpens
@@ -549,11 +561,14 @@ function HeroCard({
 function Timeline({
   challenge,
   step,
+  now,
   styles,
   theme,
 }: {
   challenge: Challenge;
   step: number;
+  /** When the data was loaded (refreshed on focus / pull / vote) */
+  now: number;
   styles: Styles;
   theme: Theme;
 }) {
@@ -567,6 +582,13 @@ function Timeline({
     { key: "closes", label: t("wcTimelineVotingCloses"), iso: challenge.voting_closes_at },
     { key: "winners", label: t("wcTimelineWinners"), iso: challenge.winners_announce_at },
   ];
+  // Sunday spotlight (QA Fix 08), when the server has a time for it
+  const spotlightAt = challenge.spotlight_starts_at;
+  const spotlightTime = spotlightAt ? new Date(spotlightAt).getTime() : NaN;
+  const spotlightStarted = Number.isFinite(spotlightTime) && now >= spotlightTime;
+  if (spotlightAt) {
+    rows.push({ key: "spotlight", label: t("wcTimelineSpotlight"), iso: spotlightAt });
+  }
 
   return (
     <>
@@ -575,9 +597,13 @@ function Timeline({
       </Text>
       <FlowCard style={styles.timelineCard}>
         {rows.map((row, index) => {
-          // Completed: every step done, the last one included
-          const done = effStep > index || (step >= 3 && index === 3);
-          const current = !done && effStep === index;
+          // Completed: every step done, the winners included; the spotlight
+          // is next until it starts
+          const isSpotlight = row.key === "spotlight";
+          const done = isSpotlight
+            ? step >= 3 && spotlightStarted
+            : effStep > index || (step >= 3 && index === 3);
+          const current = isSpotlight ? step >= 3 && !spotlightStarted : !done && effStep === index;
           const last = index === rows.length - 1;
           const time = formatChallengeTime(row.iso) || t("wcTimeTbc");
           return (

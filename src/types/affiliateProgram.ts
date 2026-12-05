@@ -96,6 +96,8 @@ export type AffiliateApplication = {
   affiliate: AffiliateApplicant | null;
   reel_reuse_requested: boolean;
   reel: AffiliateReelPreview | null;
+  /** The affiliate's promotion plan (QA Fix 09; null until the server sends it) */
+  promotion_plan: string | null;
   tracking_link: AffiliateTrackingLink | null;
 };
 
@@ -110,6 +112,8 @@ export type ApplyAffiliateBody = {
   /** Optional: true → reel_id must be one of the pro's published reels */
   reuse_reel?: boolean;
   reel_id?: number;
+  /** How the member will promote it; sent only when non-empty */
+  promotion_plan?: string;
 };
 
 /** POST /api/affiliate/clicks/{code} → open this product */

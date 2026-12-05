@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { ApiService } from "@/src/services/api";
 import { sharedReelEndpoints } from "@/src/services/endpoints";
+import { LocalStorageService } from "@/src/services/storage";
 import {
   prepareSharedVideo,
   uploadVideoMultipart,
@@ -118,6 +119,10 @@ function readPage(
     .map(normalizeSharedReel)
     .filter((x): x is SharedReel => x != null);
   const meta = asRecord(d.pagination) ?? asRecord(d.meta);
+  // Limits, once the server sends them (asked for 12-05): remember the length
+  const limits = asRecord(d.limits) ?? d;
+  const maxSeconds = toNumOrNull(limits.max_seconds);
+  if (maxSeconds != null && maxSeconds > 0) rememberSharedReelMaxSeconds(maxSeconds);
   return {
     items,
     pendingCount:
@@ -136,6 +141,79 @@ function readPage(
 }
 
 export type SendSharedReelPhase = "preparing" | "uploading";
+
+// ── Length limit for the soft check before upload ──
+// The guide's default is 60 s and the admin can change it. The server's 422
+// is final: the app learns the number from that message (or from `limits`
+// once the server sends them) and keeps it on this phone.
+const DEFAULT_SHARED_REEL_MAX_SECONDS = 60;
+const MAX_SECONDS_KEY = "sharedReelMaxSeconds";
+const lengthLimit: { seconds: number; loaded: boolean; changed: boolean } = {
+  seconds: DEFAULT_SHARED_REEL_MAX_SECONDS,
+  loaded: false,
+  // Set this app run (server limits or a 422): never overwritten by storage
+  changed: false,
+};
+
+/** Longest video a member can send (seconds), as last known. */
+export function getSharedReelMaxSeconds(): number {
+  return lengthLimit.seconds;
+}
+
+/** Reads the limit the server last sent, once per app run. */
+export async function loadSharedReelMaxSeconds(): Promise<number> {
+  if (!lengthLimit.loaded) {
+    try {
+      const saved = Number(await LocalStorageService.getItem(MAX_SECONDS_KEY));
+      if (!lengthLimit.changed && Number.isFinite(saved) && saved > 0) {
+        lengthLimit.seconds = saved;
+      }
+    } catch {
+      // keep the default
+    } finally {
+      lengthLimit.loaded = true;
+    }
+  }
+  return lengthLimit.seconds;
+}
+
+/** Server `limits.max_seconds`: the real value (up or down), kept on the phone. */
+export function rememberSharedReelMaxSeconds(seconds: number): void {
+  const n = Math.round(seconds);
+  if (!(n > 0)) return;
+  lengthLimit.seconds = n;
+  lengthLimit.changed = true;
+  void LocalStorageService.setItem(MAX_SECONDS_KEY, String(n)).catch(() => {});
+}
+
+/**
+ * Limit read from a 422 message: this app run only (not saved), so a limit
+ * the admin raises later is never blocked on the phone after a restart.
+ */
+export function learnSharedReelMaxSeconds(seconds: number): void {
+  const n = Math.round(seconds);
+  if (!(n > 0)) return;
+  lengthLimit.seconds = n;
+  lengthLimit.changed = true;
+}
+
+/**
+ * Maximum from a duration_seconds error, only when it is a maximum rule:
+ * "must not be greater than 45" / "45 seconds or shorter" / "between 3 and 60"
+ * → 45 / 45 / 60. A minimum ("at least 3 seconds") gives null.
+ */
+export function secondsFromLengthError(message: string | null): number | null {
+  if (!message) return null;
+  if (
+    !/(greater|more than|exceed|at most|maximum|\bmax\b|up to|shorter|or less|longer than|between)/i.test(
+      message,
+    )
+  ) {
+    return null;
+  }
+  const numbers = (message.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0);
+  return numbers.length ? Math.max(...numbers) : null;
+}
 
 /**
  * POST /api/shared-reels (multipart). Compresses like reels do, then uploads.

@@ -24,7 +24,7 @@ import {
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
-import { FanRankBadge, FeatureRow, formatCount } from "@/src/components/ambassador/parts";
+import { FeatureRow, formatCount } from "@/src/components/ambassador/parts";
 import {
   FanAvatar,
   ReelGridTile,
@@ -49,6 +49,8 @@ import type { FeedReel } from "@/src/types/reels";
 const SIDE = moderateWidthScale(16);
 const GAP = moderateWidthScale(6);
 const PER_PAGE = 12;
+// Client sample p16: tiles a little taller than wide
+const GRID_TILE_RATIO = 0.82;
 
 const errorStatus = (err: unknown): number | undefined =>
   (err as { status?: number } | null)?.status;
@@ -64,7 +66,7 @@ const errorMessage = (err: unknown): string | null => {
  * that username is the signed-in member.
  */
 export default function FanProfileScreen({ username }: { username?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
   const theme = colors as Theme;
@@ -93,6 +95,9 @@ export default function FanProfileScreen({ username }: { username?: string }) {
   const [followBusy, setFollowBusy] = useState(false);
   // Own profile: public AND privacy consent given (null = not known yet)
   const [ownSetUp, setOwnSetUp] = useState<boolean | null>(null);
+  // Someone else's profile: does the viewer have a public profile to follow with
+  const [viewerSetUp, setViewerSetUp] = useState<boolean | null>(null);
+  const [tab, setTab] = useState<"reels" | "about">("reels");
 
   const requestRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -195,6 +200,32 @@ export default function FanProfileScreen({ username }: { username?: string }) {
     }, [load]),
   );
 
+  // Client rule (QA Fix 05): only members with a public profile follow others.
+  // Checked again on focus (they may come back from setting it up).
+  useFocusEffect(
+    useCallback(() => {
+      if (!username || !signedIn) return;
+      let active = true;
+      fetchMyFanProfile()
+        .then((mine) => {
+          if (mine.username.toLowerCase() === username.trim().toLowerCase()) {
+            return null;
+          }
+          return isFanProfileSetUp(mine, myId);
+        })
+        .then((setUp) => {
+          if (active && setUp != null) setViewerSetUp(setUp);
+        })
+        .catch((err) => {
+          // Unknown: let the server decide on Follow
+          if (!isRequestCanceled(err)) Logger.warn("Own fan profile check failed:", err);
+        });
+      return () => {
+        active = false;
+      };
+    }, [myId, signedIn, username]),
+  );
+
   const loadMore = useCallback(async () => {
     const current = profileRef.current;
     if (!current || !hasMore || !cursor || loadingMoreRef.current) return;
@@ -222,6 +253,20 @@ export default function FanProfileScreen({ username }: { username?: string }) {
     const current = profileRef.current;
     if (!current || followBusy) return;
     const wasFollowing = isFollowing;
+    if (!wasFollowing && viewerSetUp === false) {
+      Alert.alert(t("fanFollowNeedsProfileTitle"), t("fanFollowNeedsProfileText"), [
+        { text: t("cancel"), style: "cancel" },
+        {
+          text: t("fanSetUpPublic"),
+          onPress: () =>
+            router.push({
+              pathname: "/(main)/fanProfile/setup",
+              params: { mode: "setup" },
+            } as any),
+        },
+      ]);
+      return;
+    }
     setFollowBusy(true);
     // Optimistic: flip the button and the follower count
     setIsFollowing(!wasFollowing);
@@ -254,7 +299,7 @@ export default function FanProfileScreen({ username }: { username?: string }) {
     } finally {
       setFollowBusy(false);
     }
-  }, [followBusy, isFollowing, t]);
+  }, [followBusy, isFollowing, router, t, viewerSetUp]);
 
   const doBlock = useCallback(async () => {
     const current = profileRef.current;
@@ -400,32 +445,98 @@ export default function FanProfileScreen({ username }: { username?: string }) {
     );
   };
 
+  const badgeLabel = profile.rank?.badge ? profile.rank.badge_label : null;
+  const memberSince = profile.created_at
+    ? (() => {
+        const d = new Date(profile.created_at);
+        return Number.isNaN(d.getTime())
+          ? null
+          : d.toLocaleDateString(i18n.language, { month: "long", year: "numeric" });
+      })()
+    : null;
+
+  const tabButton = (
+    key: "reels" | "picks" | "about",
+    icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"],
+    label: string,
+  ) => {
+    const locked = key === "picks";
+    const active = !locked && tab === key;
+    return (
+      <TouchableOpacity
+        key={key}
+        activeOpacity={0.8}
+        disabled={locked}
+        onPress={() => setTab(key as "reels" | "about")}
+        style={[styles.tab, active && styles.tabActive]}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active, disabled: locked }}
+        accessibilityLabel={locked ? `${label}, ${t("comingSoon")}` : label}
+      >
+        <MaterialCommunityIcons
+          name={icon}
+          size={iconScale(18)}
+          color={locked ? theme.textMuted : theme.darkGreen}
+        />
+        <View style={styles.tabTextWrap}>
+          <View style={styles.tabLabelRow}>
+            <Text
+              style={[styles.tabText, locked && styles.tabTextLocked, active && styles.tabTextActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {label}
+            </Text>
+            {locked ? (
+              <MaterialCommunityIcons name="lock" size={iconScale(12)} color={theme.textMuted} />
+            ) : null}
+          </View>
+          {locked ? (
+            <Text
+              style={styles.tabSoon}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              ({t("comingSoon")})
+            </Text>
+          ) : null}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   const header = (
     <View style={styles.header}>
-      <View style={styles.profileCard}>
-        <FanAvatar uri={profile.photo_url} name={name} size={moderateWidthScale(92)} ring />
+      <View style={styles.hero}>
+        <FanAvatar uri={profile.photo_url} name={name} size={moderateWidthScale(120)} ring />
         <Text style={styles.name} numberOfLines={2}>
           {name}
         </Text>
         {profile.username ? <Text style={styles.username}>@{profile.username}</Text> : null}
-        <FanRankBadge rank={profile.rank} style={styles.badge} />
-        {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
-
-        <View style={styles.stats}>
-          {stat(reelsCount, t("fanStatReels"))}
-          <View style={styles.statDivider} />
-          {stat(
-            profile.followers_count,
-            t("fanStatFollowers"),
-            isOwn ? () => goConnections("followers") : undefined,
-          )}
-          <View style={styles.statDivider} />
-          {stat(
-            profile.following_count,
-            t("fanStatFollowing"),
-            isOwn ? () => goConnections("following") : undefined,
-          )}
-        </View>
+        {badgeLabel ? (
+          <View style={styles.heroBadge} accessible accessibilityLabel={badgeLabel}>
+            <MaterialCommunityIcons
+              name="medal-outline"
+              size={iconScale(16)}
+              color={theme.white}
+            />
+            <Text style={styles.heroBadgeText} numberOfLines={1}>
+              {badgeLabel}
+            </Text>
+          </View>
+        ) : null}
+        {profile.bio ? (
+          <View style={styles.bioRow}>
+            <MaterialCommunityIcons
+              name="star-four-points-outline"
+              size={iconScale(15)}
+              color={theme.darkGreen}
+            />
+            <Text style={styles.bio}>{profile.bio}</Text>
+          </View>
+        ) : null}
 
         {isOwn ? (
           <TouchableOpacity
@@ -447,8 +558,8 @@ export default function FanProfileScreen({ username }: { username?: string }) {
             accessibilityState={{ selected: isFollowing, busy: followBusy }}
           >
             <MaterialCommunityIcons
-              name={isFollowing ? "account-check" : "account-plus"}
-              size={iconScale(18)}
+              name={isFollowing ? "account-check-outline" : "account-plus-outline"}
+              size={iconScale(20)}
               color={isFollowing ? theme.darkGreen : theme.white}
             />
             <Text style={[styles.followText, isFollowing && styles.followingText]}>
@@ -466,6 +577,23 @@ export default function FanProfileScreen({ username }: { username?: string }) {
             <Text style={[styles.outlineButtonText, { color: theme.red }]}>{t("fanBlockedButton")}</Text>
           </TouchableOpacity>
         ) : null}
+      </View>
+
+      {/* Client sample order: Followers | Following | Reels */}
+      <View style={styles.stats}>
+        {stat(
+          profile.followers_count,
+          t("fanStatFollowers"),
+          isOwn ? () => goConnections("followers") : undefined,
+        )}
+        <View style={styles.statDivider} />
+        {stat(
+          profile.following_count,
+          t("fanStatFollowing"),
+          isOwn ? () => goConnections("following") : undefined,
+        )}
+        <View style={styles.statDivider} />
+        {stat(reelsCount, t("fanStatReels"))}
       </View>
 
       {isOwn && ownSetUp === false ? (
@@ -500,9 +628,31 @@ export default function FanProfileScreen({ username }: { username?: string }) {
         />
       ) : null}
 
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {t("fanReelsTitle")}
-      </Text>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {tabButton("reels", "play-circle-outline", t("fanTabReels"))}
+        {tabButton("picks", "shopping-outline", t("fanTabProductPicks"))}
+        {tabButton("about", "information-outline", t("fanTabAbout"))}
+      </View>
+    </View>
+  );
+
+  const about = (
+    <View style={styles.aboutCard}>
+      <Text style={styles.aboutLabel}>{t("fanBio")}</Text>
+      <Text style={styles.aboutText}>{profile.bio || t("fanAboutNoBio")}</Text>
+      {memberSince ? (
+        <>
+          <View style={styles.aboutDivider} />
+          <View style={styles.aboutRow}>
+            <MaterialCommunityIcons
+              name="calendar-month-outline"
+              size={iconScale(18)}
+              color={theme.darkGreen}
+            />
+            <Text style={styles.aboutText}>{t("fanMemberSince", { date: memberSince })}</Text>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 
@@ -512,31 +662,38 @@ export default function FanProfileScreen({ username }: { username?: string }) {
         title={title}
         rightIcon={
           showMenu ? (
-            <MaterialCommunityIcons name="dots-horizontal" size={iconScale(24)} color={theme.white} />
+            <MaterialCommunityIcons name="dots-vertical" size={iconScale(24)} color={theme.white} />
           ) : undefined
         }
         onRightPress={showMenu ? openMenu : undefined}
         rightAccessibilityLabel={t("fanMoreOptions")}
       />
       <FlatList
-        data={reels}
+        data={tab === "reels" ? reels : []}
         keyExtractor={(item) => String(item.id)}
         numColumns={3}
         columnWrapperStyle={styles.column}
         renderItem={({ item }) => (
-          <ReelGridTile reel={item} width={tileWidth} onPress={() => openReel(item)} />
+          <ReelGridTile
+            reel={item}
+            width={tileWidth}
+            aspectRatio={GRID_TILE_RATIO}
+            onPress={() => openReel(item)}
+          />
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={
+          tab === "about" ? about : (
           <View style={styles.emptyReels}>
             <MaterialCommunityIcons name="movie-open-outline" size={iconScale(30)} color={theme.lightGreen} />
             <Text style={styles.emptyText}>
               {isOwn ? t("fanNoReelsOwn") : t("fanNoReels")}
             </Text>
           </View>
+          )
         }
         ListFooterComponent={
-          loadingMore ? (
+          loadingMore && tab === "reels" ? (
             <ActivityIndicator style={styles.footer} size="small" color={theme.darkGreen} />
           ) : null
         }
@@ -544,7 +701,9 @@ export default function FanProfileScreen({ username }: { username?: string }) {
           paddingHorizontal: SIDE,
           paddingBottom: insets.bottom + moderateHeightScale(24),
         }}
-        onEndReached={() => void loadMore()}
+        onEndReached={() => {
+          if (tab === "reels") void loadMore();
+        }}
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
@@ -570,51 +729,62 @@ const createStyles = (theme: Theme) =>
     header: {
       paddingTop: moderateHeightScale(16),
     },
-    profileCard: {
+    // Client sample p16: flat page, no card
+    hero: {
       alignItems: "center",
-      backgroundColor: theme.white,
-      borderRadius: moderateWidthScale(22),
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
-      paddingHorizontal: moderateWidthScale(18),
-      paddingTop: moderateHeightScale(20),
-      paddingBottom: moderateHeightScale(18),
+      paddingHorizontal: moderateWidthScale(8),
     },
     name: {
       marginTop: moderateHeightScale(12),
-      fontSize: fontSize.size20,
+      fontSize: fontSize.size24,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       textAlign: "center",
     },
     username: {
       marginTop: moderateHeightScale(2),
-      fontSize: fontSize.size14,
+      fontSize: fontSize.size13,
       fontFamily: fonts.fontMedium,
-      color: theme.lightGreen,
+      color: theme.textMuted,
     },
-    badge: {
-      alignSelf: "center",
-      marginTop: moderateHeightScale(8),
+    heroBadge: {
+      marginTop: moderateHeightScale(10),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(6),
+      maxWidth: "100%",
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(6),
+      borderRadius: 999,
+      backgroundColor: theme.goldBorder,
+    },
+    heroBadgeText: {
+      flexShrink: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    bioRow: {
+      marginTop: moderateHeightScale(10),
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "center",
+      gap: moderateWidthScale(6),
+      paddingHorizontal: moderateWidthScale(12),
     },
     bio: {
-      marginTop: moderateHeightScale(10),
+      flexShrink: 1,
       fontSize: fontSize.size14,
       lineHeight: fontSize.size14 * 1.45,
-      fontFamily: fonts.fontRegular,
-      color: theme.textMuted,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
       textAlign: "center",
     },
     stats: {
       flexDirection: "row",
       alignItems: "center",
       alignSelf: "stretch",
-      marginTop: moderateHeightScale(16),
-      paddingVertical: moderateHeightScale(10),
-      borderRadius: moderateWidthScale(14),
-      backgroundColor: theme.surfaceRaised,
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
+      marginTop: moderateHeightScale(18),
     },
     stat: {
       flex: 1,
@@ -624,25 +794,26 @@ const createStyles = (theme: Theme) =>
     },
     statDivider: {
       width: 1,
-      height: heightScale(28),
+      height: heightScale(34),
       backgroundColor: theme.borderNormal,
     },
     statValue: {
-      fontSize: fontSize.size18,
+      fontSize: fontSize.size20,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       fontVariant: ["tabular-nums"],
     },
     statLabel: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
     },
     followButton: {
       marginTop: moderateHeightScale(16),
       alignSelf: "stretch",
+      marginHorizontal: moderateWidthScale(28),
       minHeight: heightScale(48),
-      borderRadius: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(12),
       backgroundColor: theme.darkGreen,
       flexDirection: "row",
       alignItems: "center",
@@ -655,7 +826,7 @@ const createStyles = (theme: Theme) =>
       borderColor: theme.darkGreen,
     },
     followText: {
-      fontSize: fontSize.size15,
+      fontSize: fontSize.size16,
       fontFamily: fonts.fontBold,
       color: theme.white,
     },
@@ -665,8 +836,9 @@ const createStyles = (theme: Theme) =>
     outlineButton: {
       marginTop: moderateHeightScale(16),
       alignSelf: "stretch",
+      marginHorizontal: moderateWidthScale(28),
       minHeight: heightScale(46),
-      borderRadius: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(12),
       borderWidth: 1.5,
       borderColor: theme.darkGreen,
       flexDirection: "row",
@@ -678,6 +850,86 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
+    },
+    // ── Reels | Product Picks | About
+    tabs: {
+      marginTop: moderateHeightScale(18),
+      marginBottom: moderateHeightScale(12),
+      marginHorizontal: -SIDE,
+      flexDirection: "row",
+      borderBottomWidth: 1,
+      borderBottomColor: theme.borderNormal,
+    },
+    tab: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(6),
+      minHeight: heightScale(48),
+      paddingHorizontal: moderateWidthScale(4),
+      borderBottomWidth: 3,
+      borderBottomColor: "transparent",
+      marginBottom: -1,
+    },
+    tabActive: {
+      borderBottomColor: theme.darkGreen,
+    },
+    tabTextWrap: {
+      flexShrink: 1,
+      alignItems: "center",
+    },
+    tabLabelRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(3),
+    },
+    tabText: {
+      flexShrink: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    tabTextActive: {
+      fontFamily: fonts.fontBold,
+    },
+    tabTextLocked: {
+      color: theme.textMuted,
+    },
+    tabSoon: {
+      fontSize: fontSize.size10,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    aboutCard: {
+      padding: moderateWidthScale(16),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      gap: moderateHeightScale(6),
+    },
+    aboutLabel: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    aboutText: {
+      flexShrink: 1,
+      fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.45,
+      fontFamily: fonts.fontRegular,
+      color: theme.textMuted,
+    },
+    aboutDivider: {
+      height: 1,
+      marginVertical: moderateHeightScale(6),
+      backgroundColor: theme.borderNormal,
+    },
+    aboutRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
     },
     setupCard: {
       marginTop: moderateHeightScale(14),
@@ -729,13 +981,6 @@ const createStyles = (theme: Theme) =>
     },
     blockedRow: {
       marginTop: moderateHeightScale(14),
-    },
-    sectionTitle: {
-      marginTop: moderateHeightScale(22),
-      marginBottom: moderateHeightScale(10),
-      fontSize: fontSize.size17,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
     },
     column: {
       gap: GAP,

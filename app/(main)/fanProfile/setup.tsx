@@ -9,8 +9,11 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
+  type TextInputProps,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -27,12 +30,9 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
-import FlowButton from "@/src/components/reelFlow/flowButton";
-import { FlowCard, InfoNote } from "@/src/components/reelFlow/flowParts";
-import {
-  FlowTextField,
-  ToggleRow,
-} from "@/src/components/reelFlow/detailsFields";
+import { InfoNote } from "@/src/components/reelFlow/flowParts";
+import { ToggleRow } from "@/src/components/reelFlow/detailsFields";
+import { GreenActionButton } from "@/src/components/ambassador/shareReelParts";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import ImagePickerModal from "@/src/components/imagePickerModal";
 import { FanRankBadge, formatCount } from "@/src/components/ambassador/parts";
@@ -269,6 +269,20 @@ export default function FanProfileSetupScreen() {
   }
 
   const previewName = displayName.trim() || trimmedUsername;
+  // Tick = the server already holds this username for this member
+  const usernameConfirmed =
+    !!trimmedUsername &&
+    !localUsernameError &&
+    !usernameError &&
+    trimmedUsername.toLowerCase() === profile.username.toLowerCase();
+  const shownUsernameError =
+    usernameError || (trimmedUsername ? localUsernameError : null);
+  const reelsCount = profile.reels_count ?? previewReels.length;
+  const saveLabel = isSetup
+    ? t("fanCreatePublic")
+    : isPublic
+      ? t("fanSavePublic")
+      : t("fanSave");
 
   return (
     <View style={styles.container}>
@@ -283,79 +297,167 @@ export default function FanProfileSetupScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Photo ── */}
+        <Text style={styles.intro}>{t("fanSetupSub")}</Text>
+
+        {/* ── Photo (client sample: camera badge on the photo) ── */}
         <View style={styles.photoBlock}>
-          <View>
-            <FanAvatar
-              uri={accountPhoto}
-              name={previewName || "?"}
-              size={moderateWidthScale(96)}
-              ring
-            />
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setPickerVisible(true)}
+            disabled={photoBusy}
+            accessibilityRole="button"
+            accessibilityLabel={accountPhoto ? t("fanChangePhotoTitle") : t("fanAddPhoto")}
+          >
+            {accountPhoto ? (
+              <FanAvatar
+                uri={accountPhoto}
+                name={previewName || "?"}
+                size={moderateWidthScale(112)}
+                ring
+              />
+            ) : (
+              <View style={styles.photoEmpty}>
+                <MaterialCommunityIcons
+                  name="account"
+                  size={iconScale(72)}
+                  color={theme.white}
+                />
+              </View>
+            )}
             {photoBusy ? (
               <View style={styles.photoBusy}>
                 <ActivityIndicator color={theme.white} />
               </View>
             ) : null}
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setPickerVisible(true)}
-            disabled={photoBusy}
-            style={styles.photoButton}
-            accessibilityRole="button"
-          >
-            <MaterialCommunityIcons
-              name="camera-outline"
-              size={iconScale(18)}
-              color={theme.darkGreen}
-            />
-            <Text style={styles.photoButtonText}>{t("fanChangePhoto")}</Text>
+            <View style={styles.cameraBadge} pointerEvents="none">
+              <MaterialCommunityIcons
+                name="camera"
+                size={iconScale(18)}
+                color={theme.white}
+              />
+            </View>
           </TouchableOpacity>
+          <Text style={styles.photoLabel}>
+            {accountPhoto ? t("fanChangePhotoTitle") : t("fanAddPhoto")}
+          </Text>
           <Text style={styles.photoNote}>{t("fanPhotoNote")}</Text>
         </View>
 
         {/* ── Fields ── */}
         <View onLayout={(e) => (usernameYRef.current = e.nativeEvent.layout.y)}>
-          <FlowTextField
+          <FieldRow
+            icon="at"
             label={t("fanUsername")}
-            required
-            prefix="@"
-            maxCount={FAN_USERNAME_MAX}
             value={username}
             onChangeText={(text) => {
-              setUsername(text.replace(/\s/g, ""));
+              // "@" is not part of the username (the placeholder shows one)
+              setUsername(text.replace(/\s/g, "").replace(/^@+/, ""));
               setUsernameError(null);
             }}
+            placeholder={t("fanUsernamePh")}
+            maxLength={FAN_USERNAME_MAX}
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="username"
-            helper={t("fanUsernameHelper", {
-              min: FAN_USERNAME_MIN,
-              max: FAN_USERNAME_MAX,
-            })}
-            error={usernameError}
-            containerStyle={styles.field}
+            right={
+              usernameConfirmed ? (
+                <MaterialCommunityIcons
+                  name="check"
+                  size={iconScale(22)}
+                  color={theme.successGreen}
+                />
+              ) : null
+            }
+            error={!!shownUsernameError}
+            styles={styles}
+            theme={theme}
           />
+          {shownUsernameError ? (
+            <Text style={styles.fieldError}>{shownUsernameError}</Text>
+          ) : null}
         </View>
-        <FlowTextField
+        <FieldRow
+          icon="account-outline"
           label={t("fanDisplayName")}
-          maxCount={FAN_DISPLAY_NAME_MAX}
           value={displayName}
           onChangeText={setDisplayName}
-          containerStyle={styles.field}
+          placeholder={t("fanDisplayNamePh")}
+          maxLength={FAN_DISPLAY_NAME_MAX}
+          styles={styles}
+          theme={theme}
         />
-        <FlowTextField
+        <FieldRow
+          icon="pencil-outline"
           label={t("fanBio")}
-          maxCount={FAN_BIO_MAX}
-          multiline
           value={bio}
           onChangeText={setBio}
-          placeholder={t("fanBioPlaceholder")}
-          containerStyle={styles.field}
+          placeholder={t("fanBioPh")}
+          maxLength={FAN_BIO_MAX}
+          multiline
+          counter={`${bio.length} / ${FAN_BIO_MAX}`}
+          styles={styles}
+          theme={theme}
         />
 
-        {/* ── Public + consent ── */}
+        {/* ── Preview ── */}
+        <Text style={styles.sectionTitle}>{t("fanProfilePreview")}</Text>
+        <View style={styles.preview}>
+          <View style={styles.previewTop}>
+            {accountPhoto ? (
+              <FanAvatar
+                uri={accountPhoto}
+                name={previewName || "?"}
+                size={moderateWidthScale(44)}
+              />
+            ) : (
+              <View style={styles.previewEmptyAvatar}>
+                <MaterialCommunityIcons
+                  name="account"
+                  size={iconScale(28)}
+                  color={theme.white}
+                />
+              </View>
+            )}
+            <View style={styles.previewNameCol}>
+              <Text style={styles.previewUser} numberOfLines={1}>
+                {trimmedUsername ? `@${trimmedUsername}` : t("fanUsername")}
+              </Text>
+              <Text style={styles.previewName} numberOfLines={1}>
+                {displayName.trim() || t("fanReelsCount", { count: reelsCount })}
+              </Text>
+            </View>
+            {[
+              { v: reelsCount, l: t("fanStatReels") },
+              { v: profile.followers_count, l: t("fanStatFollowers") },
+              { v: profile.following_count, l: t("fanStatFollowing") },
+            ].map((stat, i) => (
+              <React.Fragment key={stat.l}>
+                {i > 0 ? <View style={styles.previewDivider} /> : null}
+                <View style={styles.previewStat}>
+                  <Text style={styles.previewStatValue}>{formatCount(stat.v)}</Text>
+                  <Text
+                    style={styles.previewStatLabel}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                  >
+                    {stat.l}
+                  </Text>
+                </View>
+              </React.Fragment>
+            ))}
+          </View>
+          <FanRankBadge rank={profile.rank} small style={styles.previewBadge} />
+          {previewReels.length > 0 ? (
+            <View style={styles.previewReels}>
+              {previewReels.map((reel) => (
+                <ReelGridTile key={reel.id} reel={reel} width={previewTile} aspectRatio={1} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        {/* ── Public + consent (client note: a clear opt-in before going public) ── */}
         <View style={styles.field}>
           <ToggleRow
             title={t("fanPublicToggle")}
@@ -391,76 +493,6 @@ export default function FanProfileSetupScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {/* ── Preview ── */}
-        <Text style={styles.sectionTitle}>{t("fanPreview")}</Text>
-        <FlowCard style={styles.preview}>
-          <View style={styles.previewTop}>
-            <FanAvatar
-              uri={accountPhoto}
-              name={previewName || "?"}
-              size={moderateWidthScale(56)}
-              ring
-            />
-            <View style={styles.flex}>
-              <Text style={styles.previewName} numberOfLines={1}>
-                {previewName || "—"}
-              </Text>
-              {trimmedUsername ? (
-                <Text style={styles.previewUser} numberOfLines={1}>
-                  @{trimmedUsername}
-                </Text>
-              ) : null}
-              <FanRankBadge
-                rank={profile.rank}
-                small
-                style={styles.previewBadge}
-              />
-            </View>
-            <View
-              style={[styles.visibility, isPublic ? styles.visibilityOn : null]}
-            >
-              <MaterialCommunityIcons
-                name={isPublic ? "earth" : "lock-outline"}
-                size={iconScale(12)}
-                color={isPublic ? theme.successGreen : theme.lightGreen}
-              />
-              <Text
-                style={[
-                  styles.visibilityText,
-                  isPublic && { color: theme.successGreen },
-                ]}
-              >
-                {isPublic ? t("fanPublic") : t("fanPrivate")}
-              </Text>
-            </View>
-          </View>
-          {bio.trim() ? (
-            <Text style={styles.previewBio}>{bio.trim()}</Text>
-          ) : null}
-          <View style={styles.previewStats}>
-            {[
-              {
-                v: profile.reels_count ?? previewReels.length,
-                l: t("fanStatReels"),
-              },
-              { v: profile.followers_count, l: t("fanStatFollowers") },
-              { v: profile.following_count, l: t("fanStatFollowing") },
-            ].map((s) => (
-              <View key={s.l} style={styles.previewStat}>
-                <Text style={styles.previewStatValue}>{formatCount(s.v)}</Text>
-                <Text style={styles.previewStatLabel}>{s.l}</Text>
-              </View>
-            ))}
-          </View>
-          {previewReels.length > 0 ? (
-            <View style={styles.previewReels}>
-              {previewReels.map((reel) => (
-                <ReelGridTile key={reel.id} reel={reel} width={previewTile} />
-              ))}
-            </View>
-          ) : null}
-        </FlowCard>
-
         {formError ? (
           <InfoNote
             tone="error"
@@ -470,14 +502,14 @@ export default function FanProfileSetupScreen() {
           />
         ) : null}
 
-        <FlowButton
-          label={isSetup ? t("fanSaveAndPublish") : t("fanSave")}
-          icon="check"
-          loading={saving}
-          disabled={!canSave}
-          onPress={() => void handleSave()}
-          style={styles.save}
-        />
+        <View style={styles.save}>
+          <GreenActionButton
+            label={saveLabel}
+            loading={saving}
+            disabled={!canSave && !saving}
+            onPress={() => void handleSave()}
+          />
+        </View>
         {needsConsent ? (
           <Text style={styles.saveHint}>{t("fanConsentHint")}</Text>
         ) : null}
@@ -494,6 +526,75 @@ export default function FanProfileSetupScreen() {
   );
 }
 
+/** Sample field row: icon tile, label, then the input (whole row focuses it). */
+function FieldRow({
+  icon,
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  maxLength,
+  multiline,
+  counter,
+  right,
+  error,
+  autoCapitalize,
+  autoCorrect,
+  textContentType,
+  styles,
+  theme,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  label: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+  maxLength: number;
+  multiline?: boolean;
+  counter?: string;
+  right?: React.ReactNode;
+  error?: boolean;
+  autoCapitalize?: TextInputProps["autoCapitalize"];
+  autoCorrect?: boolean;
+  textContentType?: TextInputProps["textContentType"];
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+}) {
+  const inputRef = useRef<TextInput>(null);
+  return (
+    <TouchableWithoutFeedback
+      accessible={false}
+      focusable={false}
+      onPress={() => inputRef.current?.focus()}
+    >
+      <View style={[styles.fieldRow, error && styles.fieldRowError]}>
+        <View style={styles.fieldIcon}>
+          <MaterialCommunityIcons name={icon} size={iconScale(20)} color={theme.darkGreen} />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.fieldLabel}>{label}</Text>
+          <TextInput
+            ref={inputRef}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={placeholder}
+            placeholderTextColor={theme.textMuted}
+            maxLength={maxLength}
+            multiline={multiline}
+            autoCapitalize={autoCapitalize}
+            autoCorrect={autoCorrect}
+            textContentType={textContentType}
+            accessibilityLabel={label}
+            style={[styles.fieldInput, multiline && styles.fieldInputMulti]}
+          />
+          {counter ? <Text style={styles.fieldCounter}>{counter}</Text> : null}
+        </View>
+        {right}
+      </View>
+    </TouchableWithoutFeedback>
+  );
+}
+
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     container: {
@@ -502,12 +603,33 @@ const createStyles = (theme: Theme) =>
     },
     content: {
       paddingHorizontal: SIDE,
-      paddingTop: moderateHeightScale(18),
+      paddingTop: moderateHeightScale(14),
     },
     flex: { flex: 1 },
+    intro: {
+      textAlign: "center",
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.45,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+      paddingHorizontal: moderateWidthScale(12),
+    },
+    // ── Photo
     photoBlock: {
+      marginTop: moderateHeightScale(16),
       alignItems: "center",
-      gap: moderateHeightScale(10),
+      gap: moderateHeightScale(8),
+    },
+    photoEmpty: {
+      width: moderateWidthScale(112),
+      height: moderateWidthScale(112),
+      borderRadius: moderateWidthScale(56),
+      backgroundColor: theme.lightGreen2,
+      borderWidth: 3,
+      borderColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
     },
     photoBusy: {
       ...StyleSheet.absoluteFillObject,
@@ -516,30 +638,89 @@ const createStyles = (theme: Theme) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    photoButton: {
-      flexDirection: "row",
+    cameraBadge: {
+      position: "absolute",
+      right: -moderateWidthScale(2),
+      bottom: moderateWidthScale(2),
+      width: moderateWidthScale(36),
+      height: moderateWidthScale(36),
+      borderRadius: moderateWidthScale(18),
+      backgroundColor: theme.darkGreen,
+      borderWidth: 2,
+      borderColor: theme.white,
       alignItems: "center",
-      gap: moderateWidthScale(6),
-      minHeight: moderateHeightScale(40),
-      paddingHorizontal: moderateWidthScale(16),
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: theme.darkGreen,
-      backgroundColor: theme.white,
+      justifyContent: "center",
     },
-    photoButtonText: {
+    photoLabel: {
       fontSize: fontSize.size14,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
     photoNote: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      marginTop: -moderateHeightScale(4),
       textAlign: "center",
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontRegular,
+      color: theme.textMuted,
+      paddingHorizontal: moderateWidthScale(24),
+    },
+    // ── Field rows
+    fieldRow: {
+      marginTop: moderateHeightScale(12),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      paddingHorizontal: moderateWidthScale(12),
+      paddingVertical: moderateHeightScale(10),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+    },
+    fieldRowError: {
+      borderColor: theme.red,
+    },
+    fieldIcon: {
+      alignSelf: "flex-start",
+      width: moderateWidthScale(36),
+      height: moderateWidthScale(36),
+      borderRadius: moderateWidthScale(10),
+      backgroundColor: theme.mintTint,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    fieldLabel: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    fieldInput: {
+      marginTop: moderateHeightScale(2),
+      paddingVertical: moderateHeightScale(4),
+      paddingHorizontal: 0,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    fieldInputMulti: {
+      minHeight: moderateHeightScale(56),
+      textAlignVertical: "top",
+    },
+    fieldCounter: {
+      alignSelf: "flex-end",
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+      fontVariant: ["tabular-nums"],
+    },
+    fieldError: {
+      marginTop: moderateHeightScale(6),
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.red,
     },
     field: {
-      marginTop: moderateHeightScale(18),
+      marginTop: moderateHeightScale(16),
     },
     consent: {
       marginTop: moderateHeightScale(12),
@@ -572,9 +753,10 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
+    // ── Preview
     sectionTitle: {
-      marginTop: moderateHeightScale(24),
-      marginBottom: moderateHeightScale(10),
+      marginTop: moderateHeightScale(20),
+      marginBottom: moderateHeightScale(8),
       fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
@@ -582,65 +764,56 @@ const createStyles = (theme: Theme) =>
     preview: {
       // inner width = screen − PREVIEW_SIDE × 2, matching the tile maths
       paddingHorizontal: PREVIEW_SIDE - SIDE,
-      paddingVertical: moderateHeightScale(14),
-      borderRadius: moderateWidthScale(18),
-      gap: moderateHeightScale(12),
+      paddingVertical: moderateHeightScale(12),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      gap: moderateHeightScale(10),
     },
     previewTop: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(12),
+      gap: moderateWidthScale(6),
     },
-    previewName: {
-      fontSize: fontSize.size16,
+    previewNameCol: {
+      flex: 1,
+      minWidth: moderateWidthScale(80),
+    },
+    previewEmptyAvatar: {
+      width: moderateWidthScale(44),
+      height: moderateWidthScale(44),
+      borderRadius: moderateWidthScale(22),
+      backgroundColor: theme.lightGreen2,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    previewUser: {
+      fontSize: fontSize.size14,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    previewUser: {
+    previewName: {
       fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
-    previewBadge: {
-      marginTop: moderateHeightScale(4),
-    },
-    visibility: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(3),
-      paddingHorizontal: moderateWidthScale(8),
-      paddingVertical: moderateHeightScale(3),
-      borderRadius: 999,
-      backgroundColor: theme.lightGreen07,
-    },
-    visibilityOn: {
-      backgroundColor: theme.mintTint,
-    },
-    visibilityText: {
-      fontSize: fontSize.size11,
-      fontFamily: fonts.fontBold,
-      color: theme.lightGreen,
-    },
-    previewBio: {
-      fontSize: fontSize.size13,
-      lineHeight: fontSize.size13 * 1.45,
       fontFamily: fonts.fontRegular,
       color: theme.textMuted,
     },
-    previewStats: {
-      flexDirection: "row",
-      borderRadius: moderateWidthScale(12),
-      backgroundColor: theme.surfaceRaised,
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
-      paddingVertical: moderateHeightScale(8),
+    previewBadge: {
+      alignSelf: "flex-start",
+    },
+    previewDivider: {
+      width: 1,
+      height: moderateHeightScale(26),
+      backgroundColor: theme.borderNormal,
     },
     previewStat: {
-      flex: 1,
+      flexShrink: 1,
+      maxWidth: moderateWidthScale(64),
       alignItems: "center",
     },
     previewStatValue: {
-      fontSize: fontSize.size16,
+      fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       fontVariant: ["tabular-nums"],
@@ -648,14 +821,14 @@ const createStyles = (theme: Theme) =>
     previewStatLabel: {
       fontSize: fontSize.size11,
       fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      color: theme.textMuted,
     },
     previewReels: {
       flexDirection: "row",
       gap: PREVIEW_GAP,
     },
     save: {
-      marginTop: moderateHeightScale(24),
+      marginTop: moderateHeightScale(22),
     },
     saveHint: {
       marginTop: moderateHeightScale(8),

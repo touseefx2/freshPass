@@ -245,6 +245,8 @@ export function normalizeAffiliateApplication(
     affiliate: normalizeApplicant(r.affiliate),
     reel_reuse_requested: toBool(r.reel_reuse_requested),
     reel: normalizeAffiliateReelPreview(r.reel),
+    // QA Fix 09: the plan sent with A2 (not in the guide yet; asked)
+    promotion_plan: toText(r.promotion_plan) ?? toText(r.plan),
     // Only kept while approved, as the guide says
     tracking_link:
       status === "approved" ? normalizeTrackingLink(r.tracking_link) : null,
@@ -407,6 +409,8 @@ export async function applyToPromoteProduct(
   body: ApplyAffiliateBody,
 ): Promise<{ application: AffiliateApplication | null; message: string | null }> {
   const payload: AnyRecord = { product_id: body.product_id };
+  const plan = body.promotion_plan?.trim();
+  if (plan) payload.promotion_plan = plan;
   if (body.reuse_reel) {
     payload.reuse_reel = true;
     if (body.reel_id != null) payload.reel_id = body.reel_id;
@@ -442,6 +446,31 @@ export async function fetchAffiliateApplications(
     applications,
     pagination: readPagination(d, page, applications.length),
   };
+}
+
+/**
+ * One approved promotion by id. A3 has no single-item GET, so walk the
+ * approved list (up to 5 pages of 50). `isCurrent` lets a screen stop early
+ * when its request went stale. Null = not found (or stale).
+ */
+export async function findApprovedApplication(
+  applicationId: number,
+  isCurrent: () => boolean = () => true,
+): Promise<AffiliateApplication | null> {
+  const PER_PAGE = 50;
+  const MAX_PAGES = 5;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const result = await fetchAffiliateApplications({
+      status: "approved",
+      page,
+      perPage: PER_PAGE,
+    });
+    if (!isCurrent()) return null;
+    const found = result.applications.find((a) => a.id === applicationId);
+    if (found) return found;
+    if (page >= result.pagination.last_page) break;
+  }
+  return null;
 }
 
 /**

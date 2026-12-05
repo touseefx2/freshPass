@@ -609,6 +609,8 @@ function ChallengeHeaderCard({
     { key: "voting", label: t("wcProVotingOpensAt"), at: challenge.voting_opens_at },
     { key: "votingEnd", label: t("wcProVotingClosesAt"), at: challenge.voting_closes_at },
     { key: "winners", label: t("wcProWinnersAnnounceAt"), at: challenge.winners_announce_at },
+    // Sunday spotlight (QA Fix 08); dropped below when the server has no time
+    { key: "spotlight", label: t("wcTimelineSpotlight"), at: challenge.spotlight_starts_at },
   ]
     .map((row) => ({ ...row, time: formatChallengeTime(row.at) }))
     .filter((row) => !!row.time);

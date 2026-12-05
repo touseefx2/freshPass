@@ -22,10 +22,17 @@ import {
 import FlowButton from "@/src/components/reelFlow/flowButton";
 import { StatusPill, type PillTone } from "@/src/components/ambassador/parts";
 import { resolveApiImageUrl } from "@/src/utils/media";
-import { formatRankDate } from "@/src/utils/rankFormat";
+import { formatShareTime } from "@/src/components/ambassador/shareLinkParts";
 import type { SharedReel, SharedReelStatus } from "@/src/types/sharedReel";
 
-const THUMB_WIDTH = widthScale(92);
+const THUMB_WIDTH = widthScale(96);
+
+const STATUS_LABEL_KEY: Record<SharedReelStatus, string> = {
+  pending: "srSubTabPending",
+  accepted: "srSubStatusPublished",
+  declined: "srSubTabDeclined",
+  expired: "srSubTabExpired",
+};
 
 const STATUS_TONE: Record<SharedReelStatus, PillTone> = {
   pending: "pending",
@@ -41,6 +48,74 @@ function formatDuration(seconds: number | null): string | null {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** "Dec 19, 2026" */
+function formatShareDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? null
+    : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function serviceNameOf(item: SharedReel): string | null {
+  const service = (item as unknown as { service?: { name?: unknown } | null }).service;
+  const name = service?.name;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
+type ActionTone = "danger" | "outline" | "primary";
+
+function SmallAction({
+  label,
+  icon,
+  tone,
+  disabled,
+  onPress,
+  accessibilityHint,
+  styles,
+  theme,
+}: {
+  label: string;
+  icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  tone: ActionTone;
+  disabled?: boolean;
+  onPress: () => void;
+  accessibilityHint?: string;
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+}) {
+  const color =
+    tone === "primary" ? theme.white : tone === "danger" ? theme.red : theme.darkGreen;
+  return (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.smallAction,
+        tone === "primary" && [styles.smallActionPrimary, styles.smallActionWide],
+        tone === "danger" && styles.smallActionDanger,
+        disabled && styles.smallActionDisabled,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityHint={accessibilityHint}
+    >
+      {icon ? (
+        <MaterialCommunityIcons name={icon} size={iconScale(15)} color={color} />
+      ) : null}
+      <Text
+        style={[styles.smallActionText, { color }]}
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
 }
 
 /** A playable video: ready on the server and has a URL. */
@@ -64,7 +139,7 @@ const createStyles = (theme: Theme) =>
     },
     thumb: {
       width: THUMB_WIDTH,
-      aspectRatio: 9 / 16,
+      aspectRatio: 1,
       borderRadius: moderateWidthScale(12),
       overflow: "hidden",
       backgroundColor: theme.darkGreen,
@@ -114,8 +189,13 @@ const createStyles = (theme: Theme) =>
       flex: 1,
       gap: moderateHeightScale(4),
     },
-    name: {
-      fontSize: fontSize.size16,
+    fromText: {
+      flexShrink: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    fromLabel: {
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
@@ -170,11 +250,38 @@ const createStyles = (theme: Theme) =>
       flexDirection: "row",
       gap: moderateWidthScale(8),
     },
-    actionHalf: {
+    smallAction: {
       flex: 1,
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(4),
+      paddingHorizontal: moderateWidthScale(6),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.lightGreen2,
+      backgroundColor: theme.white,
     },
-    declineButton: {
+    // Main action gets more room ("Publish & Tag" / "Veröffentlichen & markieren")
+    smallActionWide: {
+      flex: 1.6,
+    },
+    smallActionPrimary: {
+      backgroundColor: theme.successGreen,
+      borderColor: theme.successGreen,
+    },
+    smallActionDanger: {
       borderColor: theme.red,
+    },
+    smallActionDisabled: {
+      opacity: 0.45,
+    },
+    smallActionText: {
+      flexShrink: 1,
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      textAlign: "center",
     },
   });
 
@@ -202,8 +309,10 @@ export default function SubmissionCard({
   const isPending = item.status === "pending";
   const memberName = item.member?.name?.trim() || t("srSubMemberFallbackName");
   const username = item.member?.username ?? null;
-  const sentDate = formatRankDate(item.sent_at);
-  const expiresDate = isPending ? formatRankDate(item.expires_at) : null;
+  const sentAgo = formatShareTime(item.sent_at);
+  const expiresDate = isPending ? formatShareDate(item.expires_at) : null;
+  // Sent once the server adds it (asked 12-05): { service: { name } }
+  const serviceName = serviceNameOf(item);
 
   const openMember = () => {
     if (!username) return;
@@ -269,9 +378,17 @@ export default function SubmissionCard({
         </TouchableOpacity>
 
         <View style={styles.body}>
-          <Text style={styles.name} numberOfLines={2}>
-            {memberName}
-          </Text>
+          <View style={styles.meta}>
+            <MaterialCommunityIcons
+              name="account-outline"
+              size={iconScale(16)}
+              color={theme.darkGreen}
+            />
+            <Text style={styles.fromText} numberOfLines={1}>
+              <Text style={styles.fromLabel}>{t("srSubFrom")} </Text>
+              {memberName}
+            </Text>
+          </View>
           {username ? (
             <TouchableOpacity
               activeOpacity={0.7}
@@ -285,35 +402,34 @@ export default function SubmissionCard({
               </Text>
             </TouchableOpacity>
           ) : null}
-          {sentDate ? (
+          {serviceName ? (
             <View style={styles.meta}>
               <MaterialCommunityIcons
-                name="send-outline"
-                size={iconScale(13)}
-                color={theme.lightGreen}
+                name="content-cut"
+                size={iconScale(15)}
+                color={theme.darkGreen}
               />
-              <Text style={styles.metaText}>
-                {t("srSubSentOn", { date: sentDate })}
+              <Text style={styles.fromText} numberOfLines={1}>
+                <Text style={styles.fromLabel}>{t("srSubService")} </Text>
+                {serviceName}
               </Text>
             </View>
+          ) : null}
+          {sentAgo ? (
+            <Text style={styles.metaText}>{t("srSubSentAgo", { time: sentAgo })}</Text>
           ) : null}
           {expiresDate ? (
-            <View style={styles.meta}>
-              <MaterialCommunityIcons
-                name="timer-sand"
-                size={iconScale(13)}
-                color={theme.lightGreen}
-              />
-              <Text style={styles.metaText}>
-                {t("srSubExpiresOn", { date: expiresDate })}
-              </Text>
-            </View>
+            <Text style={styles.metaText}>
+              {t("srSubExpiresOn", { date: expiresDate })}
+            </Text>
           ) : null}
-          <StatusPill
-            label={item.status_label}
-            tone={STATUS_TONE[item.status]}
-            style={styles.pill}
-          />
+          {!isPending ? (
+            <StatusPill
+              label={t(STATUS_LABEL_KEY[item.status])}
+              tone={STATUS_TONE[item.status]}
+              style={styles.pill}
+            />
+          ) : null}
           {item.status === "declined" && item.decline_reason ? (
             <View style={styles.reasonBox}>
               <Text style={styles.reasonLabel}>{t("srSubDeclineReasonShort")}</Text>
@@ -324,37 +440,32 @@ export default function SubmissionCard({
       </View>
 
       {isPending ? (
-        <View style={styles.actions}>
-          <FlowButton
+        <View style={styles.actionRow}>
+          <SmallAction
+            label={t("srSubDecline")}
+            tone="danger"
+            onPress={() => onDecline(item)}
+            styles={styles}
+            theme={theme}
+          />
+          <SmallAction
+            label={t("srSubPreview")}
+            icon="play"
+            tone="outline"
+            disabled={!previewable}
+            onPress={() => onPreview(item)}
+            styles={styles}
+            theme={theme}
+          />
+          <SmallAction
             label={t("srSubPublishAndTag")}
-            icon="publish"
-            compact
+            icon="check"
+            tone="primary"
             onPress={() => onAccept(item)}
             accessibilityHint={t("srSubPublishAndTagHint")}
+            styles={styles}
+            theme={theme}
           />
-          <View style={styles.actionRow}>
-            {previewable ? (
-              <FlowButton
-                label={t("srSubPreview")}
-                icon="play-circle-outline"
-                variant="outline"
-                compact
-                singleLine
-                onPress={() => onPreview(item)}
-                style={styles.actionHalf}
-              />
-            ) : null}
-            <FlowButton
-              label={t("srSubDecline")}
-              icon="block"
-              variant="outline"
-              danger
-              compact
-              singleLine
-              onPress={() => onDecline(item)}
-              style={[styles.actionHalf, styles.declineButton]}
-            />
-          </View>
         </View>
       ) : item.status === "accepted" && item.reel_id != null ? (
         <FlowButton

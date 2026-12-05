@@ -440,6 +440,7 @@ const CUSTOMERS_PATH = "/(main)/dashboard/(account)/customers";
 const AFFILIATE_APPLICATIONS_PATH =
   "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateApplications";
 const AFFILIATE_PROMOTIONS_PATH = "/(main)/affiliate/promotions";
+const AFFILIATE_PROMOTION_PATH = "/(main)/affiliate/promotion";
 const AFFILIATE_COMMISSIONS_PATH = "/(main)/affiliate/commissions";
 const AFFILIATE_PAYOUTS_PATH = "/(main)/affiliate/payouts";
 
@@ -1644,6 +1645,22 @@ export function navigateFromNotificationData(
         return;
       }
     } else if (userRole === "customer" && !isGuest) {
+      // Approved with an id → that promotion's tracking link screen
+      const approvedId =
+        subType === "affiliate_application_approved"
+          ? pickNumber(data, "affiliate_application_id", "model_id")
+          : null;
+      if (approvedId != null) {
+        router.navigate({
+          pathname: AFFILIATE_PROMOTION_PATH,
+          params: { applicationId: String(approvedId) },
+        } as any);
+        Logger.log("------>navigateFromNotificationData (affiliate) -> promotion", {
+          subType,
+          affiliate_application_id: approvedId,
+        });
+        return;
+      }
       const path = affiliateMemberPath(subType);
       if (path) {
         if (path === AFFILIATE_PAYOUTS_PATH) {

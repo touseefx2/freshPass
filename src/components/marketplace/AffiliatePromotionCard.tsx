@@ -1,6 +1,14 @@
-import React, { useCallback, useMemo, useRef } from "react";
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
@@ -11,15 +19,19 @@ import {
   moderateHeightScale,
   moderateWidthScale,
 } from "@/src/theme/dimensions";
-import { FlowCard, SectionLabel } from "@/src/components/reelFlow/flowParts";
-import FlowButton from "@/src/components/reelFlow/flowButton";
-import { StatusPill, type PillTone } from "@/src/components/ambassador/parts";
+import { StatusPill } from "@/src/components/ambassador/parts";
+import {
+  applicationIcon,
+  applicationTone,
+  formatAffiliateMoney,
+  formatPercent,
+} from "@/src/components/affiliate/affiliateParts";
 import { isOwnBusinessInCustomerMode } from "@/src/state/slices/userSlice";
-import { formatRewardMoney } from "@/src/utils/rewardMath";
+import { fetchRank, getCachedRank } from "@/src/services/rankService";
 import type { ShopProduct } from "@/src/types/shopProduct";
 import type { AffiliateApplicationStatus } from "@/src/types/affiliateProgram";
 
-const ICON_SIZE = moderateWidthScale(40);
+const CROWN_DISC = moderateWidthScale(58);
 const NAV_LOCK_MS = 800;
 
 const createStyles = (theme: Theme) =>
@@ -27,79 +39,167 @@ const createStyles = (theme: Theme) =>
     wrap: {
       gap: moderateHeightScale(10),
     },
-    title: {
-      fontSize: fontSize.size18,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    card: {
-      paddingHorizontal: moderateWidthScale(16),
-      paddingVertical: moderateHeightScale(14),
+    // ── Dark green offer card ──
+    hero: {
+      borderRadius: moderateWidthScale(16),
+      paddingHorizontal: moderateWidthScale(14),
+      paddingTop: moderateHeightScale(14),
+      paddingBottom: moderateHeightScale(14),
       gap: moderateHeightScale(12),
+      overflow: "hidden",
     },
-    headRow: {
+    heroHead: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(12),
     },
-    icon: {
-      width: ICON_SIZE,
-      height: ICON_SIZE,
-      borderRadius: ICON_SIZE / 2,
-      backgroundColor: theme.tileGoldCream,
-      borderWidth: 1,
-      borderColor: theme.goldBorder,
+    crownDisc: {
+      width: CROWN_DISC,
+      height: CROWN_DISC,
+      borderRadius: CROWN_DISC / 2,
+      backgroundColor: theme.apptGoldBg,
       alignItems: "center",
       justifyContent: "center",
     },
-    headBody: {
+    heroBody: {
       flex: 1,
-      gap: moderateHeightScale(2),
+      gap: moderateHeightScale(3),
     },
-    earn: {
-      fontSize: fontSize.size16,
+    heroTitle: {
+      fontSize: fontSize.size18,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    heroSub: {
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.4,
+      fontFamily: fonts.fontRegular,
+      color: theme.white70,
+    },
+    earnBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(10),
+      borderWidth: 1,
+      borderColor: theme.goldBorder,
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(9),
+      marginHorizontal: moderateWidthScale(6),
+    },
+    earnRow: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+    },
+    earnBody: {
+      flex: 1,
+      gap: moderateHeightScale(1),
+    },
+    earnTitle: {
+      fontSize: fontSize.size15,
+      lineHeight: fontSize.size15 * 1.3,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
-      lineHeight: fontSize.size16 * 1.3,
     },
-    perSale: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
-      color: theme.lightGreen,
-    },
-    note: {
+    earnSub: {
       fontSize: fontSize.size13,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-      lineHeight: fontSize.size13 * 1.45,
+      lineHeight: fontSize.size13 * 1.35,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
     },
+    // ── What you get ──
+    checks: {
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(10),
+      gap: moderateHeightScale(8),
+    },
+    checkRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(10),
+    },
+    checkIcon: {
+      marginTop: moderateHeightScale(1),
+    },
+    checkText: {
+      flex: 1,
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    // ── Request status (shown in place of Apply) ──
     statusRow: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       flexWrap: "wrap",
       gap: moderateWidthScale(8),
+      minHeight: moderateHeightScale(48),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.goldBorder,
+      backgroundColor: theme.tileGoldCream,
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(8),
     },
     statusLabel: {
       fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
+      fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    actions: {
-      gap: moderateHeightScale(10),
+    // ── Buttons ──
+    goldButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(10),
+      minHeight: moderateHeightScale(48),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.goldBorder,
+      paddingHorizontal: moderateWidthScale(16),
+      paddingVertical: moderateHeightScale(10),
+    },
+    goldButtonText: {
+      flexShrink: 1,
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      textAlign: "center",
+    },
+    outlineButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(10),
+      minHeight: moderateHeightScale(46),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.borderMedium,
+      backgroundColor: theme.white,
+      paddingHorizontal: moderateWidthScale(16),
+      paddingVertical: moderateHeightScale(9),
+    },
+    outlineButtonText: {
+      flexShrink: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      textAlign: "center",
+    },
+    outlineButtonHint: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.lightGreen,
     },
   });
-
-function statusTone(status: AffiliateApplicationStatus): PillTone {
-  switch (status) {
-    case "approved":
-      return "success";
-    case "declined":
-    case "revoked":
-      return "danger";
-    default:
-      return "pending";
-  }
-}
 
 const STATUS_FALLBACK_KEYS: Record<AffiliateApplicationStatus, string> = {
   pending: "afpCardStatusPending",
@@ -108,24 +208,23 @@ const STATUS_FALLBACK_KEYS: Record<AffiliateApplicationStatus, string> = {
   revoked: "afpCardStatusRevoked",
 };
 
-/** "10" / "12.5" — no trailing zeros. */
-function formatPercent(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  return String(Math.round(value * 100) / 100);
-}
-
 /**
- * Product detail: "Promote as an Affiliate" (Phase 9 §8.1). Shown only to
- * signed-in customers (customer mode) when the product is open to affiliates,
- * never on the user's own product. Apply shows only when `can_apply`.
+ * Product detail: "Affiliate Promotion" offer card (Phase 9 §8.1, client QA
+ * Fix 09 screen 02). Shown only to signed-in customers (customer mode) when
+ * the product is open to affiliates, never on the user's own product. Apply
+ * shows only when `can_apply`; a member who already applied sees the request
+ * status instead. Hidden while live affiliate commerce is off
+ * (`affiliate_commerce_enabled`).
  */
 export default function AffiliatePromotionCard({
   product,
-  titleVariant = "heading",
   style,
 }: {
   product: ShopProduct;
-  /** "heading" = bold title like ReturnPolicyCard; "section" = flow SectionLabel */
+  /**
+   * Kept for the existing callers; the title now sits inside the card
+   * (client sample), so both variants render the same.
+   */
   titleVariant?: "heading" | "section";
   style?: StyleProp<ViewStyle>;
 }) {
@@ -147,6 +246,26 @@ export default function AffiliatePromotionCard({
   const isOwnProduct = useAppSelector((s) =>
     isOwnBusinessInCustomerMode(s.user, businessId),
   );
+
+  // Live affiliate commerce (QA Fix 07): hidden while it is Coming Soon
+  const [commerceOn, setCommerceOn] = useState(
+    () => getCachedRank()?.affiliate_commerce_enabled === true,
+  );
+  const needsRank = !!promotion && canView && !isOwnProduct;
+  useEffect(() => {
+    if (!needsRank || commerceOn) return;
+    let active = true;
+    fetchRank()
+      .then((rank) => {
+        if (active) setCommerceOn(rank.affiliate_commerce_enabled === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // Once per product screen: the flag only changes from the server
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsRank]);
 
   const proReel = promotion?.pro_reels?.[0] ?? null;
   const productId = String(product.id);
@@ -180,83 +299,160 @@ export default function AffiliatePromotionCard({
     );
   }, [guardedPush, productId, router]);
 
-  if (!promotion || !canView || isOwnProduct) return null;
+  if (!promotion || !canView || isOwnProduct || !commerceOn) return null;
 
   const application = promotion.my_application;
   const perSale = promotion.commission_per_sale;
+  const hasPerSale = perSale != null && perSale > 0;
   const statusLabel = application
     ? application.status_label?.trim() ||
       t(STATUS_FALLBACK_KEYS[application.status] ?? "afpCardStatusPending")
     : "";
+  const earnText = t("afpPdEarnCommission", {
+    percent: formatPercent(promotion.commission_percentage),
+  });
+  const perSaleText = hasPerSale
+    ? t("afpPdPerQualifyingSale", { amount: formatAffiliateMoney(perSale) })
+    : "";
+  const checkLines = [
+    proReel ? t("afpPdCheckReel") : t("afpPdCheckOwnReel"),
+    t("afpPdCheckLink"),
+    t("afpPdCheckReturnPeriod"),
+  ];
 
   return (
     <View style={[styles.wrap, style]}>
-      {titleVariant === "section" ? (
-        <SectionLabel label={t("afpCardTitle")} />
-      ) : (
-        <Text style={styles.title} accessibilityRole="header">
-          {t("afpCardTitle")}
-        </Text>
-      )}
-      <FlowCard style={styles.card}>
-        <View style={styles.headRow}>
-          <View style={styles.icon}>
+      <LinearGradient
+        colors={[theme.darkGreen, theme.darkGreenDeep]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.heroHead}>
+          <View style={styles.crownDisc}>
             <MaterialCommunityIcons
-              name="handshake-outline"
-              size={iconScale(20)}
-              color={theme.goldTextDark}
+              name="crown-outline"
+              size={iconScale(40)}
+              color={theme.goldenBuy}
             />
           </View>
-          <View style={styles.headBody}>
-            <Text style={styles.earn}>
-              {t("afpCardEarn", {
-                percent: formatPercent(promotion.commission_percentage),
-              })}
+          <View style={styles.heroBody}>
+            <Text style={styles.heroTitle} accessibilityRole="header">
+              {t("afpPdTitle")}
             </Text>
-            {perSale != null && perSale > 0 ? (
-              <Text style={styles.perSale}>
-                {t("afpCardPerSale", { amount: formatRewardMoney(perSale) })}
-              </Text>
-            ) : null}
+            <Text style={styles.heroSub}>{t("afpPdSubtitle")}</Text>
           </View>
         </View>
 
-        {perSale != null && perSale > 0 ? (
-          <Text style={styles.note}>{t("afpCardPerSaleNote")}</Text>
-        ) : null}
-
-        {application ? (
-          <View style={styles.statusRow}>
-            <Text style={styles.statusLabel}>{t("afpCardYourRequest")}</Text>
-            <StatusPill
-              label={statusLabel}
-              tone={statusTone(application.status)}
+        <LinearGradient
+          colors={[theme.tileGoldCream, theme.goldenBuy]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.earnBox}
+        >
+          <View
+            accessible
+            accessibilityLabel={hasPerSale ? `${earnText}, ${perSaleText}` : earnText}
+            style={styles.earnRow}
+          >
+            <MaterialCommunityIcons
+              name="database"
+              size={iconScale(30)}
+              color={theme.goldTextDark}
             />
+            <View style={styles.earnBody}>
+              <Text style={styles.earnTitle}>{earnText}</Text>
+              {hasPerSale ? (
+                <Text style={styles.earnSub}>{perSaleText}</Text>
+              ) : null}
+            </View>
           </View>
-        ) : null}
+        </LinearGradient>
+      </LinearGradient>
 
-        {proReel || promotion.can_apply ? (
-          <View style={styles.actions}>
-            {proReel ? (
-              <FlowButton
-                label={t("afpViewProReel")}
-                icon="play-circle-outline"
-                variant="outline"
-                compact
-                onPress={openProReel}
-              />
-            ) : null}
-            {promotion.can_apply ? (
-              <FlowButton
-                label={t("afpApplyToPromote")}
-                icon="campaign"
-                compact
-                onPress={openApply}
-              />
-            ) : null}
+      <View style={styles.checks}>
+        {checkLines.map((line) => (
+          <View key={line} style={styles.checkRow}>
+            <MaterialCommunityIcons
+              name="check-bold"
+              size={iconScale(17)}
+              color={theme.successGreen}
+              style={styles.checkIcon}
+            />
+            <Text style={styles.checkText}>{line}</Text>
           </View>
-        ) : null}
-      </FlowCard>
+        ))}
+      </View>
+
+      {application ? (
+        <View
+          style={styles.statusRow}
+          accessible
+          accessibilityLabel={`${t("afpCardYourRequest")} ${statusLabel}`}
+        >
+          <Text style={styles.statusLabel}>{t("afpCardYourRequest")}</Text>
+          <StatusPill
+            label={statusLabel}
+            tone={applicationTone(application.status)}
+            icon={applicationIcon(application.status)}
+          />
+        </View>
+      ) : null}
+
+      {promotion.can_apply ? (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={openApply}
+          accessibilityRole="button"
+          accessibilityLabel={t("afpApplyTitle")}
+        >
+          <LinearGradient
+            colors={[theme.goldenBuy, theme.goldGlowRim]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.goldButton}
+          >
+            <MaterialCommunityIcons
+              name="send-outline"
+              size={iconScale(20)}
+              color={theme.darkGreen}
+            />
+            <Text
+              style={styles.goldButtonText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              {t("afpApplyTitle")}
+            </Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      ) : null}
+
+      {proReel ? (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={openProReel}
+          style={styles.outlineButton}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("afpPdViewProReel")} ${t("afpPdReuseAllowed")}`}
+        >
+          <MaterialCommunityIcons
+            name="movie-open-play-outline"
+            size={iconScale(20)}
+            color={theme.darkGreen}
+          />
+          <Text
+            style={styles.outlineButtonText}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {t("afpPdViewProReel")}{" "}
+            <Text style={styles.outlineButtonHint}>{t("afpPdReuseAllowed")}</Text>
+          </Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -22,7 +28,6 @@ import {
   iconScale,
   moderateHeightScale,
   moderateWidthScale,
-  widthScale,
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
 import ModalizeBottomSheet from "@/src/components/modalizeBottomSheet";
@@ -30,17 +35,23 @@ import FlowButton from "@/src/components/reelFlow/flowButton";
 import { InfoNote } from "@/src/components/reelFlow/flowParts";
 import { FlowTextField } from "@/src/components/reelFlow/detailsFields";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
-import {
-  SegmentTabs,
-  StatusPill,
-  formatCount,
-  type PillTone,
-} from "@/src/components/ambassador/parts";
+import { formatCount } from "@/src/components/ambassador/parts";
 import { FanAvatar } from "@/src/components/ambassador/fanParts";
+import { formatAffiliateMoney } from "@/src/components/affiliate/affiliateParts";
+import {
+  RvAffiliateBadge,
+  RvCommissionBox,
+  RvExpandChevron,
+  RvIntroHeader,
+  RvSegmentTabs,
+  formatAppliedWhen,
+  type RvTab,
+} from "@/src/components/affiliate/rvParts";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import {
   approveAffiliateApplication,
   declineAffiliateApplication,
+  estimateCommissionPerSale,
   fetchBusinessAffiliateApplications,
   revokeAffiliateApplication,
 } from "@/src/services/affiliateService";
@@ -49,7 +60,6 @@ import { isRequestCanceled } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { resolveApiImageUrl } from "@/src/utils/media";
 import { formatRankDate } from "@/src/utils/rankFormat";
-import { formatRewardMoney } from "@/src/utils/rewardMath";
 import type {
   AffiliateApplication,
   AffiliateApplicationCounts,
@@ -66,13 +76,6 @@ const TABS: AffiliateApplicationStatus[] = [
 /** Reason limit from the backend guide (B4: max 255) */
 const REASON_MAX = 255;
 
-const STATUS_TONE: Record<AffiliateApplicationStatus, PillTone> = {
-  pending: "pending",
-  approved: "success",
-  declined: "danger",
-  revoked: "neutral",
-};
-
 type LoadError = "forbidden" | "failed" | null;
 type ReasonAction = "decline" | "revoke";
 
@@ -84,6 +87,13 @@ type ApiError = {
 
 /** 12.5 → "12.5", 10 → "10" */
 const formatRate = (value: number) => String(Math.round(value * 100) / 100);
+
+/** "Approve & Create Link" (22) fits beside Decline; longer → stacked */
+const APPROVE_ROW_MAX_CHARS = 22;
+
+/** The affiliate's promotion plan (normalizer also reads a `plan` field) */
+const promotionPlanOf = (item: AffiliateApplication): string | null =>
+  item.promotion_plan?.trim() || null;
 
 const errorMessage = (err: unknown, fallback: string) => {
   const e = err as ApiError;
@@ -103,7 +113,10 @@ export default function AffiliateApplicationsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const { showBanner } = useNotificationContext();
-  const params = useLocalSearchParams<{ status?: string; productId?: string }>();
+  const params = useLocalSearchParams<{
+    status?: string;
+    productId?: string;
+  }>();
 
   const isGuest = useAppSelector((s) => s.user.isGuest);
   const accessToken = useAppSelector((s) => s.user.accessToken);
@@ -137,7 +150,10 @@ export default function AffiliateApplicationsScreen() {
   const [error, setError] = useState<LoadError>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Only the first card starts open; a tap stores the choice per id
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  // "Applied 2h ago" reference time, set when a page lands (not read in render)
+  const [now, setNow] = useState(0);
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const requestRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -194,6 +210,7 @@ export default function AffiliateApplicationsScreen() {
         });
         if (request !== requestRef.current) return;
         setRows(result.applications);
+        setNow(Date.now());
         if (result.counts) setCounts(result.counts);
         setPage(1);
         setLastPage(result.pagination.last_page);
@@ -259,6 +276,7 @@ export default function AffiliateApplicationsScreen() {
         const seen = new Set(prev.map((r) => r.id));
         return [...prev, ...result.applications.filter((r) => !seen.has(r.id))];
       });
+      setNow(Date.now());
       if (result.counts) setCounts(result.counts);
       setPage(next);
       setLastPage(result.pagination.last_page);
@@ -300,7 +318,9 @@ export default function AffiliateApplicationsScreen() {
       try {
         const result = await approveAffiliateApplication(item.id);
         applyAnswered(item.id);
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        );
         showBanner(
           t("success"),
           result.message || t("afpProApprovedBanner"),
@@ -328,7 +348,8 @@ export default function AffiliateApplicationsScreen() {
       const release = () => {
         confirmOpenRef.current = false;
       };
-      const name = item.affiliate?.name?.trim() || t("afpProAffiliateFallbackName");
+      const name =
+        item.affiliate?.name?.trim() || t("afpProAffiliateFallbackName");
       const productName = item.product?.name || t("product");
       Alert.alert(
         t("afpProApproveTitle"),
@@ -366,14 +387,20 @@ export default function AffiliateApplicationsScreen() {
   );
 
   const handleReasonDone = useCallback(
-    (item: AffiliateApplication, action: ReasonAction, message: string | null) => {
+    (
+      item: AffiliateApplication,
+      action: ReasonAction,
+      message: string | null,
+    ) => {
       setReasonOpen(false);
       applyAnswered(item.id);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showBanner(
         t("success"),
         message ||
-          (action === "decline" ? t("afpProDeclinedBanner") : t("afpProRevokedBanner")),
+          (action === "decline"
+            ? t("afpProDeclinedBanner")
+            : t("afpProRevokedBanner")),
         "success",
         3000,
       );
@@ -381,9 +408,14 @@ export default function AffiliateApplicationsScreen() {
     [applyAnswered, showBanner, t],
   );
 
-  const toggleExpanded = useCallback((id: number) => {
-    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleExpanded = useCallback((id: number, current: boolean) => {
+    setExpanded((prev) => ({ ...prev, [id]: !current }));
   }, []);
+
+  // Tab switch / product filter: back to "first card open"
+  useEffect(() => {
+    setExpanded({});
+  }, [tab, productFilter]);
 
   const openProfile = useCallback(
     (username: string) => {
@@ -427,11 +459,26 @@ export default function AffiliateApplicationsScreen() {
         />
       );
     }
-    const empty: Record<AffiliateApplicationStatus, { title: string; text: string }> = {
-      pending: { title: t("afpProEmptyPendingTitle"), text: t("afpProEmptyPendingText") },
-      approved: { title: t("afpProEmptyApprovedTitle"), text: t("afpProEmptyApprovedText") },
-      declined: { title: t("afpProEmptyDeclinedTitle"), text: t("afpProEmptyDeclinedText") },
-      revoked: { title: t("afpProEmptyRevokedTitle"), text: t("afpProEmptyRevokedText") },
+    const empty: Record<
+      AffiliateApplicationStatus,
+      { title: string; text: string }
+    > = {
+      pending: {
+        title: t("afpProEmptyPendingTitle"),
+        text: t("afpProEmptyPendingText"),
+      },
+      approved: {
+        title: t("afpProEmptyApprovedTitle"),
+        text: t("afpProEmptyApprovedText"),
+      },
+      declined: {
+        title: t("afpProEmptyDeclinedTitle"),
+        text: t("afpProEmptyDeclinedText"),
+      },
+      revoked: {
+        title: t("afpProEmptyRevokedTitle"),
+        text: t("afpProEmptyRevokedText"),
+      },
     };
     return (
       <ClassStateView
@@ -442,58 +489,70 @@ export default function AffiliateApplicationsScreen() {
     );
   };
 
-  const listHeader =
-    error === "forbidden" ? null : (
-      <View style={styles.headerBlock}>
-        {tab === "pending" ? (
-          <InfoNote icon="loyalty" text={t("afpProApplicationsIntro")} />
-        ) : null}
-        {productFilter ? (
-          <View style={styles.filterRow}>
-            <MaterialIcons
-              name="filter-list"
-              size={iconScale(18)}
-              color={theme.darkGreen}
-            />
-            <Text style={styles.filterText} numberOfLines={1}>
-              {t("afpProFilterOneProduct")}
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setProductFilter(null)}
-              style={styles.filterClear}
-              accessibilityRole="button"
-              accessibilityLabel={t("afpProFilterShowAll")}
-            >
-              <Text style={styles.filterClearText}>{t("afpProFilterShowAll")}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-      </View>
-    );
+  const tabs: RvTab<AffiliateApplicationStatus>[] = [
+    { key: "pending", label: t("afpProTabPending"), count: counts?.pending },
+    { key: "approved", label: t("afpProTabApproved"), count: counts?.approved },
+    { key: "declined", label: t("afpProTabDeclined"), count: counts?.declined },
+  ];
+  // Stopped promotions: 4th tab only when there are some (or counts unknown,
+  // or a notification opened it), so the usual view matches the 3-tab sample
+  if (counts?.revoked !== 0 || tab === "revoked") {
+    tabs.push({
+      key: "revoked",
+      label: t("afpProTabRevoked"),
+      count: counts?.revoked,
+    });
+  }
+
+  const listHeader = (
+    <View style={styles.headerBlock}>
+      <RvIntroHeader />
+      {error === "forbidden" ? null : (
+        <>
+          <RvSegmentTabs<AffiliateApplicationStatus>
+            tabs={tabs}
+            value={tab}
+            onChange={setTab}
+          />
+          {productFilter ? (
+            <View style={styles.filterRow}>
+              <MaterialIcons
+                name="filter-list"
+                size={iconScale(18)}
+                color={theme.darkGreen}
+              />
+              <Text style={styles.filterText} numberOfLines={2}>
+                {t("afpProFilterOneProduct")}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setProductFilter(null)}
+                style={styles.filterClear}
+                accessibilityRole="button"
+                accessibilityLabel={t("afpProFilterShowAll")}
+              >
+                <Text style={styles.filterClearText}>
+                  {t("afpProFilterShowAll")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
 
   return (
     <View style={styles.container}>
       <StackHeader title={t("afpAffiliateApplications")} />
-      <SegmentTabs<AffiliateApplicationStatus>
-        tabs={[
-          { key: "pending", label: t("afpProTabPending"), count: counts?.pending },
-          { key: "approved", label: t("afpProTabApproved"), count: counts?.approved },
-          { key: "declined", label: t("afpProTabDeclined"), count: counts?.declined },
-          { key: "revoked", label: t("afpProTabRevoked"), count: counts?.revoked },
-        ]}
-        value={tab}
-        onChange={setTab}
-        scrollable
-        style={styles.tabs}
-      />
       <FlatList
         data={rows}
         keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <ApplicationCard
             item={item}
-            expanded={!!expanded[item.id]}
+            expanded={expanded[item.id] ?? index === 0}
+            now={now}
             approving={approvingId === item.id}
             actionsLocked={approvingId != null}
             onToggle={toggleExpanded}
@@ -551,6 +610,7 @@ export default function AffiliateApplicationsScreen() {
 function ApplicationCard({
   item,
   expanded,
+  now,
   approving,
   actionsLocked,
   onToggle,
@@ -562,9 +622,10 @@ function ApplicationCard({
 }: {
   item: AffiliateApplication;
   expanded: boolean;
+  now: number;
   approving: boolean;
   actionsLocked: boolean;
-  onToggle: (id: number) => void;
+  onToggle: (id: number, current: boolean) => void;
   onApprove: (item: AffiliateApplication) => void;
   onDecline: (item: AffiliateApplication) => void;
   onRevoke: (item: AffiliateApplication) => void;
@@ -572,6 +633,8 @@ function ApplicationCard({
   onOpenReel: (reelId: number) => void;
 }) {
   const { t } = useTranslation();
+  const approveLabel = t("afpRvApproveCreateLink");
+  const stackActions = approveLabel.length > APPROVE_ROW_MAX_CHARS;
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -583,134 +646,148 @@ function ApplicationCard({
   const productImage = resolveApiImageUrl(item.product?.image_url);
   const reel = item.reel;
   const reelThumb = resolveApiImageUrl(reel?.thumbnail_url);
-  const appliedAt = formatRankDate(item.applied_at);
+  const appliedWhen = formatAppliedWhen(item.applied_at, now, t);
   const reviewedAt = formatRankDate(item.reviewed_at);
   const isPending = item.status === "pending";
   const isApproved = item.status === "approved";
   const link = item.tracking_link;
-  const hasStats =
-    affiliate?.followers_count != null || affiliate?.reels_count != null;
+  const plan = promotionPlanOf(item);
+  const rate = item.commission_percentage;
+  const perSale = estimateCommissionPerSale(item.product?.price, rate);
+  const followers = affiliate?.followers_count;
+  const reels = affiliate?.reels_count;
+  const statsParts = [
+    followers != null
+      ? t("afpRvFollowers", { count: followers, value: formatCount(followers) })
+      : null,
+    reels != null
+      ? t("afpRvReels", { count: reels, value: formatCount(reels) })
+      : null,
+  ].filter((part): part is string => !!part);
 
   return (
     <View style={styles.card}>
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => onToggle(item.id)}
-        style={styles.cardTop}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={[name, item.product?.name, item.status_label]
-          .filter(Boolean)
-          .join(", ")}
-        accessibilityHint={expanded ? t("afpProCollapseHint") : t("afpProExpandHint")}
-      >
-        <FanAvatar uri={photo} name={name} size={moderateWidthScale(48)} />
-        <View style={styles.cardHead}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          {username ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => onOpenProfile(username)}
-              style={styles.usernameButton}
-              accessibilityRole="link"
-              accessibilityLabel={t("afpProOpenProfileA11y", { username })}
-            >
-              <Text style={styles.username} numberOfLines={1}>
-                @{username}
+      <View style={styles.cardTop}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          disabled={!username}
+          onPress={() => (username ? onOpenProfile(username) : undefined)}
+          accessibilityRole={username ? "link" : undefined}
+          accessibilityLabel={
+            username ? t("afpProOpenProfileA11y", { username }) : undefined
+          }
+          accessible={!!username}
+        >
+          <FanAvatar uri={photo} name={name} size={moderateWidthScale(60)} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => onToggle(item.id, expanded)}
+          style={styles.cardToggle}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={[
+            name,
+            item.product?.name,
+            item.status_label,
+            appliedWhen,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          accessibilityHint={
+            expanded ? t("afpProCollapseHint") : t("afpProExpandHint")
+          }
+        >
+          <View style={styles.cardHead}>
+            <View style={styles.nameRow}>
+              <Text style={styles.name} numberOfLines={1}>
+                {name}
               </Text>
-            </TouchableOpacity>
-          ) : null}
-          <StatusPill
-            label={item.status_label}
-            tone={STATUS_TONE[item.status]}
-            style={styles.pill}
-          />
-        </View>
-        <MaterialIcons
-          name={expanded ? "expand-less" : "expand-more"}
-          size={iconScale(26)}
-          color={theme.lightGreen}
-        />
-      </TouchableOpacity>
-
-      <View style={styles.productRow}>
-        <View style={styles.productThumb}>
-          {productImage ? (
-            <Image
-              source={{ uri: productImage }}
-              style={styles.fill}
-              contentFit="cover"
-              transition={150}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <MaterialIcons
-              name="shopping-bag"
-              size={iconScale(20)}
-              color={theme.lightGreen4}
-            />
-          )}
-        </View>
-        <View style={styles.productBody}>
-          <Text style={styles.productName} numberOfLines={2}>
-            {item.product?.name || t("product")}
-          </Text>
-          {item.commission_percentage != null ? (
-            <Text style={styles.rateText}>
-              {t("afpProCommissionShort", {
-                rate: formatRate(item.commission_percentage),
-              })}
-            </Text>
-          ) : null}
-        </View>
+              <RvAffiliateBadge />
+            </View>
+            {statsParts.length > 0 ? (
+              <Text style={styles.statsLine} numberOfLines={2}>
+                {statsParts.join("   |   ")}
+              </Text>
+            ) : null}
+            {appliedWhen ? (
+              <Text style={styles.metaText} numberOfLines={1}>
+                {appliedWhen}
+              </Text>
+            ) : null}
+          </View>
+          <RvExpandChevron expanded={expanded} />
+        </TouchableOpacity>
       </View>
-
-      {item.reel_reuse_requested ? (
-        <View style={styles.reuseRow}>
-          <MaterialCommunityIcons
-            name="movie-open-play-outline"
-            size={iconScale(16)}
-            color={theme.orangeBrownText}
-          />
-          <Text style={styles.reuseText}>{t("afpProReuseRequested")}</Text>
-        </View>
-      ) : null}
 
       {expanded ? (
         <View style={styles.details}>
-          {hasStats ? (
-            <View style={styles.statsRow}>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>
-                  {formatCount(affiliate?.followers_count)}
-                </Text>
-                <Text style={styles.statLabel}>
-                  {t("afpProFollowersLabel", {
-                    count: Number(affiliate?.followers_count ?? 0),
-                  })}
-                </Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>
-                  {formatCount(affiliate?.reels_count)}
-                </Text>
-                <Text style={styles.statLabel}>
-                  {t("afpProReelsLabel", { count: Number(affiliate?.reels_count ?? 0) })}
+          <View style={styles.productBox}>
+            <View style={styles.productThumb}>
+              {productImage ? (
+                <Image
+                  source={{ uri: productImage }}
+                  style={styles.fill}
+                  contentFit="cover"
+                  transition={150}
+                  accessibilityIgnoresInvertColors
+                />
+              ) : (
+                <MaterialIcons
+                  name="shopping-bag"
+                  size={iconScale(28)}
+                  color={theme.lightGreen4}
+                />
+              )}
+            </View>
+            <View style={styles.productBody}>
+              <Text style={styles.productName} numberOfLines={2}>
+                {item.product?.name || t("product")}
+              </Text>
+              <Text style={styles.productCaption}>
+                {t("afpRvRequestedPromotion")}
+              </Text>
+              {rate != null ? (
+                <RvCommissionBox
+                  rate={formatRate(rate)}
+                  perSale={
+                    perSale != null ? formatAffiliateMoney(perSale) : null
+                  }
+                />
+              ) : null}
+            </View>
+          </View>
+
+          {plan ? (
+            <View style={styles.planBox}>
+              <MaterialCommunityIcons
+                name="movie-open-play-outline"
+                size={iconScale(26)}
+                color={theme.darkGreen}
+              />
+              <View style={styles.planBody}>
+                <Text style={styles.planTitle}>{t("afpRvPlanTitle")}</Text>
+                <Text style={styles.planText}>
+                  {t("afpRvPlanQuote", { plan })}
                 </Text>
               </View>
             </View>
           ) : null}
 
-          {item.reel_reuse_requested && reel ? (
+          {item.reel_reuse_requested ? (
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => onOpenReel(reel.id)}
+              disabled={!reel}
+              onPress={() => (reel ? onOpenReel(reel.id) : undefined)}
               style={styles.reelRow}
-              accessibilityRole="button"
-              accessibilityLabel={t("afpProWatchReel")}
+              accessibilityRole={reel ? "button" : undefined}
+              accessibilityLabel={[
+                `${t("afpRvProductReel")} ${t("afpRvReuseRequest")}`,
+                t("afpRvReuseText"),
+                reel ? t("afpProWatchReel") : null,
+              ]
+                .filter(Boolean)
+                .join(", ")}
             >
               <View style={styles.reelThumb}>
                 {reelThumb ? (
@@ -722,60 +799,87 @@ function ApplicationCard({
                     accessibilityIgnoresInvertColors
                   />
                 ) : null}
-                <View style={styles.playCircle}>
-                  <MaterialIcons
-                    name="play-arrow"
-                    size={iconScale(18)}
-                    color={theme.white}
-                  />
-                </View>
+                <MaterialCommunityIcons
+                  name="play"
+                  size={iconScale(26)}
+                  color={theme.white}
+                />
               </View>
               <View style={styles.reelBody}>
-                <Text style={styles.reelTitle}>{t("afpProReuseReelTitle")}</Text>
-                {reel.caption ? (
-                  <Text style={styles.reelCaption} numberOfLines={2}>
+                <Text style={styles.reelTitle}>
+                  {t("afpRvProductReel")}{" "}
+                  <Text style={styles.reelTitleSoft}>
+                    {t("afpRvReuseRequest")}
+                  </Text>
+                </Text>
+                <Text style={styles.reelCaption}>{t("afpRvReuseText")}</Text>
+                {reel?.caption ? (
+                  <Text style={styles.reelCaptionSoft} numberOfLines={1}>
                     {reel.caption}
                   </Text>
                 ) : null}
-                <Text style={styles.reelLink}>{t("afpProWatchReel")}</Text>
               </View>
+              <MaterialCommunityIcons
+                name="check-circle"
+                size={iconScale(26)}
+                color={theme.successGreen}
+              />
             </TouchableOpacity>
           ) : null}
 
           {isApproved && link ? (
-            <View style={styles.statsRow}>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{formatCount(link.clicks_count)}</Text>
-                <Text style={styles.statLabel}>
-                  {t("afpProClicksLabel", { count: link.clicks_count })}
-                </Text>
+            <View style={styles.linkBox}>
+              <View style={styles.linkHead}>
+                <MaterialCommunityIcons
+                  name="link-variant"
+                  size={iconScale(18)}
+                  color={theme.successGreen}
+                />
+                <Text style={styles.linkCaption}>{t("afpRvTrackingLink")}</Text>
               </View>
-              <View style={styles.statDivider} />
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{formatCount(link.orders_count)}</Text>
-                <Text style={styles.statLabel}>
-                  {t("afpProOrdersLabel", { count: link.orders_count })}
-                </Text>
+              <Text style={styles.linkUrl} numberOfLines={2} selectable>
+                {link.url}
+              </Text>
+              <View style={styles.statsRow}>
+                <View style={styles.stat}>
+                  <Text style={styles.statValue}>
+                    {formatCount(link.clicks_count)}
+                  </Text>
+                  <Text style={styles.statLabel}>
+                    {t("afpProClicksLabel", { count: link.clicks_count })}
+                  </Text>
+                </View>
+                <View style={styles.statDivider} />
+                <View style={styles.stat}>
+                  <Text style={styles.statValue}>
+                    {formatCount(link.orders_count)}
+                  </Text>
+                  <Text style={styles.statLabel}>
+                    {t("afpProOrdersLabel", { count: link.orders_count })}
+                  </Text>
+                </View>
+                {link.earned_amount != null ? (
+                  <>
+                    <View style={styles.statDivider} />
+                    <View style={styles.stat}>
+                      <Text
+                        style={styles.statValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
+                        {formatAffiliateMoney(link.earned_amount)}
+                      </Text>
+                      <Text style={styles.statLabel} numberOfLines={2}>
+                        {t("afpProEarnedLabel")}
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
               </View>
-              {link.earned_amount != null ? (
-                <>
-                  <View style={styles.statDivider} />
-                  <View style={styles.stat}>
-                    <Text style={styles.statValue}>
-                      {formatRewardMoney(link.earned_amount)}
-                    </Text>
-                    <Text style={styles.statLabel}>{t("afpProEarnedLabel")}</Text>
-                  </View>
-                </>
-              ) : null}
             </View>
           ) : null}
 
-          {appliedAt ? (
-            <Text style={styles.metaText}>
-              {t("afpProAppliedOn", { date: appliedAt })}
-            </Text>
-          ) : null}
           {reviewedAt && !isPending ? (
             <Text style={styles.metaText}>
               {t("afpProReviewedOn", { date: reviewedAt })}
@@ -787,47 +891,66 @@ function ApplicationCard({
               <Text style={styles.reasonText}>{item.review_reason}</Text>
             </View>
           ) : null}
-          {!username ? (
+          {username ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => onOpenProfile(username)}
+              style={styles.profileLink}
+              accessibilityRole="link"
+              accessibilityLabel={t("afpProOpenProfileA11y", { username })}
+            >
+              <Text style={styles.profileLinkText} numberOfLines={1}>
+                {t("viewProfile")} · @{username}
+              </Text>
+            </TouchableOpacity>
+          ) : (
             <Text style={styles.metaText}>{t("afpProPrivateProfile")}</Text>
+          )}
+
+          {isPending ? (
+            // Long labels (de / fr) don't fit side by side: stack, Approve first
+            <View style={stackActions ? styles.actionColumn : styles.actionRow}>
+              <FlowButton
+                label={t("afpProDecline")}
+                variant="outline"
+                danger
+                compact
+                singleLine
+                disabled={actionsLocked}
+                onPress={() => onDecline(item)}
+                style={[
+                  styles.declineButton,
+                  styles.dangerButton,
+                  stackActions && styles.stackedButton,
+                ]}
+              />
+              <FlowButton
+                label={approveLabel}
+                icon="check"
+                compact
+                singleLine
+                loading={approving}
+                disabled={actionsLocked && !approving}
+                onPress={() => onApprove(item)}
+                style={[
+                  styles.approveButton,
+                  stackActions && styles.stackedButton,
+                ]}
+              />
+            </View>
+          ) : isApproved ? (
+            <FlowButton
+              label={t("afpProStopPromotion")}
+              icon="link-off"
+              variant="outline"
+              danger
+              compact
+              disabled={actionsLocked}
+              onPress={() => onRevoke(item)}
+              style={styles.dangerButton}
+            />
           ) : null}
         </View>
-      ) : null}
-
-      {isPending ? (
-        <View style={styles.actionRow}>
-          <FlowButton
-            label={t("afpProDecline")}
-            icon="block"
-            variant="outline"
-            danger
-            compact
-            singleLine
-            disabled={actionsLocked}
-            onPress={() => onDecline(item)}
-            style={[styles.actionHalf, styles.dangerButton]}
-          />
-          <FlowButton
-            label={t("approve")}
-            icon="check"
-            compact
-            singleLine
-            loading={approving}
-            disabled={actionsLocked && !approving}
-            onPress={() => onApprove(item)}
-            style={styles.actionHalf}
-          />
-        </View>
-      ) : isApproved ? (
-        <FlowButton
-          label={t("afpProStopPromotion")}
-          icon="link-off"
-          variant="outline"
-          danger
-          compact
-          disabled={actionsLocked}
-          onPress={() => onRevoke(item)}
-          style={styles.dangerButton}
-        />
       ) : null}
     </View>
   );
@@ -873,7 +996,8 @@ function ReasonSheet({
     setFormError(null);
   }, [visible, applicationId, action]);
 
-  const name = application?.affiliate?.name?.trim() || t("afpProAffiliateFallbackName");
+  const name =
+    application?.affiliate?.name?.trim() || t("afpProAffiliateFallbackName");
   const isDecline = action === "decline";
 
   const handleSubmit = async () => {
@@ -897,7 +1021,9 @@ function ReasonSheet({
         return;
       }
       setReasonError(fieldError);
-      setFormError(fieldError ? null : errorMessage(err, t("somethingWentWrong")));
+      setFormError(
+        fieldError ? null : errorMessage(err, t("somethingWentWrong")),
+      );
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -908,7 +1034,9 @@ function ReasonSheet({
     <ModalizeBottomSheet
       visible={visible}
       onClose={onClose}
-      title={isDecline ? t("afpProDeclineSheetTitle") : t("afpProStopSheetTitle")}
+      title={
+        isDecline ? t("afpProDeclineSheetTitle") : t("afpProStopSheetTitle")
+      }
       dismissible={!busy}
       maxHeightPercent={0.85}
     >
@@ -970,25 +1098,20 @@ const createStyles = (theme: Theme) =>
       flex: 1,
       backgroundColor: theme.background,
     },
-    tabs: {
-      marginHorizontal: moderateWidthScale(16),
-      marginTop: moderateHeightScale(14),
-      marginBottom: moderateHeightScale(6),
-    },
     list: {
       flexGrow: 1,
       paddingHorizontal: moderateWidthScale(16),
-      paddingTop: moderateHeightScale(10),
+      paddingTop: moderateHeightScale(16),
     },
     headerBlock: {
-      gap: moderateHeightScale(10),
-      marginBottom: moderateHeightScale(12),
+      gap: moderateHeightScale(14),
+      marginBottom: moderateHeightScale(14),
     },
     filterRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(8),
-      paddingLeft: moderateWidthScale(12),
+      paddingStart: moderateWidthScale(12),
       borderRadius: moderateWidthScale(12),
       backgroundColor: theme.lightGreen07,
     },
@@ -1015,103 +1138,186 @@ const createStyles = (theme: Theme) =>
       paddingVertical: moderateHeightScale(16),
     },
     card: {
-      backgroundColor: theme.white,
+      backgroundColor: theme.surfaceRaised,
       borderRadius: moderateWidthScale(18),
       borderWidth: 1,
-      borderColor: theme.borderNormal,
+      borderColor: theme.borderLight,
       padding: moderateWidthScale(12),
       gap: moderateHeightScale(12),
+      shadowColor: theme.shadow,
+      shadowOpacity: 0.06,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
     },
     cardTop: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(12),
+    },
+    cardToggle: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
       minHeight: 44,
     },
     cardHead: {
       flex: 1,
-      gap: moderateHeightScale(2),
+      gap: moderateHeightScale(3),
+    },
+    nameRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: moderateWidthScale(8),
     },
     name: {
-      fontSize: fontSize.size16,
+      flexShrink: 1,
+      fontSize: fontSize.size17,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    usernameButton: {
-      alignSelf: "flex-start",
-      minHeight: 44,
-      justifyContent: "center",
-      marginVertical: -moderateHeightScale(10),
-      paddingRight: moderateWidthScale(8),
-    },
-    username: {
-      fontSize: fontSize.size13,
+    statsLine: {
+      fontSize: fontSize.size14,
       fontFamily: fonts.fontMedium,
-      color: theme.orangeBrownText,
+      color: theme.darkGreen,
     },
-    pill: {
-      marginTop: moderateHeightScale(4),
+    fill: {
+      ...StyleSheet.absoluteFillObject,
     },
-    productRow: {
+    details: {
+      gap: moderateHeightScale(10),
+    },
+    productBox: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(10),
-      padding: moderateWidthScale(8),
-      borderRadius: moderateWidthScale(12),
-      backgroundColor: theme.lightGreen05,
+      gap: moderateWidthScale(12),
+      padding: moderateWidthScale(10),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+      backgroundColor: theme.white,
     },
     productThumb: {
-      width: moderateWidthScale(44),
-      height: moderateWidthScale(44),
+      width: moderateWidthScale(88),
+      height: moderateWidthScale(88),
       borderRadius: moderateWidthScale(10),
       overflow: "hidden",
       backgroundColor: theme.lightGreen07,
       alignItems: "center",
       justifyContent: "center",
     },
-    fill: {
-      ...StyleSheet.absoluteFillObject,
-    },
     productBody: {
       flex: 1,
-      gap: moderateHeightScale(2),
+      gap: moderateHeightScale(4),
     },
     productName: {
-      fontSize: fontSize.size14,
+      fontSize: fontSize.size16,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    rateText: {
+    productCaption: {
       fontSize: fontSize.size13,
-      fontFamily: fonts.fontMedium,
-      color: theme.successGreen,
+      fontFamily: fonts.fontRegular,
+      color: theme.textMuted,
     },
-    reuseRow: {
+    planBox: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(12),
+      padding: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(14),
+      backgroundColor: theme.lightGreen07,
+    },
+    planBody: {
+      flex: 1,
+      gap: moderateHeightScale(4),
+    },
+    planTitle: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    planText: {
+      fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.4,
+      fontFamily: fonts.fontRegular,
+      color: theme.darkGreen,
+    },
+    reelRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      padding: moderateWidthScale(8),
+      borderRadius: moderateWidthScale(14),
+      backgroundColor: theme.lightGreen05,
+    },
+    reelThumb: {
+      width: moderateWidthScale(96),
+      height: moderateWidthScale(58),
+      borderRadius: moderateWidthScale(10),
+      overflow: "hidden",
+      backgroundColor: theme.darkGreen,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    reelBody: {
+      flex: 1,
+      gap: moderateHeightScale(2),
+    },
+    reelTitle: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    reelTitleSoft: {
+      fontFamily: fonts.fontRegular,
+    },
+    reelCaption: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontRegular,
+      color: theme.darkGreen,
+    },
+    reelCaptionSoft: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
+    },
+    linkBox: {
+      gap: moderateHeightScale(8),
+      padding: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(14),
+      backgroundColor: theme.mintTint,
+    },
+    linkHead: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(6),
     },
-    reuseText: {
+    linkCaption: {
       flex: 1,
       fontSize: fontSize.size13,
-      fontFamily: fonts.fontMedium,
-      color: theme.orangeBrownText,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
     },
-    details: {
-      gap: moderateHeightScale(10),
+    linkUrl: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.successGreen,
     },
     statsRow: {
       flexDirection: "row",
       alignItems: "center",
       paddingVertical: moderateHeightScale(10),
       borderRadius: moderateWidthScale(12),
-      borderWidth: 1,
-      borderColor: theme.borderLight,
+      backgroundColor: theme.white,
     },
     stat: {
       flex: 1,
       alignItems: "center",
       gap: moderateHeightScale(2),
+      paddingHorizontal: moderateWidthScale(4),
     },
     statDivider: {
       width: StyleSheet.hairlineWidth,
@@ -1128,58 +1334,23 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size12,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
+      textAlign: "center",
     },
-    reelRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(12),
-      padding: moderateWidthScale(8),
-      borderRadius: moderateWidthScale(12),
-      borderWidth: 1,
-      borderColor: theme.borderLight,
-    },
-    reelThumb: {
-      width: widthScale(54),
-      aspectRatio: 9 / 16,
-      borderRadius: moderateWidthScale(8),
-      overflow: "hidden",
-      backgroundColor: theme.darkGreen,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    playCircle: {
-      width: moderateWidthScale(28),
-      height: moderateWidthScale(28),
-      borderRadius: moderateWidthScale(14),
-      backgroundColor: "rgba(0,0,0,0.45)",
-      borderWidth: 1,
-      borderColor: theme.white85,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    reelBody: {
-      flex: 1,
-      gap: moderateHeightScale(3),
-    },
-    reelTitle: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    reelCaption: {
+    metaText: {
       fontSize: fontSize.size13,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
-    reelLink: {
+    profileLink: {
+      alignSelf: "flex-start",
+      minHeight: 44,
+      justifyContent: "center",
+      marginVertical: -moderateHeightScale(8),
+    },
+    profileLinkText: {
       fontSize: fontSize.size13,
       fontFamily: fonts.fontBold,
       color: theme.orangeBrownText,
-    },
-    metaText: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
     },
     reasonBox: {
       padding: moderateWidthScale(10),
@@ -1200,10 +1371,25 @@ const createStyles = (theme: Theme) =>
     },
     actionRow: {
       flexDirection: "row",
-      gap: moderateWidthScale(8),
+      gap: moderateWidthScale(10),
+      marginTop: moderateHeightScale(2),
     },
-    actionHalf: {
+    stackedButton: {
+      flex: 0,
+    },
+    actionColumn: {
+      flexDirection: "column-reverse",
+      gap: moderateHeightScale(8),
+      marginTop: moderateHeightScale(2),
+    },
+    declineButton: {
       flex: 1,
+      paddingHorizontal: moderateWidthScale(10),
+    },
+    approveButton: {
+      flex: 1.45,
+      paddingHorizontal: moderateWidthScale(12),
+      backgroundColor: theme.marketGreen,
     },
     dangerButton: {
       borderColor: theme.red,

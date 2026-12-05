@@ -4,15 +4,22 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
-import { moderateHeightScale, moderateWidthScale } from "@/src/theme/dimensions";
+import { fontSize, fonts } from "@/src/theme/fonts";
+import {
+  iconScale,
+  moderateHeightScale,
+  moderateWidthScale,
+} from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import { SegmentTabs } from "@/src/components/ambassador/parts";
@@ -85,6 +92,20 @@ export default function CustomerSubmissionsScreen() {
     rowCountRef.current = rows.length;
   }, [rows.length]);
 
+  // "Pending (n)" on the tab: total waiting videos (pagination.total)
+  const [pendingTotal, setPendingTotal] = useState<number | null>(null);
+  const countRequestRef = useRef(0);
+  const refreshPendingTotal = useCallback(async () => {
+    if (!canLoad) return;
+    const request = ++countRequestRef.current;
+    try {
+      const result = await fetchReceivedSharedReels("pending", 1, 1);
+      if (request === countRequestRef.current) setPendingTotal(result.meta.total);
+    } catch (err) {
+      if (!isRequestCanceled(err)) Logger.warn("Pending submissions count failed:", err);
+    }
+  }, [canLoad]);
+
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   // Target stays set while a sheet animates closed, so its text does not flash
   const [acceptTarget, setAcceptTarget] = useState<SharedReel | null>(null);
@@ -120,6 +141,7 @@ export default function CustomerSubmissionsScreen() {
       try {
         const result = await fetchReceivedSharedReels(which, 1, PER_PAGE);
         if (request !== requestRef.current) return;
+        if (which === "pending") setPendingTotal(result.meta.total);
         setRows(result.items);
         setPage(1);
         setLastPage(result.meta.last_page);
@@ -148,7 +170,8 @@ export default function CustomerSubmissionsScreen() {
 
   useEffect(() => {
     void loadFirst(tab, "initial");
-  }, [loadFirst, tab]);
+    if (tab !== "pending") void refreshPendingTotal();
+  }, [loadFirst, refreshPendingTotal, tab]);
 
   // Back from a profile / reel: refresh without a spinner (skips the first focus)
   useFocusEffect(
@@ -158,7 +181,8 @@ export default function CustomerSubmissionsScreen() {
         return;
       }
       void loadFirst(tabRef.current, "quiet");
-    }, [loadFirst]),
+      if (tabRef.current !== "pending") void refreshPendingTotal();
+    }, [loadFirst, refreshPendingTotal]),
   );
 
   const loadMore = useCallback(async () => {
@@ -210,8 +234,9 @@ export default function CustomerSubmissionsScreen() {
           : prev.filter((r) => r.id !== updated.id),
       );
       void loadFirst(tab, "quiet");
+      if (tab !== "pending") void refreshPendingTotal();
     },
-    [loadFirst, tab],
+    [loadFirst, refreshPendingTotal, tab],
   );
 
   /** Answered on another device / expired / gone: close and reload the tab. */
@@ -287,10 +312,38 @@ export default function CustomerSubmissionsScreen() {
   return (
     <View style={styles.container}>
       <StackHeader title={t("srCustomerSubmissions")} />
+      {/* ── Title block (client sample: inbox, Pro View badge) ── */}
+      <View style={styles.headBlock}>
+        <MaterialCommunityIcons
+          name="inbox-arrow-down-outline"
+          size={iconScale(32)}
+          color={theme.goldBorder}
+        />
+        <View style={styles.headText}>
+          <Text style={styles.headTitle} accessibilityRole="header">
+            {t("srCustomerSubmissions")}
+          </Text>
+          <Text style={styles.headSub}>{t("srSubHeadSub")}</Text>
+        </View>
+        <View style={styles.proBadge}>
+          <MaterialCommunityIcons
+            name="storefront-outline"
+            size={iconScale(13)}
+            color={theme.darkGreen}
+          />
+          <Text style={styles.proBadgeText}>{t("srSubProView")}</Text>
+        </View>
+      </View>
       <SegmentTabs<SharedReelStatus>
         tabs={[
-          { key: "pending", label: t("srSubTabPending") },
-          { key: "accepted", label: t("srSubTabAccepted") },
+          {
+            key: "pending",
+            label:
+              pendingTotal != null && pendingTotal > 0
+                ? t("srSubTabPendingCount", { count: pendingTotal })
+                : t("srSubTabPending"),
+          },
+          { key: "accepted", label: t("srSubStatusPublished") },
           { key: "declined", label: t("srSubTabDeclined") },
           { key: "expired", label: t("srSubTabExpired") },
         ]}
@@ -375,6 +428,44 @@ const createStyles = (theme: Theme) =>
     container: {
       flex: 1,
       backgroundColor: theme.background,
+    },
+    headBlock: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(10),
+      marginHorizontal: moderateWidthScale(16),
+      marginTop: moderateHeightScale(16),
+    },
+    headText: {
+      flex: 1,
+    },
+    headTitle: {
+      fontSize: fontSize.size20,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    headSub: {
+      marginTop: moderateHeightScale(2),
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    proBadge: {
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(4),
+      paddingHorizontal: moderateWidthScale(8),
+      paddingVertical: moderateHeightScale(4),
+      borderRadius: 999,
+      backgroundColor: theme.tileGoldCream,
+      borderWidth: 1,
+      borderColor: theme.orangeBrown30,
+    },
+    proBadgeText: {
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
     },
     tabs: {
       marginHorizontal: moderateWidthScale(16),

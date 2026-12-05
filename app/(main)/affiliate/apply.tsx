@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  I18nManager,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -26,6 +30,7 @@ import FlowFooter from "@/src/components/reelFlow/flowFooter";
 import { FlowCard, InfoNote } from "@/src/components/reelFlow/flowParts";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import { StatusPill } from "@/src/components/ambassador/parts";
+import { GreenActionButton } from "@/src/components/ambassador/shareReelParts";
 import {
   AffiliateThumb,
   affiliateErrorMessage,
@@ -41,6 +46,7 @@ import {
   applyToPromoteProduct,
   estimateCommissionPerSale,
 } from "@/src/services/affiliateService";
+import { getApiFieldError } from "@/src/services/afterVisitService";
 import { isRequestCanceled } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { resetToDashboardHome } from "@/src/utils/navigation";
@@ -49,10 +55,14 @@ import type { AffiliateReelPreview } from "@/src/types/affiliateProgram";
 
 type ReelChoice = "pro" | "own";
 
+/** Promotion plan box limit (client sample: 0 / 300) */
+const PLAN_MAX = 300;
+
 /**
  * A2 Apply to promote. Product + `affiliatePromotion` come from
  * GET /api/products/{id} (§8.1): commission, the pro's reels for the reuse
- * choice, my_application and can_apply.
+ * choice, my_application and can_apply. The member writes a promotion plan
+ * (required here) and picks the pro's reel or their own.
  */
 export default function AffiliateApplyScreen() {
   const { t } = useTranslation();
@@ -72,6 +82,8 @@ export default function AffiliateApplyScreen() {
 
   const [choice, setChoice] = useState<ReelChoice>("own");
   const [reelId, setReelId] = useState<number | null>(null);
+  const [plan, setPlan] = useState("");
+  const [planError, setPlanError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -79,6 +91,7 @@ export default function AffiliateApplyScreen() {
   const requestRef = useRef(0);
   const submittingRef = useRef(false);
   const choiceTouchedRef = useRef(false);
+  const planInputRef = useRef<TextInput>(null);
 
   const load = useCallback(
     async (mode: "initial" | "refresh") => {
@@ -127,10 +140,16 @@ export default function AffiliateApplyScreen() {
   }, [load]);
 
   const promotion = product?.affiliatePromotion ?? null;
-  const proReels = promotion?.pro_reels ?? [];
+  const proReels = useMemo(() => promotion?.pro_reels ?? [], [promotion]);
 
   const submit = useCallback(async () => {
     if (submittingRef.current || !product || !promotion?.can_apply) return;
+    const trimmedPlan = plan.trim();
+    if (!trimmedPlan) {
+      setPlanError(t("afpApPlanRequired"));
+      planInputRef.current?.focus();
+      return;
+    }
     const useProReel = choice === "pro" && reelId != null;
     if (choice === "pro" && reelId == null) {
       setSubmitError(t("afpPickReel"));
@@ -139,20 +158,27 @@ export default function AffiliateApplyScreen() {
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    setPlanError(null);
     try {
       const result = await applyToPromoteProduct({
         product_id: Number(product.id),
+        promotion_plan: trimmedPlan,
         ...(useProReel ? { reuse_reel: true, reel_id: reelId ?? undefined } : {}),
       });
       setSuccess(result.message || t("afpApplySentText"));
     } catch (err) {
       Logger.warn("Affiliate apply failed:", err);
-      setSubmitError(affiliateErrorMessage(err, t("afpApplyFailed")));
+      const fieldError = getApiFieldError(err, "promotion_plan");
+      if (fieldError) {
+        setPlanError(fieldError);
+      } else {
+        setSubmitError(affiliateErrorMessage(err, t("afpApplyFailed")));
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [choice, product, promotion?.can_apply, reelId, t]);
+  }, [choice, plan, product, promotion?.can_apply, reelId, t]);
 
   const openReel = useCallback(
     (id: number) => {
@@ -184,6 +210,23 @@ export default function AffiliateApplyScreen() {
     [router],
   );
 
+  const pickPro = useCallback(
+    (id?: number) => {
+      choiceTouchedRef.current = true;
+      setChoice("pro");
+      setSubmitError(null);
+      if (id != null) setReelId(id);
+      else if (reelId == null) setReelId(proReels[0]?.id ?? null);
+    },
+    [proReels, reelId],
+  );
+
+  const pickOwn = useCallback(() => {
+    choiceTouchedRef.current = true;
+    setChoice("own");
+    setSubmitError(null);
+  }, []);
+
   // ── Success ──
   if (success) {
     return (
@@ -196,9 +239,9 @@ export default function AffiliateApplyScreen() {
         >
           <View style={styles.halo}>
             <MaterialCommunityIcons
-              name="send-check-outline"
-              size={iconScale(44)}
-              color={theme.goldenBuy}
+              name="check"
+              size={iconScale(48)}
+              color={theme.white}
             />
           </View>
           <Text
@@ -210,7 +253,7 @@ export default function AffiliateApplyScreen() {
           </Text>
           <Text style={styles.successBody}>{success}</Text>
           <StatusPill
-            label={t("afpWaitingForPro")}
+            label={t("afpApPendingApproval")}
             tone="pending"
             icon="clock-outline"
             style={styles.successPill}
@@ -219,7 +262,7 @@ export default function AffiliateApplyScreen() {
         </ScrollView>
         <FlowFooter
           primary={{
-            label: t("afpViewMyPromotions"),
+            label: t("afpApViewApplications"),
             onPress: () => goPromotions("pending"),
           }}
           secondary={{
@@ -283,16 +326,31 @@ export default function AffiliateApplyScreen() {
     promotion?.commission_per_sale ??
     estimateCommissionPerSale(price, promotion?.commission_percentage);
   const myApplication = promotion?.my_application ?? null;
+  const percentText = promotion ? formatPercent(promotion.commission_percentage) : "";
+  const nextSteps = promotion
+    ? [
+        t("afpApNextStep1"),
+        t("afpApNextStep2"),
+        t("afpApNextStep3"),
+        perSale != null
+          ? t("afpApNextStep4", {
+              percent: percentText,
+              amount: formatAffiliateMoney(perSale),
+            })
+          : t("afpApNextStep4NoAmount", { percent: percentText }),
+      ]
+    : [];
 
   return (
     <View style={styles.container}>
       <StackHeader title={t("afpApplyTitle")} />
-      <ScrollView
+      <KeyboardAwareScrollView
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={moderateHeightScale(24)}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + moderateHeightScale(28) },
         ]}
-        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -303,69 +361,67 @@ export default function AffiliateApplyScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Product summary ── */}
-        <FlowCard style={styles.summary}>
-          <View style={styles.summaryTop}>
-            <AffiliateThumb uri={product.imageUri} size={moderateWidthScale(76)} />
-            <View style={styles.flex}>
-              {product.brand ? (
-                <Text style={styles.brand} numberOfLines={1}>
-                  {product.brand}
-                </Text>
-              ) : null}
-              <Text style={styles.productName} numberOfLines={2}>
-                {product.name}
+        {/* ── Page title ── */}
+        <View style={styles.pageHead}>
+          <MaterialCommunityIcons
+            name="bullhorn-outline"
+            size={iconScale(44)}
+            color={theme.goldBorder}
+            style={styles.pageHeadIcon}
+          />
+          <View style={styles.flex}>
+            <Text style={styles.pageTitle} accessibilityRole="header">
+              {t("afpApplyTitle")}
+            </Text>
+            <Text style={styles.pageSub}>{t("afpApSub")}</Text>
+          </View>
+        </View>
+
+        {/* ── Product summary (tap → product page) ── */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={openProductDetail}
+          style={styles.summary}
+          accessibilityRole="button"
+          accessibilityHint={t("afpViewProduct")}
+        >
+          <AffiliateThumb
+            uri={product.imageUri}
+            size={moderateWidthScale(76)}
+            radius={moderateWidthScale(12)}
+          />
+          <View style={styles.flex}>
+            <Text style={styles.productName} numberOfLines={2}>
+              {product.name}
+            </Text>
+            {product.seller?.name ? (
+              <Text style={styles.seller} numberOfLines={1}>
+                {t("mpPdBySeller", { name: product.seller.name })}
               </Text>
-              {product.seller?.name ? (
-                <View style={styles.sellerRow}>
-                  <MaterialCommunityIcons
-                    name="storefront-outline"
-                    size={iconScale(14)}
-                    color={theme.lightGreen}
-                  />
-                  <Text style={styles.seller} numberOfLines={1}>
-                    {product.seller.name}
-                  </Text>
-                </View>
-              ) : null}
-              <Text style={styles.price}>{formatAffiliateMoney(price)}</Text>
-            </View>
+            ) : null}
+            <Text style={styles.price}>{formatAffiliateMoney(price)}</Text>
           </View>
           {promotion ? (
-            <View style={styles.commission}>
-              <MaterialCommunityIcons
-                name="cash-plus"
-                size={iconScale(20)}
-                color={theme.goldTextDark}
-              />
-              <View style={styles.flex}>
-                <Text style={styles.commissionTitle}>
-                  {t("afpEarnPercent", {
-                    percent: formatPercent(promotion.commission_percentage),
-                  })}
-                </Text>
-                {perSale != null ? (
-                  <Text style={styles.commissionText}>
-                    {t("afpPerSaleToday", { amount: formatAffiliateMoney(perSale) })}
-                  </Text>
-                ) : null}
-              </View>
+            <View style={styles.commissionBox}>
+              <Text
+                style={styles.commissionValue}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
+                {t("afpProRateValue", { rate: percentText })}
+              </Text>
+              <Text
+                style={styles.commissionLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
+                {t("afpApCommission")}
+              </Text>
             </View>
           ) : null}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={openProductDetail}
-            style={styles.viewProduct}
-            accessibilityRole="button"
-          >
-            <Text style={styles.viewProductText}>{t("afpViewProduct")}</Text>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={iconScale(18)}
-              color={theme.orangeBrownText}
-            />
-          </TouchableOpacity>
-        </FlowCard>
+        </TouchableOpacity>
 
         {!promotion ? (
           <InfoNote
@@ -405,74 +461,117 @@ export default function AffiliateApplyScreen() {
           </>
         ) : (
           <>
-            {/* ── Reel choice (A2 reuse_reel / reel_id) ── */}
+            {/* ── Your Promotion Plan ── */}
             <Text style={styles.sectionTitle} accessibilityRole="header">
-              {t("afpReelChoiceTitle")}
+              {t("afpApPlanSection")}
             </Text>
-            <Text style={styles.sectionText}>{t("afpReelChoiceText")}</Text>
 
-            <ChoiceCard
-              selected={choice === "pro"}
-              disabled={proReels.length === 0}
-              icon="movie-open-play-outline"
-              title={t("afpUseProReel")}
-              text={
-                proReels.length === 0 ? t("afpNoProReels") : t("afpUseProReelText")
-              }
-              onPress={() => {
-                choiceTouchedRef.current = true;
-                setChoice("pro");
-                setSubmitError(null);
-                if (reelId == null) setReelId(proReels[0]?.id ?? null);
-              }}
-              styles={styles}
-              theme={theme}
-            />
-            {choice === "pro" && proReels.length > 0 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.reels}
-                style={styles.reelsScroll}
+            <View style={styles.card}>
+              <View style={styles.planHead}>
+                <View style={styles.planHeadIcon}>
+                  <MaterialCommunityIcons
+                    name="movie-open-play-outline"
+                    size={iconScale(18)}
+                    color={theme.marketGreen}
+                  />
+                </View>
+                <Text style={styles.planHeadText}>{t("afpApPlanQuestion")}</Text>
+              </View>
+              <TouchableWithoutFeedback
+                accessible={false}
+                focusable={false}
+                onPress={() => planInputRef.current?.focus()}
               >
+                <View style={[styles.planBox, !!planError && styles.planBoxError]}>
+                  <TextInput
+                    ref={planInputRef}
+                    value={plan}
+                    onChangeText={(text) => {
+                      setPlan(text);
+                      if (planError) setPlanError(null);
+                    }}
+                    placeholder={t("afpApPlanPlaceholder")}
+                    placeholderTextColor={theme.textMuted}
+                    maxLength={PLAN_MAX}
+                    multiline
+                    textAlignVertical="top"
+                    accessibilityLabel={t("afpApPlanQuestion")}
+                    accessibilityHint={t("afpApPlanPlaceholder")}
+                    style={styles.planInput}
+                  />
+                  <Text style={styles.planCounter}>
+                    {plan.length} / {PLAN_MAX}
+                  </Text>
+                </View>
+              </TouchableWithoutFeedback>
+              {planError ? (
+                <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                  {planError}
+                </Text>
+              ) : null}
+            </View>
+
+            {/* ── Reel choice (A2 reuse_reel / reel_id) ── */}
+            {proReels.length > 0 ? (
+              <View
+                style={[styles.card, styles.choiceCard, choice === "pro" && styles.choiceOn]}
+              >
+                <ChoiceRow
+                  selected={choice === "pro"}
+                  title={t("afpApUseProReel")}
+                  text={t("afpApUseProReelText")}
+                  onPress={() => pickPro()}
+                  styles={styles}
+                  theme={theme}
+                />
                 {proReels.map((reel) => (
-                  <ReelPick
+                  <ReelRow
                     key={reel.id}
                     reel={reel}
-                    selected={reel.id === reelId}
-                    onSelect={() => {
-                      choiceTouchedRef.current = true;
-                      setReelId(reel.id);
-                      setSubmitError(null);
-                    }}
+                    selected={choice === "pro" && reel.id === reelId}
+                    onSelect={() => pickPro(reel.id)}
                     onWatch={() => openReel(reel.id)}
                     styles={styles}
                     theme={theme}
                   />
                 ))}
-              </ScrollView>
+              </View>
             ) : null}
 
-            <ChoiceCard
-              selected={choice === "own"}
-              icon="video-plus-outline"
-              title={t("afpCreateOwnReel")}
-              text={t("afpCreateOwnReelText")}
-              onPress={() => {
-                choiceTouchedRef.current = true;
-                setChoice("own");
-                setSubmitError(null);
-              }}
-              styles={styles}
-              theme={theme}
-            />
+            <View
+              style={[styles.card, styles.choiceCard, choice === "own" && styles.choiceOn]}
+            >
+              <ChoiceRow
+                selected={choice === "own"}
+                title={t("afpApOwnReel")}
+                text={t("afpApOwnReelText")}
+                onPress={pickOwn}
+                styles={styles}
+                theme={theme}
+              />
+            </View>
 
-            <InfoNote
-              icon="verified-user"
-              text={t("afpApplyNote")}
-              style={styles.block}
-            />
+            {/* ── What happens next? ── */}
+            <View style={styles.nextCard}>
+              <View style={styles.nextHead}>
+                <MaterialCommunityIcons
+                  name="information-outline"
+                  size={iconScale(22)}
+                  color={theme.darkGreen}
+                />
+                <Text style={styles.nextTitle} accessibilityRole="header">
+                  {t("afpApNextTitle")}
+                </Text>
+              </View>
+              {nextSteps.map((step, index) => (
+                <View key={index} style={styles.nextRow}>
+                  <View style={styles.nextNum}>
+                    <Text style={styles.nextNumText}>{index + 1}</Text>
+                  </View>
+                  <Text style={styles.nextText}>{step}</Text>
+                </View>
+              ))}
+            </View>
 
             {submitError ? (
               <InfoNote
@@ -483,25 +582,30 @@ export default function AffiliateApplyScreen() {
               />
             ) : null}
 
-            <FlowButton
-              label={t("afpSendRequest")}
-              icon="send"
+            <GreenActionButton
+              label={t("rankSubmitApplication")}
+              icon="send-outline"
               loading={submitting}
-              disabled={submitting || (choice === "pro" && reelId == null)}
+              disabled={choice === "pro" && reelId == null}
               onPress={() => void submit()}
               style={styles.submit}
             />
+            <FlowButton
+              variant="outline"
+              label={t("cancel")}
+              disabled={submitting}
+              onPress={() => router.back()}
+              style={styles.cancel}
+            />
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
 
-function ChoiceCard({
+function ChoiceRow({
   selected,
-  disabled = false,
-  icon,
   title,
   text,
   onPress,
@@ -509,8 +613,6 @@ function ChoiceCard({
   theme,
 }: {
   selected: boolean;
-  disabled?: boolean;
-  icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   title: string;
   text: string;
   onPress: () => void;
@@ -519,39 +621,27 @@ function ChoiceCard({
 }) {
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.8}
       onPress={onPress}
-      disabled={disabled}
-      style={[
-        styles.choice,
-        selected && !disabled && styles.choiceSelected,
-        disabled && styles.choiceDisabled,
-      ]}
+      style={styles.choiceRow}
       accessibilityRole="radio"
-      accessibilityState={{ selected: selected && !disabled, disabled }}
+      accessibilityState={{ selected }}
       accessibilityLabel={`${title}, ${text}`}
     >
-      <View style={[styles.choiceIcon, selected && !disabled && styles.choiceIconSelected]}>
-        <MaterialCommunityIcons
-          name={icon}
-          size={iconScale(22)}
-          color={selected && !disabled ? theme.goldenBuy : theme.buttonBack}
-        />
-      </View>
+      <MaterialCommunityIcons
+        name={selected ? "checkbox-marked" : "checkbox-blank-outline"}
+        size={iconScale(24)}
+        color={selected ? theme.marketGreen : theme.lightGreen}
+      />
       <View style={styles.flex}>
         <Text style={styles.choiceTitle}>{title}</Text>
         <Text style={styles.choiceText}>{text}</Text>
       </View>
-      <MaterialCommunityIcons
-        name={selected && !disabled ? "radiobox-marked" : "radiobox-blank"}
-        size={iconScale(22)}
-        color={selected && !disabled ? theme.darkGreen : theme.lightGreen}
-      />
     </TouchableOpacity>
   );
 }
 
-function ReelPick({
+function ReelRow({
   reel,
   selected,
   onSelect,
@@ -567,47 +657,44 @@ function ReelPick({
   theme: Theme;
 }) {
   const { t } = useTranslation();
+  const title = reel.caption?.trim() || t("afpApReelFallback");
   return (
-    <View style={styles.reelItem}>
+    <View style={styles.reelRow}>
       <TouchableOpacity
         activeOpacity={0.85}
-        onPress={onSelect}
-        style={[styles.reelThumbWrap, selected && styles.reelThumbSelected]}
-        accessibilityRole="radio"
-        accessibilityState={{ selected }}
-        accessibilityLabel={reel.caption || t("afpProReel")}
+        onPress={onWatch}
+        accessibilityRole="button"
+        accessibilityLabel={t("afpProWatchReel")}
+        accessibilityHint={title}
       >
         <AffiliateThumb
           uri={reel.thumbnail_url}
-          size={moderateWidthScale(96)}
+          size={moderateWidthScale(64)}
           radius={moderateWidthScale(10)}
           icon="movie-open-outline"
-          style={styles.reelThumb}
         />
-        {selected ? (
-          <View style={styles.reelCheck}>
-            <MaterialCommunityIcons name="check" size={iconScale(14)} color={theme.white} />
+        <View style={styles.playOverlay} pointerEvents="none">
+          <View style={styles.playCircle}>
+            <MaterialCommunityIcons name="play" size={iconScale(18)} color={theme.white} />
           </View>
-        ) : null}
+        </View>
       </TouchableOpacity>
-      {reel.caption ? (
-        <Text style={styles.reelCaption} numberOfLines={2}>
-          {reel.caption}
-        </Text>
-      ) : null}
       <TouchableOpacity
-        activeOpacity={0.7}
-        onPress={onWatch}
-        style={styles.watch}
-        accessibilityRole="button"
-        accessibilityLabel={t("afpWatchReel")}
+        activeOpacity={0.8}
+        onPress={onSelect}
+        style={styles.reelPick}
+        accessibilityRole="radio"
+        accessibilityState={{ selected }}
+        accessibilityLabel={title}
       >
+        <Text style={styles.reelTitle} numberOfLines={2}>
+          {title}
+        </Text>
         <MaterialCommunityIcons
-          name="play-circle-outline"
-          size={iconScale(16)}
-          color={theme.orangeBrownText}
+          name={selected ? "check-circle" : "checkbox-blank-circle-outline"}
+          size={iconScale(24)}
+          color={selected ? theme.successGreen : theme.lightGreen}
         />
-        <Text style={styles.watchText}>{t("afpWatchReel")}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -627,79 +714,84 @@ const createStyles = (theme: Theme) =>
     block: {
       marginTop: moderateHeightScale(14),
     },
-    summary: {
-      padding: moderateWidthScale(14),
-      borderRadius: moderateWidthScale(18),
-      gap: moderateHeightScale(12),
-    },
-    summaryTop: {
+    pageHead: {
       flexDirection: "row",
+      alignItems: "flex-start",
       gap: moderateWidthScale(12),
+      marginBottom: moderateHeightScale(16),
     },
-    brand: {
-      fontSize: fontSize.size11,
-      fontFamily: fonts.fontMedium,
-      color: theme.lightGreen,
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
+    pageHeadIcon: {
+      marginTop: moderateHeightScale(2),
+      transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }],
     },
-    productName: {
-      fontSize: fontSize.size16,
+    pageTitle: {
+      fontSize: fontSize.size24,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    sellerRow: {
-      marginTop: moderateHeightScale(2),
+    pageSub: {
+      marginTop: moderateHeightScale(4),
+      fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.4,
+      fontFamily: fonts.fontRegular,
+      color: theme.textMuted,
+    },
+    summary: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(4),
+      gap: moderateWidthScale(12),
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(16),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+      padding: moderateWidthScale(12),
+      shadowColor: theme.darkGreen,
+      shadowOffset: { width: 0, height: moderateHeightScale(3) },
+      shadowOpacity: 0.07,
+      shadowRadius: moderateWidthScale(8),
+      elevation: 2,
+    },
+    productName: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
     },
     seller: {
-      flex: 1,
+      marginTop: moderateHeightScale(2),
       fontSize: fontSize.size12,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
     price: {
-      marginTop: moderateHeightScale(4),
-      fontSize: fontSize.size16,
+      marginTop: moderateHeightScale(6),
+      fontSize: fontSize.size17,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       fontVariant: ["tabular-nums"],
     },
-    commission: {
-      flexDirection: "row",
+    commissionBox: {
+      minWidth: moderateWidthScale(82),
+      maxWidth: moderateWidthScale(104),
       alignItems: "center",
-      gap: moderateWidthScale(10),
+      justifyContent: "center",
       backgroundColor: theme.tileGoldCream,
       borderRadius: moderateWidthScale(12),
       borderWidth: 1,
       borderColor: theme.goldBorder,
-      padding: moderateWidthScale(12),
+      paddingHorizontal: moderateWidthScale(8),
+      paddingVertical: moderateHeightScale(10),
     },
-    commissionTitle: {
-      fontSize: fontSize.size15,
+    commissionValue: {
+      fontSize: fontSize.size20,
       fontFamily: fonts.fontBold,
       color: theme.goldTextDark,
+      fontVariant: ["tabular-nums"],
     },
-    commissionText: {
-      marginTop: moderateHeightScale(2),
+    commissionLabel: {
+      marginTop: moderateHeightScale(1),
       fontSize: fontSize.size12,
-      lineHeight: fontSize.size12 * 1.4,
-      fontFamily: fonts.fontRegular,
-      color: theme.textMuted,
-    },
-    viewProduct: {
-      minHeight: heightScale(44),
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: moderateWidthScale(2),
-    },
-    viewProductText: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontBold,
-      color: theme.orangeBrownText,
+      fontFamily: fonts.fontMedium,
+      color: theme.goldTextDark,
     },
     myApp: {
       padding: moderateWidthScale(14),
@@ -715,52 +807,90 @@ const createStyles = (theme: Theme) =>
       marginTop: moderateHeightScale(4),
     },
     sectionTitle: {
-      marginTop: moderateHeightScale(24),
+      marginTop: moderateHeightScale(22),
+      marginBottom: moderateHeightScale(10),
       fontSize: fontSize.size17,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    sectionText: {
-      marginTop: moderateHeightScale(4),
+    card: {
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+      padding: moderateWidthScale(12),
       marginBottom: moderateHeightScale(12),
-      fontSize: fontSize.size13,
-      lineHeight: fontSize.size13 * 1.45,
-      fontFamily: fonts.fontRegular,
-      color: theme.textMuted,
     },
-    choice: {
+    planHead: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(12),
-      minHeight: heightScale(72),
-      backgroundColor: theme.white,
-      borderRadius: moderateWidthScale(16),
-      borderWidth: 1.5,
-      borderColor: theme.borderNormal,
-      paddingHorizontal: moderateWidthScale(14),
-      paddingVertical: moderateHeightScale(12),
+      gap: moderateWidthScale(10),
       marginBottom: moderateHeightScale(10),
     },
-    choiceSelected: {
-      borderColor: theme.darkGreen,
-      backgroundColor: theme.mintTint,
-    },
-    choiceDisabled: {
-      opacity: 0.55,
-    },
-    choiceIcon: {
-      width: moderateWidthScale(42),
-      height: moderateWidthScale(42),
-      borderRadius: moderateWidthScale(21),
+    planHeadIcon: {
+      width: moderateWidthScale(32),
+      height: moderateWidthScale(32),
+      borderRadius: moderateWidthScale(8),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: theme.lightGreen07,
+      backgroundColor: theme.mintTint,
     },
-    choiceIconSelected: {
-      backgroundColor: theme.darkGreen,
+    planHeadText: {
+      flex: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    planBox: {
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      borderRadius: moderateWidthScale(10),
+      paddingHorizontal: moderateWidthScale(12),
+      paddingTop: moderateHeightScale(10),
+      paddingBottom: moderateHeightScale(8),
+      backgroundColor: theme.white,
+    },
+    planBoxError: {
+      borderColor: theme.red,
+    },
+    planInput: {
+      minHeight: heightScale(72),
+      padding: 0,
+      fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.4,
+      fontFamily: fonts.fontRegular,
+      color: theme.darkGreen,
+    },
+    planCounter: {
+      alignSelf: "flex-end",
+      marginTop: moderateHeightScale(4),
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
+      fontVariant: ["tabular-nums"],
+    },
+    errorText: {
+      marginTop: moderateHeightScale(6),
+      fontSize: fontSize.size12,
+      lineHeight: fontSize.size12 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.red,
+    },
+    choiceCard: {
+      paddingVertical: moderateHeightScale(4),
+    },
+    choiceOn: {
+      borderColor: theme.marketGreen,
+    },
+    choiceRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(10),
+      minHeight: heightScale(44),
+      paddingVertical: moderateHeightScale(8),
     },
     choiceTitle: {
-      fontSize: fontSize.size15,
+      fontSize: fontSize.size14,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
@@ -769,62 +899,93 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size12,
       lineHeight: fontSize.size12 * 1.4,
       fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      color: theme.textMuted,
     },
-    reelsScroll: {
-      flexGrow: 0,
-      marginBottom: moderateHeightScale(12),
-    },
-    reels: {
+    reelRow: {
+      flexDirection: "row",
+      alignItems: "center",
       gap: moderateWidthScale(12),
-      paddingHorizontal: moderateWidthScale(2),
+      marginStart: moderateWidthScale(34),
+      paddingVertical: moderateHeightScale(8),
     },
-    reelItem: {
-      width: moderateWidthScale(104),
-      gap: moderateHeightScale(4),
+    playOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: "center",
+      justifyContent: "center",
     },
-    reelThumbWrap: {
-      borderRadius: moderateWidthScale(13),
-      borderWidth: 3,
-      borderColor: "transparent",
-      alignSelf: "flex-start",
+    playCircle: {
+      width: moderateWidthScale(30),
+      height: moderateWidthScale(30),
+      borderRadius: moderateWidthScale(15),
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.darkGreenDeep,
+      opacity: 0.85,
     },
-    reelThumbSelected: {
-      borderColor: theme.orangeBrown,
+    reelPick: {
+      flex: 1,
+      minHeight: heightScale(44),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
     },
-    reelThumb: {
-      height: moderateWidthScale(130),
+    reelTitle: {
+      flex: 1,
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.35,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
     },
-    reelCheck: {
-      position: "absolute",
-      right: moderateWidthScale(6),
-      top: moderateWidthScale(6),
+    nextCard: {
+      marginTop: moderateHeightScale(8),
+      backgroundColor: theme.mintTint,
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.mintTintStrong,
+      padding: moderateWidthScale(14),
+      gap: moderateHeightScale(10),
+    },
+    nextHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+    },
+    nextTitle: {
+      flex: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    nextRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(10),
+    },
+    nextNum: {
       width: moderateWidthScale(22),
       height: moderateWidthScale(22),
       borderRadius: moderateWidthScale(11),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: theme.orangeBrown,
+      backgroundColor: theme.marketGreen,
     },
-    reelCaption: {
-      fontSize: fontSize.size11,
-      lineHeight: fontSize.size11 * 1.35,
-      fontFamily: fonts.fontRegular,
-      color: theme.textMuted,
-    },
-    watch: {
-      minHeight: heightScale(44),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(4),
-    },
-    watchText: {
+    nextNumText: {
       fontSize: fontSize.size12,
       fontFamily: fonts.fontBold,
-      color: theme.orangeBrownText,
+      color: theme.white,
+    },
+    nextText: {
+      flex: 1,
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.4,
+      fontFamily: fonts.fontRegular,
+      color: theme.darkGreen,
     },
     submit: {
       marginTop: moderateHeightScale(20),
+    },
+    cancel: {
+      marginTop: moderateHeightScale(12),
     },
     successScroll: {
       flexGrow: 1,
@@ -839,9 +1000,9 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateWidthScale(48),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: theme.darkGreen,
-      borderWidth: 2,
-      borderColor: theme.goldBorder,
+      backgroundColor: theme.marketGreen,
+      borderWidth: 4,
+      borderColor: theme.mintTintStrong,
       marginBottom: moderateHeightScale(20),
     },
     successTitle: {

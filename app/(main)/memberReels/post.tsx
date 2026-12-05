@@ -40,11 +40,16 @@ import {
   SelectField,
 } from "@/src/components/reelFlow/detailsFields";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
+import { LockedFeatureCard } from "@/src/components/ambassador/parts";
+import { GreenActionButton } from "@/src/components/ambassador/shareReelParts";
 import {
-  LockedFeatureCard,
-  SegmentTabs,
-  StatusPill,
-} from "@/src/components/ambassador/parts";
+  RlIntro,
+  RlProductCard,
+  RlPromoteChoice,
+  RlSectionTitle,
+  RlTrackingLinkCard,
+  RlVideoTile,
+} from "@/src/components/affiliate/rlParts";
 import LocalVideoPreviewModal from "@/src/components/localVideoPreviewModal";
 import { usePickVideo, type PickedVideo } from "@/src/hooks/usePickVideo";
 import {
@@ -55,7 +60,7 @@ import {
   postMemberReel,
   type PostMemberReelPhase,
 } from "@/src/services/memberReelService";
-import { fetchAffiliateApplications } from "@/src/services/affiliateService";
+import { findApprovedApplication } from "@/src/services/affiliateService";
 import { fetchRank, getCachedRank } from "@/src/services/rankService";
 import { fetchReelCategories } from "@/src/services/reelsService";
 import { fetchOwnerBookingServices } from "@/src/services/ownerBookingService";
@@ -342,10 +347,10 @@ export default function PostMemberReelScreen() {
     }
     let cancelled = false;
     setApplicationLoading(true);
-    fetchAffiliateApplications({ status: "approved", perPage: 100 })
-      .then((page) => {
+    findApprovedApplication(applicationId, () => !cancelled)
+      .then((found) => {
         if (cancelled) return;
-        setApplication(page.applications.find((a) => a.id === applicationId) ?? null);
+        setApplication(found);
       })
       .catch((err) => {
         if (!isRequestCanceled(err)) Logger.warn("Approved promotion failed:", err);
@@ -918,63 +923,78 @@ export default function PostMemberReelScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ── Intro ── */}
-        <View style={styles.intro}>
-          <View style={styles.introIcon}>
-            <MaterialCommunityIcons
-              name={kind === "product" ? "shopping-outline" : "movie-open-star-outline"}
-              size={iconScale(26)}
-              color={theme.goldenBuy}
-            />
+        {kind === "product" ? (
+          <RlIntro title={t("afpRlTitle")} text={t("afpRlIntro")} />
+        ) : (
+          <View style={styles.intro}>
+            <View style={styles.introIcon}>
+              <MaterialCommunityIcons
+                name="movie-open-star-outline"
+                size={iconScale(26)}
+                color={theme.goldenBuy}
+              />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.introTitle}>{title}</Text>
+              <Text style={styles.introText}>{t("mrIntroLook")}</Text>
+            </View>
           </View>
-          <View style={styles.flex}>
-            <Text style={styles.introTitle}>{title}</Text>
-            <Text style={styles.introText}>
-              {kind === "product" ? t("mrIntroProduct") : t("mrIntroLook")}
-            </Text>
-          </View>
-        </View>
+        )}
 
         {/* ── Product: the approved promotion ── */}
         {kind === "product" ? (
           applicationLoading ? (
             <ActivityIndicator style={styles.inlineLoader} color={theme.darkGreen} />
           ) : application ? (
-            <ProductSummary application={application} styles={styles} theme={theme} />
+            <RlProductCard application={application} />
           ) : null
         ) : null}
 
-        {showReuseChoice ? (
-          <SegmentTabs<"reuse" | "own">
-            tabs={[
-              { key: "reuse", label: t("mrUseProReel") },
-              { key: "own", label: t("mrCreateOwnReel") },
-            ]}
-            value={reuse ? "reuse" : "own"}
-            onChange={(key) => {
-              if (sending) return;
-              setReuse(key === "reuse");
-              setErrors(NO_ERRORS);
-              setFormError(null);
-            }}
-            style={styles.tabs}
-          />
-        ) : null}
-
-        {isReuse ? (
+        {/* ── Product: preview tile + "Choose How to Promote" ── */}
+        {kind === "product" ? (
           <>
-            <SectionHeader
-              number={1}
-              title={t("mrStepProReel")}
-              done
-              styles={styles}
-              theme={theme}
-            />
-            <ProReelPreview application={application} styles={styles} theme={theme} />
-            <InfoNote
-              icon="info-outline"
-              text={t("mrReuseNote")}
-              style={styles.fieldNote}
-            />
+            <View style={styles.promoteRow}>
+              <RlVideoTile
+                reuse={isReuse}
+                proThumbUrl={application?.reel?.thumbnail_url ?? null}
+                thumbUri={thumbUri}
+                hasVideo={!!video}
+                duration={duration}
+                disabled={sending}
+                onPlay={() => setPreviewVisible(true)}
+                onRecord={() => void takeVideo("camera")}
+                onPick={() => void takeVideo("device")}
+                onChange={changeVideo}
+              />
+              <RlPromoteChoice
+                showReuse={showReuseChoice}
+                reuse={reuse}
+                disabled={sending}
+                onSelect={(next) => {
+                  if (sending || next === reuse) return;
+                  setReuse(next);
+                  setErrors(NO_ERRORS);
+                  setFormError(null);
+                }}
+              />
+            </View>
+            {isReuse ? (
+              <InfoNote icon="info-outline" text={t("mrReuseNote")} style={styles.fieldNote} />
+            ) : (
+              <>
+                {maxSeconds != null ? (
+                  <Text style={styles.hint}>{t("mrVideoMaxHint", { count: maxSeconds })}</Text>
+                ) : null}
+                {errors.video ? (
+                  <InfoNote
+                    tone="error"
+                    icon="error-outline"
+                    text={errors.video}
+                    style={styles.fieldNote}
+                  />
+                ) : null}
+              </>
+            )}
           </>
         ) : (
           videoSection
@@ -1037,13 +1057,17 @@ export default function PostMemberReelScreen() {
         ) : null}
 
         {/* ── Details ── */}
-        <SectionHeader
-          number={detailsStep}
-          title={isReuse ? t("mrStepCaption") : t("mrStepDetails")}
-          done={!!caption.trim() && (isReuse || !!category)}
-          styles={styles}
-          theme={theme}
-        />
+        {kind === "product" ? (
+          <RlSectionTitle title={isReuse ? t("mrStepCaption") : t("mrStepDetails")} />
+        ) : (
+          <SectionHeader
+            number={detailsStep}
+            title={t("mrStepDetails")}
+            done={!!caption.trim() && !!category}
+            styles={styles}
+            theme={theme}
+          />
+        )}
         <View style={styles.fields}>
           {!isReuse ? categoryField : null}
           {kind === "look" && services.length > 0 ? (
@@ -1063,6 +1087,11 @@ export default function PostMemberReelScreen() {
           ) : null}
           {captionField}
         </View>
+
+        {/* ── Product: tracking link (added to Shop Now for you) ── */}
+        {kind === "product" && !applicationLoading ? (
+          <RlTrackingLinkCard link={application?.tracking_link ?? null} />
+        ) : null}
 
         {/* ── Post ── */}
         {formError ? (
@@ -1105,6 +1134,13 @@ export default function PostMemberReelScreen() {
               </>
             )}
           </FlowCard>
+        ) : kind === "product" ? (
+          <GreenActionButton
+            label={t("afpRlPostButton")}
+            icon="send-outline"
+            onPress={() => void handlePost()}
+            style={styles.submit}
+          />
         ) : (
           <FlowButton
             label={t("mrPostButton")}
@@ -1219,99 +1255,6 @@ function ProOption({
   );
 }
 
-function ProductSummary({
-  application,
-  styles,
-  theme,
-}: {
-  application: AffiliateApplication;
-  styles: Styles;
-  theme: Theme;
-}) {
-  const { t } = useTranslation();
-  const product = application.product;
-  const image = resolveApiImageUrl(product?.image_url ?? null);
-  return (
-    <FlowCard style={[styles.card, styles.summaryCard]}>
-      <View style={styles.summaryImage}>
-        {image ? (
-          <Image
-            source={{ uri: image }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={120}
-          />
-        ) : (
-          <MaterialCommunityIcons
-            name="package-variant-closed"
-            size={iconScale(24)}
-            color={theme.darkGreen}
-          />
-        )}
-      </View>
-      <View style={styles.flex}>
-        <Text style={styles.summaryTitle} numberOfLines={2}>
-          {product?.name || t("mrProductFallback")}
-        </Text>
-        {application.business?.title ? (
-          <Text style={styles.summarySub} numberOfLines={1}>
-            {t("mrSoldBy", { name: application.business.title })}
-          </Text>
-        ) : null}
-        {application.status_label ? (
-          <StatusPill
-            label={application.status_label}
-            tone="success"
-            style={styles.summaryPill}
-          />
-        ) : null}
-      </View>
-    </FlowCard>
-  );
-}
-
-function ProReelPreview({
-  application,
-  styles,
-  theme,
-}: {
-  application: AffiliateApplication | null;
-  styles: Styles;
-  theme: Theme;
-}) {
-  const { t } = useTranslation();
-  const reel = application?.reel ?? null;
-  const thumb = resolveApiImageUrl(reel?.thumbnail_url ?? null);
-  return (
-    <FlowCard style={[styles.card, styles.videoCard]}>
-      <View style={styles.videoThumb}>
-        {thumb ? (
-          <Image
-            source={{ uri: thumb }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={150}
-          />
-        ) : (
-          <MaterialCommunityIcons
-            name="movie-open-outline"
-            size={iconScale(24)}
-            color={theme.white70}
-          />
-        )}
-      </View>
-      <View style={styles.videoBody}>
-        <Text style={styles.videoTitle}>{t("mrProReelTitle")}</Text>
-        {reel?.caption ? (
-          <Text style={styles.cardText} numberOfLines={3}>
-            {reel.caption}
-          </Text>
-        ) : null}
-      </View>
-    </FlowCard>
-  );
-}
-
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     container: {
@@ -1358,8 +1301,11 @@ const createStyles = (theme: Theme) =>
     inlineLoader: {
       marginVertical: moderateHeightScale(14),
     },
-    tabs: {
-      marginTop: moderateHeightScale(16),
+    promoteRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(12),
+      marginTop: moderateHeightScale(18),
     },
     sectionRow: {
       flexDirection: "row",
@@ -1404,36 +1350,6 @@ const createStyles = (theme: Theme) =>
       lineHeight: fontSize.size13 * 1.45,
       fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
-    },
-    summaryCard: {
-      marginTop: moderateHeightScale(16),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(12),
-    },
-    summaryImage: {
-      width: moderateWidthScale(60),
-      height: moderateWidthScale(60),
-      borderRadius: moderateWidthScale(12),
-      overflow: "hidden",
-      backgroundColor: theme.mintTint,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    summaryTitle: {
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    summarySub: {
-      marginTop: moderateHeightScale(2),
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
-    summaryPill: {
-      marginTop: moderateHeightScale(6),
-      alignSelf: "flex-start",
     },
     videoCard: {
       flexDirection: "row",

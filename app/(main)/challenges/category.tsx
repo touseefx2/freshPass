@@ -299,9 +299,22 @@ export default function ChallengeCategoryScreen() {
     [submitVote, t],
   );
 
-  const canVote = acceptsVotes && myVotedId == null;
+  // Customers vote, pros enter (QA Fix 08): no Vote button in business /
+  // staff mode
+  const isCustomer = user.userRole === "customer";
+  const canVote = acceptsVotes && myVotedId == null && isCustomer;
 
   const header = useMemo(() => {
+    // Already voted (same account, any mode): always say so first
+    if (acceptsVotes && !isCustomer && myVotedId == null) {
+      return (
+        <InfoNote
+          icon="info-outline"
+          text={t("wcVoteCustomersOnly")}
+          style={styles.intro}
+        />
+      );
+    }
     if (acceptsVotes) {
       return myVotedId != null ? (
         <InfoNote
@@ -338,6 +351,7 @@ export default function ChallengeCategoryScreen() {
     );
   }, [
     acceptsVotes,
+    isCustomer,
     myVotedId,
     votingClosesAt,
     votingOpensAt,

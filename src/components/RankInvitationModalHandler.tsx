@@ -8,6 +8,8 @@ import {
   fetchRank,
   fetchRankApplications,
   fetchRankInvitations,
+  findUnseenApproval,
+  markApprovalsSeen,
   markRankInvitationShown,
   subscribeToRankSignals,
 } from "@/src/services/rankService";
@@ -31,6 +33,7 @@ export default function RankInvitationModalHandler() {
   const accessToken = useAppSelector((state) => state.user.accessToken);
   const userRole = useAppSelector((state) => state.user.userRole);
   const isGuest = useAppSelector((state) => state.user.isGuest);
+  const userId = useAppSelector((state) => state.user.id);
   const blocked = useAppSelector(
     (state) =>
       state.general.maintenanceModeActive ||
@@ -48,6 +51,15 @@ export default function RankInvitationModalHandler() {
   const [invitation, setInvitation] = useState<RankInvitation | null>(null);
   const invitationRef = useRef(invitation);
   invitationRef.current = invitation;
+  // "You've reached N points": from GET /api/rank thresholds
+  const [invitePoints, setInvitePoints] = useState<number | null>(null);
+  // Approved application not celebrated on this phone yet (QA Fix 06: show
+  // "You're Now a FreshPass Ambassador!" once, even without the push tap)
+  const [approval, setApproval] = useState<RankApplication | null>(null);
+  const approvalRef = useRef(approval);
+  approvalRef.current = approval;
+  // Every approved application id, all marked seen with the one shown
+  const approvedIdsRef = useRef<number[]>([]);
   const [settled, setSettled] = useState(false);
   // Invitations already shown / closed / applied for this session, so a
   // refetch racing the POSTs never brings the same one back.
@@ -81,13 +93,15 @@ export default function RankInvitationModalHandler() {
         (i) => i.shown_at == null && !handledRef.current.has(i.id),
       );
       let next: RankInvitation | null = null;
+      let apps: RankApplication[] | null = null;
       if (candidates.length > 0) {
         // Only invite when the server still lets them apply
-        const [rank, apps] = await Promise.all([
+        const [rank, fetchedApps] = await Promise.all([
           fetchRank(),
           fetchRankApplications().catch(() => [] as RankApplication[]),
         ]);
         if (isStale()) return;
+        apps = fetchedApps;
         const currentIndex = RANK_ORDER.indexOf(rank.profile.current_rank);
         for (const item of candidates) {
           if (handledRef.current.has(item.id)) continue;
@@ -97,6 +111,12 @@ export default function RankInvitationModalHandler() {
               : rank.can_apply_ambassador;
           if (canApply) {
             next = item;
+            // The member's real total, the same number My Rank shows
+            const total =
+              item.rank === "affiliate"
+                ? rank.profile.lifetime_confirmed_points
+                : rank.profile.confirmed_points;
+            setInvitePoints(total > 0 ? total : null);
             break;
           }
           // Never valid again: already at that rank, or an application for
@@ -114,6 +134,23 @@ export default function RankInvitationModalHandler() {
         }
       }
       if (isStale() || onScreenRef.current) return;
+      // Nothing to invite: look for an approval to celebrate
+      if (!next && !approvalRef.current) {
+        const list =
+          apps ?? (await fetchRankApplications().catch(() => [] as RankApplication[]));
+        if (isStale() || onScreenRef.current) return;
+        const unseen = await findUnseenApproval(list, userId);
+        if (isStale() || onScreenRef.current) return;
+        approvedIdsRef.current = list
+          .filter((a) => a.status === "approved")
+          .map((a) => a.id);
+        if (unseen) {
+          // Refresh the cached rank so the next screen (My Rank / Affiliate
+          // dashboard) never starts from the pre-approval numbers
+          fetchRank().catch(() => undefined);
+          setApproval(unseen);
+        }
+      }
       setInvitation((held) => {
         if (next) return next;
         // Keep one already put on screen once (hidden by leaving Home etc.)
@@ -125,7 +162,7 @@ export default function RankInvitationModalHandler() {
     } finally {
       if (loadingRef.current === session) loadingRef.current = -1;
     }
-  }, [eligible, forget]);
+  }, [eligible, forget, userId]);
 
   // Launch / sign-in / switch to customer mode
   useEffect(() => {
@@ -133,6 +170,7 @@ export default function RankInvitationModalHandler() {
       sessionRef.current += 1;
       onScreenRef.current = false;
       setInvitation(null);
+      setApproval(null);
       return;
     }
     void check();
@@ -162,7 +200,8 @@ export default function RankInvitationModalHandler() {
     };
   }, [check, forget]);
 
-  const wanted = eligible && !blocked && onHomeIndex && invitation != null;
+  const wanted =
+    eligible && !blocked && onHomeIndex && (invitation != null || approval != null);
 
   // Wait a moment after other popups / navigation settle before opening
   useEffect(() => {
@@ -170,9 +209,25 @@ export default function RankInvitationModalHandler() {
       setSettled(false);
       return;
     }
-    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [wanted]);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const held = approvalRef.current;
+      if (invitationRef.current || !held) {
+        setSettled(true);
+        return;
+      }
+      // My Rank may have celebrated it since (rank_approved push tap)
+      void findUnseenApproval([held], userId).then((still) => {
+        if (cancelled) return;
+        if (still) setSettled(true);
+        else setApproval(null);
+      });
+    }, SETTLE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [wanted, userId]);
 
   const visible = wanted && settled;
 
@@ -180,6 +235,23 @@ export default function RankInvitationModalHandler() {
   useEffect(() => {
     if (!visible) onScreenRef.current = false;
   }, [visible]);
+
+  // Approval: remembered as seen once it is really on screen
+  const handleApprovalShow = useCallback(() => {
+    const item = approvalRef.current;
+    if (!item) return;
+    onScreenRef.current = true;
+    void markApprovalsSeen(userId, [item.id, ...approvedIdsRef.current]);
+  }, [userId]);
+
+  const closeApproval = useCallback(
+    (then?: () => void) => {
+      onScreenRef.current = false;
+      setApproval(null);
+      then?.();
+    },
+    [],
+  );
 
   // Mark shown only once the modal is really on screen
   const handleShow = useCallback(() => {
@@ -208,14 +280,39 @@ export default function RankInvitationModalHandler() {
     router.push({ pathname: "/(main)/rank/apply", params: { rank } } as any);
   }, [forget, invitation, router]);
 
-  if (!invitation) return null;
+  if (!invitation) {
+    if (!approval) return null;
+    return (
+      <RankCelebrationModal
+        // New Modal per popup so onShow fires again after an invite
+        key={`approved-${approval.id}`}
+        visible={visible}
+        mode="approved"
+        rank={approval.rank}
+        onPrimary={() =>
+          closeApproval(() =>
+            // Affiliate (p25): Go to Affiliate Dashboard; Ambassador: My Rank
+            router.push(
+              (approval.rank === "affiliate" ? "/(main)/affiliate" : "/(main)/rank") as any,
+            ),
+          )
+        }
+        onViewProfile={() =>
+          closeApproval(() => router.push("/(main)/fanProfile" as any))
+        }
+        onClose={() => closeApproval()}
+        onShow={handleApprovalShow}
+      />
+    );
+  }
 
   return (
     <RankCelebrationModal
+      key={`invite-${invitation.id}`}
       visible={visible}
       mode="invite"
       rank={invitation.rank}
-      rankLabel={invitation.rank_label}
+      points={invitePoints}
       onPrimary={handleApply}
       onClose={handleClose}
       onShow={handleShow}

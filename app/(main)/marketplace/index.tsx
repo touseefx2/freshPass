@@ -51,6 +51,15 @@ import CategoryChips from "@/src/components/marketplace/catalog/CategoryChips";
 import FilterPills from "@/src/components/marketplace/catalog/FilterPills";
 import CatalogSkeletonGrid from "@/src/components/marketplace/catalog/CatalogSkeletonGrid";
 import Logger from "@/src/services/logger";
+import { fetchAffiliateProducts } from "@/src/services/affiliateService";
+import type { AffiliateProduct } from "@/src/types/affiliateProgram";
+import { usePagedList } from "@/src/components/affiliate/usePagedList";
+import { affiliateErrorMessage } from "@/src/components/affiliate/affiliateParts";
+import {
+  MkAffiliateProductCard,
+  MkAffiliateToggleCard,
+  useMkAffiliateEligible,
+} from "@/src/components/affiliate/mkParts";
 
 const PER_PAGE = 20;
 const SEARCH_DEBOUNCE_MS = 350;
@@ -58,6 +67,13 @@ const GUTTER = moderateWidthScale(16);
 const GRID_GAP = moderateWidthScale(12);
 
 type LoadStatus = "loading" | "ready" | "error";
+
+/** One grid, two sources: the normal catalog or the affiliate offers (A1). */
+type GridItem =
+  | { kind: "shop"; product: ShopProduct }
+  | { kind: "affiliate"; product: AffiliateProduct };
+
+const affiliateKey = (p: AffiliateProduct) => p.id;
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -281,6 +297,64 @@ export default function MarketplaceCatalogScreen() {
     [],
   );
 
+  // ── Affiliate Products view (QA Fix 09) ────────────────────────────
+  // Approved Affiliates only (customer mode, can_promote_products, live
+  // commerce on). Switch is remembered for this screen visit only.
+  const affiliateEligible = useMkAffiliateEligible();
+  const [affiliateSwitch, setAffiliateSwitch] = useState(false);
+  const affiliateOn = affiliateEligible && affiliateSwitch;
+
+  const fetchAffiliatePage = useCallback(
+    async (page: number) => {
+      const result = await fetchAffiliateProducts({
+        search: search || null,
+        page,
+        perPage: PER_PAGE,
+      });
+      return {
+        items: result.products,
+        lastPage: result.pagination.last_page,
+        total: result.pagination.total,
+      };
+    },
+    [search],
+  );
+
+  const affiliateList = usePagedList({
+    fetchPage: fetchAffiliatePage,
+    getKey: affiliateKey,
+    enabled: affiliateOn,
+    logLabel: "Marketplace affiliate products",
+    onRefreshError: (err) =>
+      showBanner(
+        t("afpProductsLoadError"),
+        affiliateErrorMessage(err, t("somethingWentWrong")),
+        "error",
+      ),
+  });
+  // Off → on: one frame before the first request starts
+  const affiliateLoading = !affiliateList.loaded && !affiliateList.error;
+
+  const reloadAffiliate = affiliateList.reload;
+  const onAffiliateRefresh = useCallback(() => {
+    void loadCategories();
+    if (!isGuest) refreshCartBadgeCount(true);
+    void reloadAffiliate("refresh");
+  }, [isGuest, loadCategories, reloadAffiliate]);
+
+  // A1 has no category / filter: picking one goes back to the normal grid
+  const selectCategory = useCallback((next: string | null) => {
+    setAffiliateSwitch(false);
+    setCategory(next);
+  }, []);
+  const selectFilter = useCallback(
+    (next: MarketplaceFilter | null) => {
+      setAffiliateSwitch(false);
+      chooseFilter(next);
+    },
+    [chooseFilter],
+  );
+
   // ── Actions ────────────────────────────────────────────────────────
   const openProduct = useCallback(
     (product: ShopProduct) => {
@@ -335,6 +409,33 @@ export default function MarketplaceCatalogScreen() {
     [dispatch, isGuest, openProduct, showBanner, t],
   );
 
+  // Opening the apply screen twice from a fast double tap
+  const applyLockRef = useRef(false);
+  const openApply = useCallback(
+    (product: AffiliateProduct) => {
+      if (applyLockRef.current) return;
+      applyLockRef.current = true;
+      router.push({
+        pathname: "/(main)/affiliate/apply",
+        params: { productId: String(product.id) },
+      } as any);
+      setTimeout(() => {
+        applyLockRef.current = false;
+      }, 600);
+    },
+    [router],
+  );
+
+  const openAffiliateProduct = useCallback(
+    (product: AffiliateProduct) => {
+      router.push({
+        pathname: "/(main)/marketplace/product",
+        params: { productId: String(product.id) },
+      } as any);
+    },
+    [router],
+  );
+
   const goBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -359,32 +460,120 @@ export default function MarketplaceCatalogScreen() {
     [styles],
   );
 
+  const gridData = useMemo<GridItem[]>(() => {
+    if (affiliateOn) {
+      return affiliateList.items.map((product) => ({
+        kind: "affiliate" as const,
+        product,
+      }));
+    }
+    if (status !== "ready") return [];
+    return products.map((product) => ({ kind: "shop" as const, product }));
+  }, [affiliateList.items, affiliateOn, products, status]);
+
   const renderItem = useCallback(
-    ({ item }: { item: ShopProduct }) => (
-      <ProductGridCard
-        product={item}
-        width={cardWidth}
-        onPress={() => openProduct(item)}
-        onAddToCart={() => void addToCart(item)}
-        adding={!!addingIds[String(item.id)]}
-      />
-    ),
-    [addToCart, addingIds, cardWidth, openProduct],
+    ({ item }: { item: GridItem }) => {
+      if (item.kind === "affiliate") {
+        const product = item.product;
+        return (
+          <MkAffiliateProductCard
+            product={product}
+            width={cardWidth}
+            onOpen={() => openAffiliateProduct(product)}
+            onApply={() => openApply(product)}
+          />
+        );
+      }
+      const product = item.product;
+      return (
+        <ProductGridCard
+          product={product}
+          width={cardWidth}
+          onPress={() => openProduct(product)}
+          onAddToCart={() => void addToCart(product)}
+          adding={!!addingIds[String(product.id)]}
+        />
+      );
+    },
+    [
+      addToCart,
+      addingIds,
+      cardWidth,
+      openAffiliateProduct,
+      openApply,
+      openProduct,
+    ],
   );
 
   const listHeader = (
     <View style={styles.listHeader}>
       <CategoryChips
         categories={categories}
-        selected={category}
-        onSelect={setCategory}
+        // A1 ignores category / filter: show "All" while the affiliate grid is on
+        selected={affiliateOn ? null : category}
+        onSelect={selectCategory}
         loading={categoriesLoading}
       />
-      <FilterPills selected={filter} onSelect={chooseFilter} />
+      <FilterPills
+        selected={affiliateOn ? null : filter}
+        onSelect={selectFilter}
+      />
+      {affiliateEligible ? (
+        <MkAffiliateToggleCard
+          value={affiliateSwitch}
+          onValueChange={setAffiliateSwitch}
+        />
+      ) : null}
     </View>
   );
 
+  const renderAffiliateEmpty = () => {
+    if (affiliateLoading) {
+      return (
+        <View style={styles.skeletonWrap}>
+          <CatalogSkeletonGrid cardWidth={cardWidth} gap={GRID_GAP} />
+        </View>
+      );
+    }
+    if (affiliateList.error) {
+      return (
+        <MarketplaceEmptyState
+          icon="wifi-off"
+          title={t("afpProductsLoadError")}
+          message={affiliateErrorMessage(
+            affiliateList.error,
+            t("somethingWentWrong"),
+          )}
+          actionLabel={t("retry")}
+          onAction={() => void affiliateList.reload("initial")}
+        />
+      );
+    }
+    if (search.trim() !== "") {
+      return (
+        <MarketplaceEmptyState
+          icon="shopping-search"
+          title={t("afpProductsNoMatchTitle")}
+          message={t("afpProductsNoMatchText")}
+          actionLabel={t("afpClearSearch")}
+          onAction={() => {
+            setSearchText("");
+            setSearch("");
+          }}
+        />
+      );
+    }
+    return (
+      <MarketplaceEmptyState
+        icon="storefront-outline"
+        title={t("afpProductsEmptyTitle")}
+        message={t("afpProductsEmptyText")}
+      />
+    );
+  };
+
   const renderEmpty = () => {
+    if (affiliateOn) return renderAffiliateEmpty();
     if (status === "loading") {
       return (
         <View style={styles.skeletonWrap}>
@@ -424,6 +613,13 @@ export default function MarketplaceCatalogScreen() {
   };
 
   const renderFooter = () => {
+    if (affiliateOn) {
+      return affiliateList.loadingMore ? (
+        <View style={styles.footer}>
+          <ActivityIndicator color={theme.darkGreen} />
+        </View>
+      ) : null;
+    }
     if (status !== "ready" || products.length === 0) return null;
     if (loadingMore) {
       return (
@@ -459,10 +655,7 @@ export default function MarketplaceCatalogScreen() {
 
   return (
     <View style={styles.container}>
-      <CatalogHeader
-        title={t("mpCatTitle")}
-        onBack={goBack}
-      />
+      <CatalogHeader title={t("mpCatTitle")} onBack={goBack} />
 
       <View style={styles.searchWrap}>
         <CatalogSearchBox
@@ -476,8 +669,8 @@ export default function MarketplaceCatalogScreen() {
       </View>
 
       <FlatList
-        data={status === "ready" ? products : []}
-        keyExtractor={(item) => String(item.id)}
+        data={gridData}
+        keyExtractor={(item) => `${item.kind}-${item.product.id}`}
         renderItem={renderItem}
         numColumns={2}
         columnWrapperStyle={styles.row}
@@ -490,12 +683,14 @@ export default function MarketplaceCatalogScreen() {
           // Main stack, no tab bar: keep the last row clear of the home bar
           { paddingBottom: moderateHeightScale(32) + insets.bottom },
         ]}
-        onEndReached={() => void loadNextPage()}
+        onEndReached={() =>
+          void (affiliateOn ? affiliateList.loadMore() : loadNextPage())
+        }
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
+            refreshing={affiliateOn ? affiliateList.refreshing : refreshing}
+            onRefresh={affiliateOn ? onAffiliateRefresh : onRefresh}
             tintColor={theme.darkGreen}
             colors={[theme.darkGreen]}
           />

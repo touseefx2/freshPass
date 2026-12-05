@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  I18nManager,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,7 +13,8 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "@/src/hooks/hooks";
+import { LinearGradient } from "expo-linear-gradient";
+import { useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import {
@@ -25,9 +28,7 @@ import { FlowCard, InfoNote } from "@/src/components/reelFlow/flowParts";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import {
   FeatureRow,
-  PointsProgress,
   RANK_ICON,
-  RankBadge,
   StatusPill,
   type CommunityIcon,
 } from "@/src/components/ambassador/parts";
@@ -38,6 +39,7 @@ import {
   fetchRankApplications,
   getCachedRank,
   getRankProgress,
+  markApprovalsSeen,
   subscribeToRankSignals,
 } from "@/src/services/rankService";
 import { isRequestCanceled } from "@/src/services/api";
@@ -50,6 +52,7 @@ import {
 } from "@/src/utils/rankFormat";
 import type {
   ApplyRank,
+  PointsPerActivity,
   RankApplication,
   RankData,
   RankValue,
@@ -76,9 +79,13 @@ type FeatureKey =
   | "shareLinks";
 
 /**
- * My Rank (Phase 3 + Phase 9 §4/§5): rank, rank points toward the next rank,
- * apply, journey, program features with their locks, how to earn, and the
- * application history. Every number and lock comes from GET /api/rank.
+ * My Rank (Phase 3 + Phase 9 §4/§5), laid out like the client's "Rewards &
+ * Milestones" sample (QA report Fix 02/03): journey card with the rank medal,
+ * Member → Ambassador → Affiliate chips, apply / under review, Earn Points with
+ * caps, Weekly Challenge, Post My Reel (locked until approved), Rank Benefits,
+ * then the other program screens, points history and applications.
+ * Every number and lock comes from GET /api/rank; only confirmed points fill
+ * the bar.
  */
 export default function MyRankScreen() {
   const { t } = useTranslation();
@@ -87,6 +94,7 @@ export default function MyRankScreen() {
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
+  const userId = useAppSelector((state) => state.user.id);
   const { focus, celebrate } = useLocalSearchParams<{
     focus?: string;
     celebrate?: string;
@@ -98,8 +106,11 @@ export default function MyRankScreen() {
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [celebrateVisible, setCelebrateVisible] = useState(false);
+  const [rulesVisible, setRulesVisible] = useState(false);
   // True once this screen has its own fresh answer (not the cached one)
   const [freshLoaded, setFreshLoaded] = useState(false);
+  // Applications loaded at least once (needed to mark the approval seen)
+  const [appsLoaded, setAppsLoaded] = useState(false);
 
   const requestRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
@@ -123,7 +134,10 @@ export default function MyRankScreen() {
       if (request !== requestRef.current) return;
       setRank(rankData);
       setFreshLoaded(true);
-      if (apps) setApplications(apps);
+      if (apps) {
+        setApplications(apps);
+        setAppsLoaded(true);
+      }
     } catch (err) {
       if (request !== requestRef.current || isRequestCanceled(err)) return;
       Logger.error("Rank load failed:", err);
@@ -155,13 +169,21 @@ export default function MyRankScreen() {
   // rank_approved push: "You're now an Ambassador" once, from fresh data
   // only (the cache can still hold the old rank)
   useEffect(() => {
-    if (celebrate !== "1" || celebratedRef.current || !rank || !freshLoaded) {
+    // Wait for the applications too, so the Home popup can be told it was
+    // seen; if they never load, the Home popup celebrates it instead
+    if (
+      celebrate !== "1" ||
+      celebratedRef.current ||
+      !rank ||
+      !freshLoaded ||
+      !appsLoaded
+    ) {
       return;
     }
     if (rank.profile.current_rank === "member") return;
     celebratedRef.current = true;
     setCelebrateVisible(true);
-  }, [celebrate, freshLoaded, rank]);
+  }, [appsLoaded, celebrate, freshLoaded, rank]);
 
   // rank_declined push: jump to the application history
   const scrollToApplications = useCallback(() => {
@@ -217,8 +239,15 @@ export default function MyRankScreen() {
 
   const pointsLeft = Math.max(0, progress.target - progress.current);
   const nextName = progress.next ? rankName(progress.next) : null;
-
   const suspendedUntil = formatRankDate(profile.suspension_expires_at);
+  const isAmbassador = profile.current_rank === "ambassador";
+  const isTop = progress.next == null;
+  // Big number on the journey card: stage progress, or all points at the top
+  const shownPoints = isTop ? profile.confirmed_points : progress.current;
+
+  // Medal on the journey card: the rank being worked toward (locked look
+  // until approved), or the member's own top rank once reached.
+  const medalRank: ApplyRank = progress.next ?? "affiliate";
 
   // ── Locks (Phase 9 §5): only the two server flags, never the rank name
   const affiliateLockText =
@@ -227,14 +256,16 @@ export default function MyRankScreen() {
           ambassador: formatPoints(thresholds.ambassador),
           affiliate: formatPoints(thresholds.affiliate),
         })
-      : profile.current_rank === "ambassador" && !profile.is_suspended
+      : isAmbassador && !profile.is_suspended
         ? t("rankLockPointsLeft", { points: formatPoints(pointsLeft) })
         : t("rankLockAffiliateActive");
   const postLockText =
     profile.current_rank === "member"
-      ? t("rankLockPostMember", { points: formatPoints(thresholds.ambassador) })
+      ? t("rankPostUnlockAt", { points: formatPoints(thresholds.ambassador) })
       : t("rankLockPostActive");
 
+  // Weekly Challenge and Post a Reel have their own cards (client sample);
+  // the other program screens stay as rows further down
   const features: {
     key: FeatureKey;
     icon: CommunityIcon;
@@ -243,13 +274,6 @@ export default function MyRankScreen() {
     locked: boolean;
   }[] = [
     {
-      key: "challenge",
-      icon: "trophy-outline",
-      title: t("rankFeatureChallenge"),
-      text: t("rankFeatureChallengeText"),
-      locked: false,
-    },
-    {
       key: "shareReel",
       icon: "video-plus-outline",
       title: t("rankFeatureShareReel"),
@@ -257,18 +281,13 @@ export default function MyRankScreen() {
       locked: false,
     },
     {
-      key: "postReel",
-      icon: "movie-open-plus-outline",
-      title: t("rankFeaturePostReel"),
-      text: profile.can_publish_reels ? t("rankFeaturePostReelText") : postLockText,
-      locked: !profile.can_publish_reels,
-    },
-    {
       key: "affiliate",
       icon: "cash-multiple",
       title: t("rankFeatureAffiliate"),
       text: profile.can_promote_products
-        ? t("rankFeatureAffiliateText")
+        ? rank.affiliate_commerce_enabled
+          ? t("rankFeatureAffiliateText")
+          : t("rankFeatureAffiliateSoon")
         : affiliateLockText,
       locked: !profile.can_promote_products,
     },
@@ -281,17 +300,42 @@ export default function MyRankScreen() {
     },
   ];
 
-  const heroA11y = [
-    t("rankYourRank"),
-    profile.current_rank_label,
-    t("rankPointsCount", { points: formatPoints(profile.confirmed_points) }),
-    progress.next
-      ? t("rankPointsToNext", {
+  const journeyTitle = isTop
+    ? t("rankJourneyCardTop")
+    : isAmbassador
+      ? t("rankJourneyCardAmbassador")
+      : t("rankJourneyCardMember");
+  const journeyLine = isTop
+    ? t("rankTopReached")
+    : pointsLeft > 0
+      ? t("rankMoreToUnlock", {
           points: formatPoints(pointsLeft),
           rank: nextName,
         })
-      : t("rankTopReached"),
+      : t("rankReadyToApply", { rank: nextName });
+
+  const heroA11y = [
+    journeyTitle,
+    profile.current_rank_label,
+    isTop
+      ? t("rankPointsCount", { points: formatPoints(profile.confirmed_points) })
+      : t("rankPointsOfTarget", {
+          current: formatPoints(progress.current),
+          target: formatPoints(progress.target),
+        }),
+    journeyLine,
   ].join(", ");
+
+  const pageTitle = isTop
+    ? t("rankPageTitleAffiliate")
+    : isAmbassador
+      ? t("rankPageTitleAmbassador")
+      : t("rankPageTitleMember");
+  const pageSub = isTop
+    ? t("rankPageSubAffiliate")
+    : isAmbassador
+      ? t("rankPageSubAmbassador")
+      : t("rankPageSubMember");
 
   return (
     <View style={styles.container}>
@@ -312,76 +356,136 @@ export default function MyRankScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Hero ── */}
-        <View style={styles.hero} accessible accessibilityLabel={heroA11y}>
-          <View style={styles.heroTop}>
-            <View style={styles.heroIcon}>
-              <MaterialCommunityIcons
-                name={RANK_ICON[profile.current_rank]}
-                size={iconScale(26)}
-                color={theme.goldenBuy}
-              />
+        {/* ── Page title (client sample: Rewards & Milestones) ── */}
+        <View style={styles.pageHead}>
+          <MaterialCommunityIcons
+            name={isAmbassador || isTop ? "crown-outline" : "gift-outline"}
+            size={iconScale(34)}
+            color={theme.goldBorder}
+          />
+          <View style={styles.flex}>
+            <Text style={styles.pageTitle} accessibilityRole="header">
+              {pageTitle}
+            </Text>
+            <Text style={styles.pageSub}>{pageSub}</Text>
+          </View>
+        </View>
+
+        {/* ── Journey card ── */}
+        <LinearGradient
+          colors={[theme.marketGreen, theme.darkGreen]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroMain}>
+            <View
+              style={styles.heroLeft}
+              accessible
+              accessibilityLabel={heroA11y}
+            >
+              <View style={styles.heroTitleRow}>
+                <Text style={styles.heroTitle} numberOfLines={2}>
+                  {journeyTitle}
+                </Text>
+                {profile.is_suspended ? (
+                  <StatusPill
+                    label={t("rankSuspended")}
+                    tone="danger"
+                    icon="pause-circle-outline"
+                  />
+                ) : null}
+              </View>
+              <View style={styles.heroPointsRow}>
+                <Text
+                  style={styles.heroPoints}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {formatPoints(shownPoints)}
+                </Text>
+                <Text style={styles.heroPointsUnit}>
+                  {isTop
+                    ? t("rankPointsWord")
+                    : t("rankOfTargetPoints", {
+                        target: formatPoints(progress.target),
+                      })}
+                </Text>
+              </View>
+              {!isTop ? (
+                <View style={styles.heroTrack}>
+                  <View
+                    style={[
+                      styles.heroFill,
+                      {
+                        width: `${Math.round(
+                          Math.max(0, Math.min(1, progress.ratio)) * 100,
+                        )}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
             </View>
-            <View style={styles.heroTitleBlock}>
-              <Text style={styles.heroCaption}>{t("rankYourRank")}</Text>
-              <Text style={styles.heroRank} numberOfLines={1}>
-                {profile.current_rank_label}
+            <RankMedal
+              rank={medalRank}
+              locked={!isTop}
+              styles={styles}
+              theme={theme}
+            />
+          </View>
+          <View style={styles.heroFooter}>
+            <Text style={styles.heroLine}>{journeyLine}</Text>
+            {profile.lifetime_confirmed_points !== shownPoints ? (
+              <Text style={styles.heroNote}>
+                {t("rankLifetimePoints", {
+                  points: formatPoints(profile.lifetime_confirmed_points),
+                })}
               </Text>
-            </View>
-            {profile.is_suspended ? (
-              <StatusPill
-                label={t("rankSuspended")}
-                tone="danger"
-                icon="pause-circle-outline"
-              />
             ) : null}
           </View>
+        </LinearGradient>
 
-          <View style={styles.heroPointsRow}>
-            <Text style={styles.heroPoints}>
-              {formatPoints(profile.confirmed_points)}
-            </Text>
-            <Text style={styles.heroPointsUnit}>{t("rankPointsUnit")}</Text>
-          </View>
-          {profile.lifetime_confirmed_points !== profile.confirmed_points ? (
-            <Text style={styles.heroNote}>
-              {t("rankLifetimePoints", {
-                points: formatPoints(profile.lifetime_confirmed_points),
-              })}
-            </Text>
-          ) : null}
-
-          {progress.next ? (
-            <View style={styles.heroProgress}>
-              <Text style={styles.heroNote}>
-                {progress.next === "affiliate"
-                  ? t("rankProgressSinceAmbassador")
-                  : t("rankProgressToward", { rank: nextName })}
-              </Text>
-              <PointsProgress
-                onDark
-                ratio={progress.ratio}
-                leftText={`${formatPoints(progress.current)} / ${formatPoints(progress.target)}`}
-                rightText={
-                  pointsLeft > 0
-                    ? t("rankPointsToNext", {
-                        points: formatPoints(pointsLeft),
-                        rank: nextName,
-                      })
-                    : t("rankTargetReached")
+        {/* ── Rank chips: Member → Ambassador → Affiliate ── */}
+        <View style={styles.chipsRow}>
+          {RANK_ORDER.map((step, index) => (
+            <React.Fragment key={step}>
+              {index > 0 ? (
+                <MaterialCommunityIcons
+                  name={I18nManager.isRTL ? "arrow-left" : "arrow-right"}
+                  size={iconScale(16)}
+                  color={theme.lightGreen}
+                  style={styles.chipArrow}
+                />
+              ) : null}
+              <RankChip
+                rank={step}
+                state={
+                  index <= currentIndex
+                    ? "reached"
+                    : index === currentIndex + 1
+                      ? "next"
+                      : "later"
                 }
+                sub={
+                  step === "member"
+                    ? null
+                    : index <= currentIndex
+                      ? t("rankChipUnlocked")
+                      : step === "ambassador"
+                        ? t("rankChipPoints", {
+                            points: formatPoints(thresholds.ambassador),
+                          })
+                        : t("rankChipPlusPoints", {
+                            points: formatPoints(thresholds.affiliate),
+                          })
+                }
+                styles={styles}
+                theme={theme}
               />
-            </View>
-          ) : (
-            <View style={styles.topRow}>
-              <MaterialCommunityIcons
-                name="check-decagram"
-                size={iconScale(18)}
-                color={theme.goldenBuy}
-              />
-              <Text style={styles.topText}>{t("rankTopReached")}</Text>
-            </View>
-          )}
+            </React.Fragment>
+          ))}
         </View>
 
         {/* ── Suspended / demoted ── */}
@@ -411,7 +515,7 @@ export default function MyRankScreen() {
           />
         ) : null}
 
-        {/* ── Apply ── */}
+        {/* ── Apply (eligible) / under review (applied) ── */}
         {applyTarget ? (
           <View style={[styles.applyCard, styles.block]}>
             <View style={styles.applyTop}>
@@ -454,88 +558,155 @@ export default function MyRankScreen() {
           />
         ) : null}
 
-        {/* ── Journey ── */}
-        <Text style={styles.sectionTitle} accessibilityRole="header">
-          {t("rankJourney")}
-        </Text>
-        <FlowCard style={styles.journeyCard}>
-          {RANK_ORDER.map((step, index) => {
-            const done = index < currentIndex;
-            const current = index === currentIndex;
-            const last = index === RANK_ORDER.length - 1;
-            const sub =
-              step === "member"
-                ? t("rankJourneyMember")
-                : step === "ambassador"
-                  ? t("rankJourneyAmbassador", {
-                      points: formatPoints(thresholds.ambassador),
-                    })
-                  : t("rankJourneyAffiliate", {
-                      points: formatPoints(thresholds.affiliate),
-                    });
-            return (
-              <View
-                key={step}
-                style={styles.stepRow}
-                accessible
-                accessibilityLabel={[
-                  rankName(step),
-                  sub,
-                  done
-                    ? t("rankStepDone")
-                    : current
-                      ? t("rankStepCurrent")
-                      : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
+        {/* ── Earn Points (only when the server sends the list) ── */}
+        {rank.points_per_activity.length > 0 ? (
+          <>
+            <View style={styles.earnHead}>
+              <Text style={styles.earnTitle} accessibilityRole="header">
+                {t("rankEarnPointsTitle")}
+                {isAmbassador ? (
+                  <Text style={styles.earnLevel}>
+                    {" "}
+                    {t("rankEarnLevelAmbassador")}
+                  </Text>
+                ) : isTop ? (
+                  <Text style={styles.earnLevel}>
+                    {" "}
+                    {t("rankEarnLevelAffiliate")}
+                  </Text>
+                ) : null}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setRulesVisible(true)}
+                accessibilityRole="button"
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.capsLink}
               >
-                <View style={styles.stepRail}>
-                  <View
-                    style={[
-                      styles.stepDot,
-                      done && styles.stepDotDone,
-                      current && styles.stepDotCurrent,
-                    ]}
-                  >
-                    <MaterialCommunityIcons
-                      name={done ? "check" : RANK_ICON[step as RankValue]}
-                      size={iconScale(16)}
-                      color={
-                        done || current ? theme.goldenBuy : theme.lightGreen
-                      }
-                    />
-                  </View>
-                  {!last ? (
-                    <View style={[styles.stepLine, done && styles.stepLineDone]} />
-                  ) : null}
-                </View>
-                <View style={[styles.stepBody, !last && styles.stepBodyGap]}>
-                  <View style={styles.stepTitleRow}>
-                    <Text
-                      style={[
-                        styles.stepTitle,
-                        !done && !current && styles.stepTitleMuted,
-                      ]}
-                    >
-                      {rankName(step)}
-                    </Text>
-                    {current ? (
-                      <RankBadge
-                        small
-                        rank={step}
-                        label={t("rankStepCurrent")}
-                      />
-                    ) : null}
-                  </View>
-                  <Text style={styles.stepText}>{sub}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </FlowCard>
+                <Text style={styles.capsLinkText}>{t("rankViewCapsRules")}</Text>
+                <MaterialCommunityIcons
+                  name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                  size={iconScale(16)}
+                  color={theme.darkGreen}
+                />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.earnCard}>
+              {rank.points_per_activity.map((activity, index) => (
+                <EarnRow
+                  key={activity.activity}
+                  activity={activity}
+                  first={index === 0}
+                  styles={styles}
+                  theme={theme}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
-        {/* ── Program features ── */}
+        {/* ── Weekly Challenge (customer voting) ── */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={[styles.challengeCard, styles.blockLarge]}
+          onPress={() => router.push(FEATURE_ROUTES.challenge as any)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("rankFeatureChallenge")}, ${t("rankChallengeCardText")}`}
+        >
+          <MaterialCommunityIcons
+            name="trophy"
+            size={iconScale(30)}
+            color={theme.goldBorder}
+          />
+          <View style={styles.flex}>
+            <Text style={styles.challengeTitle}>{t("rankFeatureChallenge")}</Text>
+            <Text style={styles.challengeText}>{t("rankChallengeCardText")}</Text>
+          </View>
+          <MaterialCommunityIcons
+            name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+            size={iconScale(22)}
+            color={theme.darkGreen}
+          />
+        </TouchableOpacity>
+
+        {/* ── Post My Reel: locked until approved (can_publish_reels) ── */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          disabled={!profile.can_publish_reels}
+          onPress={() => router.push(FEATURE_ROUTES.postReel as any)}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !profile.can_publish_reels }}
+          accessibilityLabel={
+            profile.can_publish_reels
+              ? t("rankPostAReel")
+              : `${t("rankPostMyReel")}, ${t("profileTileLocked")}, ${postLockText}`
+          }
+          style={styles.blockLarge}
+        >
+          <LinearGradient
+            colors={[theme.marketGreen, theme.darkGreen]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.postButton}
+          >
+            <MaterialCommunityIcons
+              name="video-outline"
+              size={iconScale(24)}
+              color={theme.white}
+            />
+            <Text style={styles.postButtonText}>
+              {profile.can_publish_reels ? t("rankPostAReel") : t("rankPostMyReel")}
+            </Text>
+            {!profile.can_publish_reels ? (
+              <MaterialCommunityIcons
+                name="lock"
+                size={iconScale(20)}
+                color={theme.white}
+              />
+            ) : null}
+          </LinearGradient>
+        </TouchableOpacity>
+        {!profile.can_publish_reels ? (
+          <View style={styles.postLockRow}>
+            <MaterialCommunityIcons
+              name="lock-outline"
+              size={iconScale(15)}
+              color={theme.textMuted}
+            />
+            <Text style={styles.postLockText}>{postLockText}</Text>
+          </View>
+        ) : null}
+
+        {/* ── Rank Benefits ── */}
+        <View style={[styles.benefitsCard, styles.blockLarge]}>
+          <View style={styles.benefitsLeft}>
+            <View style={styles.benefitsIcon}>
+              <MaterialCommunityIcons
+                name="gift-outline"
+                size={iconScale(26)}
+                color={theme.darkGreen}
+              />
+            </View>
+            <Text style={styles.benefitsTitle}>{t("rankBenefitsTitle")}</Text>
+          </View>
+          <View style={styles.benefitsDivider} />
+          <View style={styles.benefitsList}>
+            {[t("rankBenefit1"), t("rankBenefit2"), t("rankBenefit3")].map(
+              (line) => (
+                <View key={line} style={styles.benefitRow}>
+                  <MaterialCommunityIcons
+                    name="check-circle"
+                    size={iconScale(17)}
+                    color={theme.successGreen}
+                  />
+                  <Text style={styles.benefitText}>{line}</Text>
+                </View>
+              ),
+            )}
+          </View>
+        </View>
+
+        {/* ── More program features ── */}
         <Text style={styles.sectionTitle} accessibilityRole="header">
           {t("rankFeatures")}
         </Text>
@@ -566,41 +737,6 @@ export default function MyRankScreen() {
             );
           })}
         </View>
-
-        {/* ── How to earn (only when the server sends the list) ── */}
-        {rank.points_per_activity.length > 0 ? (
-          <>
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              {t("rankHowToEarn")}
-            </Text>
-            <FlowCard style={styles.earnCard}>
-              {rank.points_per_activity.map((activity, index) => (
-                <View
-                  key={activity.activity}
-                  style={[styles.earnRow, index > 0 && styles.earnRowBorder]}
-                  accessible
-                  accessibilityLabel={[
-                    activity.label,
-                    t("rankEarnPoints", { points: formatPoints(activity.points) }),
-                    activity.note,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                >
-                  <View style={styles.flex}>
-                    <Text style={styles.earnLabel}>{activity.label}</Text>
-                    {activity.note ? (
-                      <Text style={styles.earnLimit}>{activity.note}</Text>
-                    ) : null}
-                  </View>
-                  <Text style={styles.earnPoints}>
-                    {t("rankEarnPoints", { points: formatPoints(activity.points) })}
-                  </Text>
-                </View>
-              ))}
-            </FlowCard>
-          </>
-        ) : null}
 
         {/* ── Points history ── */}
         <FeatureRow
@@ -635,15 +771,392 @@ export default function MyRankScreen() {
         ) : null}
       </ScrollView>
 
+      <CapsRulesModal
+        visible={rulesVisible}
+        activities={rank.points_per_activity}
+        onClose={() => setRulesVisible(false)}
+        onHistory={() => {
+          setRulesVisible(false);
+          router.push("/(main)/rank/points" as any);
+        }}
+        styles={styles}
+        theme={theme}
+      />
+
       <RankCelebrationModal
         visible={celebrateVisible}
         mode="approved"
         rank={profile.current_rank}
-        rankLabel={profile.current_rank_label}
-        onPrimary={() => setCelebrateVisible(false)}
+        onPrimary={() => {
+          setCelebrateVisible(false);
+          // Affiliate (p25): Go to Affiliate Dashboard; Ambassador stays here
+          if (profile.current_rank === "affiliate") {
+            router.push("/(main)/affiliate" as any);
+          }
+        }}
+        onViewProfile={() => {
+          setCelebrateVisible(false);
+          router.push("/(main)/fanProfile" as any);
+        }}
         onClose={() => setCelebrateVisible(false)}
+        onShow={() => {
+          // Seen here (push tap): the Home popup must not show it again
+          void markApprovalsSeen(
+            userId,
+            applications.filter((a) => a.status === "approved").map((a) => a.id),
+          );
+        }}
       />
     </View>
+  );
+}
+
+type Styles = ReturnType<typeof createStyles>;
+
+/** Icon for a server activity key (unknown keys get a neutral star). */
+function activityIcon(activity: string): CommunityIcon {
+  const key = activity.toLowerCase();
+  if (key.includes("book")) return "calendar-check-outline";
+  if (key.includes("complet")) return "check-circle-outline";
+  if (key.includes("like")) return "heart-outline";
+  if (key.includes("save")) return "bookmark-outline";
+  if (key.includes("follow")) return "account-plus-outline";
+  if (key.includes("review")) return "message-star-outline";
+  if (key.includes("feature") || key.includes("tag")) return "movie-open-star-outline";
+  if (key.includes("invite")) return "account-multiple-plus-outline";
+  if (key.includes("member") || key.includes("subscri")) return "crown-outline";
+  if (key.includes("purchase") || key.includes("marketplace") || key.includes("order")) {
+    return "cart-outline";
+  }
+  if (key.includes("vote") || key.includes("challenge")) return "trophy-outline";
+  return "star-four-points-outline";
+}
+
+/** Gold medal with a ribbon: the rank badge (dimmed + lock until approved). */
+function RankMedal({
+  rank,
+  locked,
+  styles,
+  theme,
+}: {
+  rank: ApplyRank;
+  locked: boolean;
+  styles: Styles;
+  theme: Theme;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View
+      style={[styles.medal, locked && styles.medalLocked]}
+      accessible
+      accessibilityLabel={[
+        t("rankBadgeA11y", { rank: rankName(rank) }),
+        locked ? t("profileTileLocked") : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+    >
+      <View style={styles.medalLaurels}>
+        <MaterialCommunityIcons
+          name="leaf"
+          size={iconScale(22)}
+          color={theme.goldenBuy}
+          style={I18nManager.isRTL ? styles.laurelRight : styles.laurelLeft}
+        />
+        <View style={styles.medalCoin}>
+          <View style={styles.medalCoinInner}>
+            <MaterialCommunityIcons
+              name={rank === "affiliate" ? "crown" : "star"}
+              size={iconScale(28)}
+              color={theme.goldTextDark}
+            />
+          </View>
+        </View>
+        <MaterialCommunityIcons
+          name="leaf"
+          size={iconScale(22)}
+          color={theme.goldenBuy}
+          style={I18nManager.isRTL ? styles.laurelLeft : styles.laurelRight}
+        />
+      </View>
+      <View style={styles.medalRibbon}>
+        <Text
+          style={styles.medalRibbonText}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          {rankName(rank)}
+        </Text>
+      </View>
+      {locked ? (
+        <View style={styles.medalLock} pointerEvents="none">
+          <MaterialCommunityIcons
+            name="lock"
+            size={iconScale(12)}
+            color={theme.white}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function RankChip({
+  rank,
+  state,
+  sub,
+  styles,
+  theme,
+}: {
+  rank: RankValue;
+  state: "reached" | "next" | "later";
+  sub: string | null;
+  styles: Styles;
+  theme: Theme;
+}) {
+  const { t } = useTranslation();
+  const next = state === "next";
+  const reached = state === "reached";
+  const body = (
+    <>
+      <MaterialCommunityIcons
+        name={RANK_ICON[rank]}
+        size={iconScale(20)}
+        color={next ? theme.white : reached ? theme.darkGreen : theme.lightGreen}
+      />
+      <Text
+        style={[
+          styles.chipName,
+          next && styles.chipNameNext,
+          state === "later" && styles.chipNameLater,
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+      >
+        {rankName(rank)}
+      </Text>
+      {sub ? (
+        <View style={styles.chipSubRow}>
+          {reached ? (
+            <MaterialCommunityIcons
+              name="check"
+              size={iconScale(11)}
+              color={theme.successGreen}
+            />
+          ) : null}
+          <Text
+            style={[
+              styles.chipSub,
+              next && styles.chipSubNext,
+              reached && styles.chipSubReached,
+            ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
+            {sub}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+  const a11y = [
+    rankName(rank),
+    sub,
+    reached ? t("rankStepDone") : next ? t("profileTileLocked") : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <View style={styles.chipWrap} accessible accessibilityLabel={a11y}>
+      {next ? (
+        <LinearGradient
+          colors={[theme.goldBorder, theme.goldTextDark]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.chip, styles.chipNext]}
+        >
+          {body}
+        </LinearGradient>
+      ) : (
+        <View style={[styles.chip, reached ? styles.chipReached : styles.chipLater]}>
+          {body}
+        </View>
+      )}
+      {reached ? (
+        <View style={styles.chipCheck} pointerEvents="none">
+          <MaterialCommunityIcons
+            name="check"
+            size={iconScale(12)}
+            color={theme.white}
+          />
+        </View>
+      ) : next ? (
+        <View style={[styles.chipCheck, styles.chipLock]} pointerEvents="none">
+          <MaterialCommunityIcons
+            name="lock"
+            size={iconScale(11)}
+            color={theme.white}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function EarnRow({
+  activity,
+  first,
+  styles,
+  theme,
+}: {
+  activity: PointsPerActivity;
+  first: boolean;
+  styles: Styles;
+  theme: Theme;
+}) {
+  const { t } = useTranslation();
+  const pts = t("rankEarnPill", { points: formatPoints(activity.points) });
+  return (
+    <View
+      style={[styles.earnRow, !first && styles.earnRowBorder]}
+      accessible
+      accessibilityLabel={[activity.label, activity.note, pts]
+        .filter(Boolean)
+        .join(", ")}
+    >
+      <MaterialCommunityIcons
+        name={activityIcon(activity.activity)}
+        size={iconScale(22)}
+        color={theme.darkGreen}
+      />
+      <View style={styles.flex}>
+        <Text style={styles.earnLabel}>{activity.label}</Text>
+        {activity.note ? (
+          <Text style={styles.earnLimit}>{activity.note}</Text>
+        ) : null}
+      </View>
+      <View style={styles.earnPill}>
+        <Text style={styles.earnPillText}>{pts}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** "View Caps & Rules": every activity with its limit + how points work. */
+function CapsRulesModal({
+  visible,
+  activities,
+  onClose,
+  onHistory,
+  styles,
+  theme,
+}: {
+  visible: boolean;
+  activities: PointsPerActivity[];
+  onClose: () => void;
+  onHistory: () => void;
+  styles: Styles;
+  theme: Theme;
+}) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const rules = [
+    t("rankRuleConfirmed"),
+    t("rankRulePending"),
+    t("rankRuleReversed"),
+    t("rankRuleLimits"),
+    t("rankRuleApproval"),
+  ];
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.sheetBackdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={t("close")}
+        />
+        <View
+          style={[
+            styles.sheet,
+            { paddingBottom: insets.bottom + moderateHeightScale(16) },
+          ]}
+        >
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHead}>
+            <Text style={styles.sheetTitle} accessibilityRole="header">
+              {t("rankCapsRulesTitle")}
+            </Text>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={t("close")}
+            >
+              <MaterialCommunityIcons
+                name="close"
+                size={iconScale(24)}
+                color={theme.darkGreen}
+              />
+            </TouchableOpacity>
+          </View>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {activities.length > 0 ? (
+              <View style={styles.earnCard}>
+                {activities.map((activity, index) => (
+                  <EarnRow
+                    key={activity.activity}
+                    activity={activity}
+                    first={index === 0}
+                    styles={styles}
+                    theme={theme}
+                  />
+                ))}
+              </View>
+            ) : null}
+            <Text style={styles.sheetSection}>{t("rankHowPointsWork")}</Text>
+            {rules.map((rule) => (
+              <View key={rule} style={styles.ruleRow}>
+                <MaterialCommunityIcons
+                  name="check-circle-outline"
+                  size={iconScale(17)}
+                  color={theme.successGreen}
+                />
+                <Text style={styles.ruleText}>{rule}</Text>
+              </View>
+            ))}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={onHistory}
+              style={styles.sheetLink}
+              accessibilityRole="button"
+            >
+              <MaterialCommunityIcons
+                name="history"
+                size={iconScale(18)}
+                color={theme.darkGreen}
+              />
+              <Text style={styles.sheetLinkText}>{t("rankPointsHistory")}</Text>
+              <MaterialCommunityIcons
+                name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                size={iconScale(18)}
+                color={theme.darkGreen}
+              />
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -711,61 +1224,97 @@ const createStyles = (theme: Theme) =>
     block: {
       marginTop: moderateHeightScale(14),
     },
-    hero: {
-      backgroundColor: theme.darkGreen,
-      borderRadius: moderateWidthScale(22),
-      borderWidth: 1,
-      borderColor: theme.goldBorder,
-      paddingHorizontal: moderateWidthScale(18),
-      paddingVertical: moderateHeightScale(18),
+    blockLarge: {
+      marginTop: moderateHeightScale(18),
     },
-    heroTop: {
+    // ── Page title
+    pageHead: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(12),
+      gap: moderateWidthScale(10),
+      marginBottom: moderateHeightScale(14),
     },
-    heroIcon: {
-      width: moderateWidthScale(48),
-      height: moderateWidthScale(48),
-      borderRadius: moderateWidthScale(24),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.orangeBrown30,
-      borderWidth: 1,
-      borderColor: theme.goldBorder,
-    },
-    heroTitleBlock: {
-      flex: 1,
-    },
-    heroCaption: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontMedium,
-      color: theme.white70,
-      textTransform: "uppercase",
-      letterSpacing: 1,
-    },
-    heroRank: {
+    pageTitle: {
       fontSize: fontSize.size22,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    pageSub: {
+      marginTop: moderateHeightScale(2),
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    // ── Journey card
+    hero: {
+      borderRadius: moderateWidthScale(20),
+      paddingHorizontal: moderateWidthScale(16),
+      paddingTop: moderateHeightScale(16),
+      paddingBottom: moderateHeightScale(12),
+      overflow: "hidden",
+    },
+    heroMain: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(10),
+    },
+    heroLeft: {
+      flex: 1,
+      gap: moderateHeightScale(8),
+    },
+    heroTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: moderateWidthScale(8),
+    },
+    heroTitle: {
+      flexShrink: 1,
+      fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.white,
     },
     heroPointsRow: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "flex-end",
-      gap: moderateWidthScale(8),
-      marginTop: moderateHeightScale(16),
+      columnGap: moderateWidthScale(6),
     },
     heroPoints: {
       fontSize: fontSize.size34,
       fontFamily: fonts.fontBold,
-      color: theme.goldenBuy,
+      color: theme.white,
       fontVariant: ["tabular-nums"],
     },
     heroPointsUnit: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
       color: theme.white85,
       marginBottom: moderateHeightScale(6),
+    },
+    heroTrack: {
+      height: moderateHeightScale(10),
+      borderRadius: moderateHeightScale(5),
+      backgroundColor: theme.white70,
+      overflow: "hidden",
+    },
+    heroFill: {
+      height: "100%",
+      borderRadius: moderateHeightScale(5),
+      backgroundColor: theme.successGreen,
+    },
+    heroFooter: {
+      marginTop: moderateHeightScale(12),
+      paddingTop: moderateHeightScale(10),
+      borderTopWidth: 1,
+      borderTopColor: "rgba(255, 255, 255, 0.18)",
+      gap: moderateHeightScale(3),
+    },
+    heroLine: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
     },
     heroNote: {
       fontSize: fontSize.size12,
@@ -773,21 +1322,159 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontRegular,
       color: theme.white85,
     },
-    heroProgress: {
-      marginTop: moderateHeightScale(14),
-      gap: moderateHeightScale(8),
+    // ── Medal
+    medal: {
+      width: moderateWidthScale(104),
+      alignItems: "center",
     },
-    topRow: {
-      marginTop: moderateHeightScale(14),
+    medalLocked: {
+      opacity: 0.75,
+    },
+    medalLaurels: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(6),
     },
-    topText: {
-      fontSize: fontSize.size14,
+    laurelLeft: {
+      transform: [{ rotate: "-35deg" }, { scaleX: -1 }],
+      marginRight: -moderateWidthScale(4),
+    },
+    laurelRight: {
+      transform: [{ rotate: "35deg" }],
+      marginLeft: -moderateWidthScale(4),
+    },
+    medalCoin: {
+      width: moderateWidthScale(62),
+      height: moderateWidthScale(62),
+      borderRadius: moderateWidthScale(31),
+      backgroundColor: theme.goldBorder,
+      borderWidth: 2,
+      borderColor: theme.goldenBuy,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    medalCoinInner: {
+      width: moderateWidthScale(46),
+      height: moderateWidthScale(46),
+      borderRadius: moderateWidthScale(23),
+      backgroundColor: theme.goldenBuy,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    medalRibbon: {
+      marginTop: -moderateHeightScale(8),
+      maxWidth: moderateWidthScale(108),
+      paddingHorizontal: moderateWidthScale(6),
+      paddingVertical: moderateHeightScale(3),
+      borderRadius: moderateWidthScale(4),
+      backgroundColor: theme.goldTextDark,
+      borderWidth: 1,
+      borderColor: theme.goldenBuy,
+    },
+    medalRibbonText: {
+      fontSize: fontSize.size10,
       fontFamily: fonts.fontBold,
       color: theme.goldenBuy,
+      textTransform: "uppercase",
+      letterSpacing: 0.3,
     },
+    medalLock: {
+      position: "absolute",
+      top: 0,
+      right: moderateWidthScale(10),
+      width: moderateWidthScale(22),
+      height: moderateWidthScale(22),
+      borderRadius: moderateWidthScale(11),
+      backgroundColor: theme.darkGreenDeep,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    // ── Rank chips
+    chipsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: moderateHeightScale(14),
+    },
+    chipArrow: {
+      marginHorizontal: moderateWidthScale(2),
+    },
+    chipWrap: {
+      flex: 1,
+      paddingTop: moderateHeightScale(6),
+    },
+    chip: {
+      minHeight: moderateHeightScale(68),
+      borderRadius: moderateWidthScale(12),
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: moderateWidthScale(4),
+      paddingVertical: moderateHeightScale(8),
+      gap: moderateHeightScale(2),
+    },
+    chipReached: {
+      backgroundColor: theme.tileGoldCream,
+      borderWidth: 1,
+      borderColor: theme.lightGreen015,
+    },
+    chipNext: {
+      borderWidth: 1,
+      borderColor: theme.goldenBuy,
+    },
+    chipLater: {
+      backgroundColor: theme.white,
+      borderWidth: 1,
+      borderColor: theme.lightGreen015,
+    },
+    chipName: {
+      alignSelf: "stretch",
+      textAlign: "center",
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    chipNameNext: {
+      color: theme.white,
+    },
+    chipNameLater: {
+      color: theme.lightGreen,
+    },
+    chipSubRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(2),
+      alignSelf: "stretch",
+    },
+    chipSub: {
+      flexShrink: 1,
+      textAlign: "center",
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      color: theme.lightGreen,
+    },
+    chipSubNext: {
+      color: theme.white85,
+    },
+    chipSubReached: {
+      color: theme.successGreen,
+      fontFamily: fonts.fontBold,
+    },
+    chipCheck: {
+      position: "absolute",
+      top: 0,
+      right: moderateWidthScale(4),
+      width: moderateWidthScale(20),
+      height: moderateWidthScale(20),
+      borderRadius: moderateWidthScale(10),
+      backgroundColor: theme.successGreen,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: theme.white,
+    },
+    chipLock: {
+      backgroundColor: theme.darkGreenDeep,
+    },
+    // ── Apply
     applyCard: {
       backgroundColor: theme.tileGoldCream,
       borderRadius: moderateWidthScale(18),
@@ -844,113 +1531,189 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    journeyCard: {
-      paddingHorizontal: moderateWidthScale(16),
-      paddingVertical: moderateHeightScale(16),
-      borderRadius: moderateWidthScale(18),
-    },
-    stepRow: {
-      flexDirection: "row",
-      gap: moderateWidthScale(12),
-    },
-    stepRail: {
-      alignItems: "center",
-    },
-    stepDot: {
-      width: moderateWidthScale(34),
-      height: moderateWidthScale(34),
-      borderRadius: moderateWidthScale(17),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.lightGreen07,
-      borderWidth: 1,
-      borderColor: theme.lightGreen015,
-    },
-    stepDotDone: {
-      backgroundColor: theme.buttonBack,
-      borderColor: theme.buttonBack,
-    },
-    stepDotCurrent: {
-      backgroundColor: theme.darkGreen,
-      borderColor: theme.goldBorder,
-      borderWidth: 2,
-    },
-    stepLine: {
-      flex: 1,
-      width: 2,
-      minHeight: moderateHeightScale(18),
-      backgroundColor: theme.lightGreen015,
-      marginVertical: moderateHeightScale(4),
-    },
-    stepLineDone: {
-      backgroundColor: theme.buttonBack,
-    },
-    stepBody: {
-      flex: 1,
-      paddingTop: moderateHeightScale(5),
-      gap: moderateHeightScale(3),
-    },
-    stepBodyGap: {
-      paddingBottom: moderateHeightScale(16),
-    },
-    stepTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-      gap: moderateWidthScale(8),
-    },
-    stepTitle: {
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    stepTitleMuted: {
-      color: theme.lightGreen,
-    },
-    stepText: {
-      fontSize: fontSize.size12,
-      lineHeight: fontSize.size12 * 1.4,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
     list: {
       gap: moderateHeightScale(10),
     },
+    // ── Earn Points
+    earnHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: moderateWidthScale(8),
+      marginTop: moderateHeightScale(22),
+      marginBottom: moderateHeightScale(8),
+    },
+    earnTitle: {
+      flexShrink: 1,
+      fontSize: fontSize.size20,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    earnLevel: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    capsLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 44,
+    },
+    capsLinkText: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
     earnCard: {
-      paddingHorizontal: moderateWidthScale(16),
-      paddingVertical: moderateHeightScale(4),
-      borderRadius: moderateWidthScale(18),
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(16),
+      borderWidth: 1,
+      borderColor: theme.lightGreen1,
+      paddingHorizontal: moderateWidthScale(12),
     },
     earnRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(12),
-      paddingVertical: moderateHeightScale(12),
+      paddingVertical: moderateHeightScale(10),
     },
     earnRowBorder: {
       borderTopWidth: 1,
-      borderTopColor: theme.borderNormal,
+      borderTopColor: theme.lightGreen1,
     },
     earnLabel: {
       fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
+      fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
     earnLimit: {
-      marginTop: moderateHeightScale(2),
+      marginTop: moderateHeightScale(1),
       fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
     },
-    earnPoints: {
+    earnPill: {
+      minWidth: moderateWidthScale(64),
+      alignItems: "center",
+      paddingHorizontal: moderateWidthScale(10),
+      paddingVertical: moderateHeightScale(6),
+      borderRadius: moderateWidthScale(10),
+      backgroundColor: theme.mintTintStrong,
+    },
+    earnPillText: {
       fontSize: fontSize.size14,
       fontFamily: fonts.fontBold,
       color: theme.successGreen,
       fontVariant: ["tabular-nums"],
     },
+    // ── Weekly Challenge
+    challengeCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(14),
+      borderRadius: moderateWidthScale(16),
+      backgroundColor: theme.tileGoldCream,
+      borderWidth: 1,
+      borderColor: theme.orangeBrown30,
+    },
+    challengeTitle: {
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    challengeText: {
+      marginTop: moderateHeightScale(2),
+      fontSize: fontSize.size12,
+      lineHeight: fontSize.size12 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    // ── Post My Reel
+    postButton: {
+      minHeight: heightScale(54),
+      borderRadius: moderateWidthScale(16),
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(10),
+    },
+    postButtonText: {
+      fontSize: fontSize.size17,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    postLockRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(6),
+      marginTop: moderateHeightScale(8),
+      paddingHorizontal: moderateWidthScale(12),
+    },
+    postLockText: {
+      flexShrink: 1,
+      textAlign: "center",
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    // ── Rank Benefits
+    benefitsCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      paddingHorizontal: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(14),
+      borderRadius: moderateWidthScale(16),
+      backgroundColor: theme.mintTint,
+      borderWidth: 1,
+      borderColor: theme.mintTintStrong,
+    },
+    benefitsLeft: {
+      alignItems: "center",
+      gap: moderateHeightScale(6),
+      width: moderateWidthScale(84),
+    },
+    benefitsIcon: {
+      width: moderateWidthScale(48),
+      height: moderateWidthScale(48),
+      borderRadius: moderateWidthScale(24),
+      backgroundColor: theme.mintTintStrong,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    benefitsTitle: {
+      textAlign: "center",
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    benefitsDivider: {
+      width: 1,
+      alignSelf: "stretch",
+      backgroundColor: theme.lightGreen015,
+    },
+    benefitsList: {
+      flex: 1,
+      gap: moderateHeightScale(8),
+    },
+    benefitRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+    },
+    benefitText: {
+      flex: 1,
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
     historyRow: {
       marginTop: moderateHeightScale(24),
     },
+    // ── Applications
     appCard: {
       paddingHorizontal: moderateWidthScale(16),
       paddingVertical: moderateHeightScale(14),
@@ -985,5 +1748,76 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size12,
       fontFamily: fonts.fontBold,
       color: theme.orangeBrownText,
+    },
+    // ── Caps & Rules sheet
+    sheetBackdrop: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0, 0, 0, 0.45)",
+    },
+    sheet: {
+      maxHeight: "85%",
+      backgroundColor: theme.background,
+      borderTopLeftRadius: moderateWidthScale(24),
+      borderTopRightRadius: moderateWidthScale(24),
+      paddingHorizontal: moderateWidthScale(16),
+      paddingTop: moderateHeightScale(8),
+    },
+    sheetHandle: {
+      alignSelf: "center",
+      width: moderateWidthScale(40),
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.lightGreen2,
+      marginBottom: moderateHeightScale(10),
+    },
+    sheetHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: moderateHeightScale(12),
+    },
+    sheetTitle: {
+      fontSize: fontSize.size20,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    sheetSection: {
+      marginTop: moderateHeightScale(18),
+      marginBottom: moderateHeightScale(8),
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    ruleRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(8),
+      marginBottom: moderateHeightScale(8),
+    },
+    ruleText: {
+      flex: 1,
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.45,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    sheetLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+      minHeight: 48,
+      marginTop: moderateHeightScale(6),
+      paddingHorizontal: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(12),
+      backgroundColor: theme.white,
+      borderWidth: 1,
+      borderColor: theme.lightGreen1,
+    },
+    sheetLinkText: {
+      flex: 1,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
     },
   });

@@ -51,6 +51,14 @@ export type RankData = {
   can_apply_affiliate: boolean;
   pending_invitations: RankInvitation[];
   points_per_activity: PointsPerActivity[];
+  /** Program Terms & Conditions page, when the server sends one (asked 12-06) */
+  terms_url: string | null;
+  /**
+   * Live affiliate commerce (products, links, commissions, payouts). Off by
+   * default: the client's p26 "Product Promotion – Coming Soon" shows until
+   * the server sends true (asked 12-06, not in the guides yet).
+   */
+  affiliate_commerce_enabled: boolean;
 };
 
 export type RankApplicationStatus = "applied" | "approved" | "declined";

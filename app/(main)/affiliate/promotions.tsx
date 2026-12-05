@@ -16,6 +16,7 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
+import { AffiliateSectionTabs } from "@/src/components/affiliate/trackingParts";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import { SegmentTabs } from "@/src/components/ambassador/parts";
 import PromotionCard from "@/src/components/affiliate/PromotionCard";
@@ -171,6 +172,9 @@ export default function AffiliatePromotionsScreen() {
     <View style={styles.container}>
       <StackHeader title={t("afpPromotionsTitle")} />
       {signedIn ? (
+        <AffiliateSectionTabs active="history" style={styles.sectionTabs} />
+      ) : null}
+      {signedIn ? (
         <SegmentTabs
           tabs={tabs}
           value={tab}
@@ -226,6 +230,10 @@ const createStyles = (theme: Theme) =>
     container: {
       flex: 1,
       backgroundColor: theme.background,
+    },
+    sectionTabs: {
+      marginTop: moderateHeightScale(12),
+      marginHorizontal: moderateWidthScale(16),
     },
     tabs: {
       marginTop: moderateHeightScale(12),

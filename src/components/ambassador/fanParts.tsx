@@ -174,10 +174,13 @@ export function useGridTileWidth(sidePadding: number, gap: number, columns = 3) 
 export function ReelGridTile({
   reel,
   width,
+  aspectRatio,
   onPress,
 }: {
   reel: FeedReel;
   width: number;
+  /** width / height; default 9 / 16 */
+  aspectRatio?: number;
   onPress?: () => void;
 }) {
   const { t } = useTranslation();
@@ -189,7 +192,7 @@ export function ReelGridTile({
       activeOpacity={0.85}
       onPress={onPress}
       disabled={!onPress}
-      style={[styles.tile, { width }]}
+      style={[styles.tile, { width }, aspectRatio ? { aspectRatio } : null]}
       accessibilityRole="button"
       accessibilityLabel={[reel.caption, t("fanReelViews", { views })]
         .filter(Boolean)

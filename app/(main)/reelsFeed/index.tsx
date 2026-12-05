@@ -132,7 +132,8 @@ const SHARE_LINK_WAIT_MS = 6000;
 /** Top-bar round icon button (back / more) — the tab row leaves room for one each side. */
 const TOP_ICON_SIZE = moderateWidthScale(36);
 /** Free space each side of a floating tab row: bar padding + icon + gap. */
-const FEED_TABS_SIDE = moderateWidthScale(12) + TOP_ICON_SIZE + moderateWidthScale(8);
+// Matches the reel row: topBar padding + back icon + feedTabs.marginLeft
+const FEED_TABS_SIDE = moderateWidthScale(12) + TOP_ICON_SIZE + moderateWidthScale(10);
 /** Tab row offset under the safe area — same as the reel's top bar. */
 const FEED_TABS_TOP = moderateHeightScale(6);
 
@@ -298,9 +299,10 @@ const createStyles = (theme: Theme) =>
       height: TOP_ICON_SIZE,
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      gap: moderateWidthScale(12),
-      marginLeft: moderateWidthScale(8),
+      // Right next to the back arrow (client QA Fix 08, p28)
+      justifyContent: "flex-start",
+      gap: moderateWidthScale(14),
+      marginLeft: moderateWidthScale(10),
       marginRight: moderateWidthScale(8),
     },
     /** Tab row drawn on its own (empty state / loading), centred between the corner icons. */
@@ -349,6 +351,16 @@ const createStyles = (theme: Theme) =>
     feedTabTextActive: {
       fontFamily: fonts.fontBold,
       color: theme.white,
+    },
+    /** Green bar under the active tab (p28). */
+    feedTabUnderline: {
+      position: "absolute",
+      left: moderateWidthScale(2),
+      right: moderateWidthScale(2),
+      bottom: moderateHeightScale(3),
+      height: 2.5,
+      borderRadius: 2,
+      backgroundColor: theme.green,
     },
     officialBadge: {
       width: moderateWidthScale(16),
@@ -923,6 +935,7 @@ const FeedTabsBar = React.memo(function FeedTabsBar({
         >
           {t("forYouTab")}
         </Text>
+        {forYouActive ? <View style={styles.feedTabUnderline} /> : null}
       </TouchableOpacity>
       <TouchableOpacity
         style={styles.feedTabBtn}
@@ -943,6 +956,7 @@ const FeedTabsBar = React.memo(function FeedTabsBar({
         >
           {t("following")}
         </Text>
+        {followingActive ? <View style={styles.feedTabUnderline} /> : null}
       </TouchableOpacity>
       <TouchableOpacity
         style={styles.feedTabBtn}
@@ -3170,8 +3184,12 @@ export default function ReelsFeedScreen() {
     const now = Date.now();
     if (now - challengesTapAtRef.current < 1000) return; // double tap
     challengesTapAtRef.current = now;
-    router.push("/(main)/challenges" as any);
-  }, [dispatch, isGuest, router, user.accessToken]);
+    // Pros enter, customers vote (QA Fix 08): business mode opens the
+    // entry screen, everyone else the voting overview
+    router.push(
+      (user.userRole === "business" ? "/(main)/challenges/pro" : "/(main)/challenges") as any,
+    );
+  }, [dispatch, isGuest, router, user.accessToken, user.userRole]);
 
   const categoryPanGesture = useMemo(
     () =>

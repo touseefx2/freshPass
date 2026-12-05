@@ -1,5 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
+  I18nManager,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -8,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +31,8 @@ import {
 import StackHeader from "@/src/components/StackHeader";
 import FlowButton from "@/src/components/reelFlow/flowButton";
 import { FlowCard, InfoNote } from "@/src/components/reelFlow/flowParts";
+import AffiliateComingSoon from "@/src/components/affiliate/AffiliateComingSoon";
+import PromotionCard from "@/src/components/affiliate/PromotionCard";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
 import {
   LockedFeatureCard,
@@ -30,7 +40,6 @@ import {
   type CommunityIcon,
 } from "@/src/components/ambassador/parts";
 import {
-  AffiliateThumb,
   affiliateErrorMessage,
   errorStatus,
   formatAffiliateDate,
@@ -44,7 +53,11 @@ import {
   fetchAffiliateEarnings,
   subscribeToAffiliateSignals,
 } from "@/src/services/affiliateService";
-import { fetchRank, getCachedRank, getRankProgress } from "@/src/services/rankService";
+import {
+  fetchRank,
+  getCachedRank,
+  getRankProgress,
+} from "@/src/services/rankService";
 import { isRequestCanceled } from "@/src/services/api";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import Logger from "@/src/services/logger";
@@ -56,6 +69,9 @@ import type {
 import type { RankData } from "@/src/types/rank";
 
 type TileKey = "products" | "promotions" | "commissions" | "payouts";
+
+/** Approved promotions shown inline on the dashboard (rest: See all). */
+const APPROVED_PREVIEW = 5;
 
 const TILE_ROUTES: Record<TileKey, string> = {
   products: "/(main)/affiliate/products",
@@ -81,11 +97,18 @@ export default function AffiliateDashboardScreen() {
   const [rank, setRank] = useState<RankData | null>(() => getCachedRank());
   const [earnings, setEarnings] = useState<AffiliateEarnings | null>(null);
   const [approved, setApproved] = useState<AffiliateApplication[]>([]);
+  // pagination.total of the approved list (Active Promotions count)
+  const [approvedTotal, setApprovedTotal] = useState<number | null>(null);
+  // Approved preview request failed (≠ "no active promotions")
+  const [approvedFailed, setApprovedFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Earnings answered 403: the server says this user can't use the program
   const [forbidden, setForbidden] = useState<string | null>(null);
+  // GET /api/rank answered on this screen (the cache can be pre-approval,
+  // e.g. right after "You're Approved!" → Go to Affiliate Dashboard)
+  const [freshRank, setFreshRank] = useState(false);
 
   const requestRef = useRef(0);
   const hasEarningsRef = useRef(false);
@@ -108,6 +131,7 @@ export default function AffiliateDashboardScreen() {
         let rankData: RankData | null = null;
         try {
           rankData = await fetchRank();
+          if (request === requestRef.current) setFreshRank(true);
         } catch (err) {
           if (isRequestCanceled(err)) throw err;
           Logger.warn("Affiliate: rank failed:", err);
@@ -116,26 +140,34 @@ export default function AffiliateDashboardScreen() {
         }
         if (request !== requestRef.current) return;
         setRank(rankData);
-        if (!rankData.profile.can_promote_products) {
-          // Locked: never call the affiliate endpoints
+        if (
+          !rankData.profile.can_promote_products ||
+          !rankData.affiliate_commerce_enabled
+        ) {
+          // Locked, or commerce still Coming Soon (p26): never call the
+          // affiliate endpoints
           setForbidden(null);
           return;
         }
         const [earningsData, approvedPage] = await Promise.all([
           fetchAffiliateEarnings(),
-          fetchAffiliateApplications({ status: "approved", page: 1, perPage: 3 }).catch(
-            (err) => {
-              Logger.warn("Affiliate: approved preview failed:", err);
-              return null;
-            },
-          ),
+          fetchAffiliateApplications({
+            status: "approved",
+            page: 1,
+            perPage: APPROVED_PREVIEW,
+          }).catch((err) => {
+            Logger.warn("Affiliate: approved preview failed:", err);
+            return null;
+          }),
         ]);
         if (request !== requestRef.current) return;
         setForbidden(null);
         setEarnings(earningsData);
         if (approvedPage) {
-          setApproved(approvedPage.applications.slice(0, 3));
+          setApproved(approvedPage.applications.slice(0, APPROVED_PREVIEW));
+          setApprovedTotal(approvedPage.pagination.total);
         }
+        setApprovedFailed(approvedPage == null);
       } catch (err) {
         if (request !== requestRef.current || isRequestCanceled(err)) return;
         Logger.error("Affiliate dashboard failed:", err);
@@ -191,6 +223,27 @@ export default function AffiliateDashboardScreen() {
     [router],
   );
 
+  // Reel actions on a promotion card: one push per tap (fast double taps)
+  const navigatingRef = useRef(false);
+  const openPostReel = useCallback(
+    (application: AffiliateApplication, reuse: boolean) => {
+      if (navigatingRef.current) return;
+      navigatingRef.current = true;
+      router.push({
+        pathname: "/(main)/memberReels/post",
+        params: {
+          kind: "product",
+          applicationId: String(application.id),
+          ...(reuse ? { reuse: "1" } : {}),
+        },
+      } as any);
+      setTimeout(() => {
+        navigatingRef.current = false;
+      }, 600);
+    },
+    [router],
+  );
+
   const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
@@ -215,7 +268,16 @@ export default function AffiliateDashboardScreen() {
   }
 
   // ── First load / failure before any rank answer ──
-  if (!rank || (loading && rank.profile.can_promote_products && !earnings && !forbidden)) {
+  const commerceOn = rank?.affiliate_commerce_enabled === true;
+  if (
+    !rank ||
+    (loading &&
+      (!freshRank ||
+        (rank.profile.can_promote_products &&
+          commerceOn &&
+          !earnings &&
+          !forbidden)))
+  ) {
     return (
       <View style={styles.container}>
         <StackHeader title={t("afpTitle")} />
@@ -282,7 +344,9 @@ export default function AffiliateDashboardScreen() {
               text={
                 [
                   profile.suspension_reason,
-                  suspendedUntil ? t("rankSuspendedUntil", { date: suspendedUntil }) : null,
+                  suspendedUntil
+                    ? t("rankSuspendedUntil", { date: suspendedUntil })
+                    : null,
                 ]
                   .filter(Boolean)
                   .join("\n") || t("rankSuspendedText")
@@ -295,11 +359,20 @@ export default function AffiliateDashboardScreen() {
           </Text>
           <FlowCard style={styles.stepsCard}>
             {[
-              { icon: "shopping-search-outline" as CommunityIcon, text: t("afpHowStep1") },
+              {
+                icon: "shopping-search-outline" as CommunityIcon,
+                text: t("afpHowStep1"),
+              },
               { icon: "link-variant" as CommunityIcon, text: t("afpHowStep2") },
-              { icon: "cash-multiple" as CommunityIcon, text: t("afpHowStep3") },
+              {
+                icon: "cash-multiple" as CommunityIcon,
+                text: t("afpHowStep3"),
+              },
             ].map((step, index) => (
-              <View key={step.icon} style={[styles.stepRow, index > 0 && styles.stepBorder]}>
+              <View
+                key={step.icon}
+                style={[styles.stepRow, index > 0 && styles.stepBorder]}
+              >
                 <View style={styles.stepIcon}>
                   <MaterialCommunityIcons
                     name={step.icon}
@@ -316,6 +389,35 @@ export default function AffiliateDashboardScreen() {
             icon="emoji-events"
             onPress={() => go("/(main)/rank")}
             style={styles.block}
+          />
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ── Affiliate, but live commerce is off: client p26 "Coming Soon" ──
+  if (!commerceOn) {
+    return (
+      <View style={styles.container}>
+        <StackHeader title={t("afpTitle")} />
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + moderateHeightScale(28) },
+          ]}
+          refreshControl={refreshControl}
+          showsVerticalScrollIndicator={false}
+        >
+          <AffiliateComingSoon
+            rank={rank}
+            onPostReel={() =>
+              go(
+                rank.profile.can_publish_reels
+                  ? "/(main)/memberReels/post"
+                  : "/(main)/rank",
+              )
+            }
+            onChallenges={() => go("/(main)/challenges")}
           />
         </ScrollView>
       </View>
@@ -341,288 +443,461 @@ export default function AffiliateDashboardScreen() {
 
   const account = payoutAccountInfo(earnings.payout_account);
   const thisMonth = earnings.this_month;
-  const tiles: { key: TileKey; icon: CommunityIcon; title: string; text: string }[] = [
+  // Active Promotions = every approved request (server total, not just the
+  // loaded preview); null when the approved list didn't load
+  const activeCount = approvedTotal ?? null;
+  const allApprovedLoaded =
+    approvedTotal != null && approved.length >= approvedTotal;
+  // Sales: §8.2 this-month count when the server sends it, else the orders of
+  // every active link (only when all of them are loaded, so it's never short)
+  const salesValue = thisMonth
+    ? formatWholeNumber(thisMonth.sales)
+    : allApprovedLoaded
+      ? formatWholeNumber(
+          approved.reduce(
+            (sum, app) => sum + (app.tracking_link?.orders_count ?? 0),
+            0,
+          ),
+        )
+      : "—";
+  // Lifetime net: paid + available + pending, minus what was paid and then
+  // refunded (owed back)
+  const totalEarned = Math.max(
+    0,
+    Math.round(
+      (earnings.paid + earnings.available + earnings.pending - earnings.owed) *
+        100,
+    ) / 100,
+  );
+  const stats: {
+    key: string;
+    icon: CommunityIcon;
+    iconColor: string;
+    value: string;
+    label: string;
+  }[] = [
     {
-      key: "products",
-      icon: "shopping-search-outline",
-      title: t("afpTileProducts"),
-      text: t("afpTileProductsText"),
+      key: "active",
+      icon: "bullhorn-outline",
+      iconColor: theme.darkGreen,
+      value: activeCount != null ? formatWholeNumber(activeCount) : "—",
+      label: t("afpDbStatActive"),
     },
     {
-      key: "promotions",
-      icon: "link-variant",
-      title: t("afpTilePromotions"),
-      text: t("afpTilePromotionsText"),
+      key: "sales",
+      icon: "cart-outline",
+      iconColor: theme.darkGreen,
+      value: salesValue,
+      label: thisMonth ? t("afpDbStatSalesMonth") : t("afpDbStatSales"),
     },
     {
-      key: "commissions",
-      icon: "cash-multiple",
-      title: t("afpTileCommissions"),
-      text: t("afpTileCommissionsText"),
+      key: "pending",
+      icon: "database",
+      iconColor: theme.goldBorder,
+      value: formatAffiliateMoney(earnings.pending),
+      label: t("afpPending"),
     },
     {
-      key: "payouts",
-      icon: "bank-transfer",
-      title: t("afpTilePayouts"),
-      text: t("afpTilePayoutsText"),
+      key: "total",
+      icon: "wallet-outline",
+      iconColor: theme.darkGreen,
+      value: formatAffiliateMoney(totalEarned),
+      label: t("afpDbStatTotalEarned"),
     },
+  ];
+  const tabs: { key: string; label: string; route: string | null }[] = [
+    { key: "mine", label: t("afpTilePromotions"), route: null },
+    { key: "sales", label: t("afpDbTabSales"), route: TILE_ROUTES.commissions },
+    {
+      key: "history",
+      label: t("afpDbTabHistory"),
+      route: TILE_ROUTES.promotions,
+    },
+    { key: "payouts", label: t("afpTilePayouts"), route: TILE_ROUTES.payouts },
   ];
 
   return (
     <View style={styles.container}>
       <StackHeader title={t("afpTitle")} />
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + moderateHeightScale(28) },
-        ]}
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + moderateHeightScale(28),
+        }}
         refreshControl={refreshControl}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Hero: balance ── */}
-        <View
-          style={styles.hero}
-          accessible
-          accessibilityLabel={[
-            t("afpAvailable"),
-            formatAffiliateMoney(earnings.available),
-            t("afpPending"),
-            formatAffiliateMoney(earnings.pending),
-            t("afpPaidSoFar"),
-            formatAffiliateMoney(earnings.paid),
-          ].join(", ")}
+        {/* ── Hero (client QA Fix 09, screen 07) ── */}
+        <LinearGradient
+          colors={[theme.darkGreen, theme.darkGreenDeep]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.dashHero}
         >
-          <View style={styles.heroTop}>
-            <View style={styles.heroIcon}>
+          <View style={styles.dashHeroRow}>
+            <View style={styles.dashMedal}>
               <MaterialCommunityIcons
                 name="crown"
-                size={iconScale(24)}
+                size={iconScale(30)}
                 color={theme.goldenBuy}
               />
             </View>
-            <View style={styles.flex}>
-              <Text style={styles.heroCaption}>{t("afpTitle")}</Text>
-              <Text style={styles.heroSub}>{t("afpAvailable")}</Text>
-            </View>
-          </View>
-          <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
-            {formatAffiliateMoney(earnings.available)}
-          </Text>
-          <View style={styles.heroRow}>
-            <View style={styles.heroCell}>
-              <Text style={styles.heroCellLabel}>{t("afpPending")}</Text>
-              <Text style={styles.heroCellValue}>
-                {formatAffiliateMoney(earnings.pending)}
-              </Text>
-            </View>
-            <View style={styles.heroDivider} />
-            <View style={styles.heroCell}>
-              <Text style={styles.heroCellLabel}>{t("afpPaidSoFar")}</Text>
-              <Text style={styles.heroCellValue}>
-                {formatAffiliateMoney(earnings.paid)}
-              </Text>
-            </View>
-          </View>
-          <Text style={styles.heroNote}>{t("afpPendingNote")}</Text>
-        </View>
-
-        {earnings.owed > 0 ? (
-          <InfoNote
-            tone="warm"
-            icon="undo"
-            title={t("afpOwedTitle", { amount: formatAffiliateMoney(earnings.owed) })}
-            text={
-              earnings.payable > 0
-                ? t("afpOwedText", { amount: formatAffiliateMoney(earnings.payable) })
-                : t("afpOwedTextNoPayable", {
-                    amount: formatAffiliateMoney(earnings.owed),
-                  })
-            }
-            style={styles.block}
-          />
-        ) : null}
-
-        {/* ── This month (§8.2) ── */}
-        {thisMonth ? (
-          <>
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              {t("afpThisMonth")}
-            </Text>
-            <View style={styles.monthRow}>
-              {[
-                {
-                  key: "sales",
-                  label: t("afpMonthSales"),
-                  value: formatWholeNumber(thisMonth.sales),
-                },
-                {
-                  key: "earned",
-                  label: t("afpMonthEarned"),
-                  value: formatAffiliateMoney(thisMonth.earned),
-                },
-                {
-                  key: "paid",
-                  label: t("afpMonthPaid"),
-                  value: formatAffiliateMoney(thisMonth.paid),
-                },
-              ].map((cell) => (
-                <FlowCard key={cell.key} style={styles.monthCell}>
-                  <Text style={styles.monthValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {cell.value}
-                  </Text>
-                  <Text style={styles.monthLabel} numberOfLines={1}>
-                    {cell.label}
-                  </Text>
-                </FlowCard>
-              ))}
-            </View>
-          </>
-        ) : null}
-
-        {/* ── Payout card (automatic, Phase 9 §6) ── */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => go(TILE_ROUTES.payouts)}
-          style={[styles.payoutCard, styles.blockLarge]}
-          accessibilityRole="button"
-          accessibilityLabel={[t("afpPayoutsAutomatic"), account.label].join(", ")}
-        >
-          <View style={styles.payoutTop}>
-            <View style={styles.payoutIcon}>
-              <MaterialCommunityIcons
-                name="calendar-sync-outline"
-                size={iconScale(20)}
-                color={theme.goldTextDark}
-              />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.payoutTitle}>{t("afpPayoutsAutomatic")}</Text>
-              <Text style={styles.payoutText}>
-                {earnings.minimum_payout != null
-                  ? t("afpPayoutsAutomaticText", {
-                      amount: formatAffiliateMoney(earnings.minimum_payout),
-                    })
-                  : t("afpPayoutsAutomaticTextNoMin")}
-              </Text>
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={iconScale(22)}
-              color={theme.lightGreen}
-            />
-          </View>
-          <View style={styles.payoutBottom}>
-            <Text style={styles.payoutAccountLabel}>{t("afpPayoutAccount")}</Text>
-            <StatusPill label={account.label} tone={account.tone} icon={account.icon} />
-          </View>
-          {earnings.payout_account?.status !== "ready" || earnings.payout_account.on_hold ? (
-            <Text style={styles.payoutHint}>{account.text}</Text>
-          ) : null}
-        </TouchableOpacity>
-
-        {/* ── Tiles ── */}
-        <View style={styles.tiles}>
-          {tiles.map((tile) => (
-            <TouchableOpacity
-              key={tile.key}
-              activeOpacity={0.85}
-              onPress={() => go(TILE_ROUTES[tile.key])}
-              style={styles.tile}
-              accessibilityRole="button"
-              accessibilityLabel={`${tile.title}, ${tile.text}`}
+            <View
+              style={styles.flex}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${t("afpDbTitle")}, ${t("afpDbSubtitle")}`}
             >
-              <View style={styles.tileIcon}>
-                <MaterialCommunityIcons
-                  name={tile.icon}
-                  size={iconScale(22)}
-                  color={theme.buttonBack}
-                />
-              </View>
-              <Text style={styles.tileTitle} numberOfLines={2}>
-                {tile.title}
-              </Text>
-              <Text style={styles.tileText} numberOfLines={2}>
-                {tile.text}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* ── Active promotions preview ── */}
-        <View style={styles.sectionHead}>
-          <Text style={[styles.sectionTitle, styles.sectionTitleInline]} accessibilityRole="header">
-            {t("afpActivePromotions")}
-          </Text>
-          {approved.length > 0 ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => go(TILE_ROUTES.promotions, { status: "approved" })}
-              style={styles.seeAll}
-              accessibilityRole="button"
-            >
-              <Text style={styles.seeAllText}>{t("seeAll")}</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        {approved.length === 0 ? (
-          <FlowCard style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>{t("afpNoActiveTitle")}</Text>
-            <Text style={styles.emptyText}>{t("afpNoActiveText")}</Text>
-            <FlowButton
-              compact
-              variant="outline"
-              label={t("afpBrowseProducts")}
-              icon="search"
-              onPress={() => go(TILE_ROUTES.products)}
-            />
-          </FlowCard>
-        ) : (
-          <View style={styles.list}>
-            {approved.map((app) => (
-              <TouchableOpacity
-                key={app.id}
-                activeOpacity={0.85}
-                onPress={() => go(TILE_ROUTES.promotions, { status: "approved" })}
-                style={styles.promoRow}
-                accessibilityRole="button"
-                accessibilityLabel={[
-                  app.product?.name,
-                  app.business?.title,
-                  t("afpStatClicks"),
-                  formatWholeNumber(app.tracking_link?.clicks_count),
-                  t("afpStatOrders"),
-                  formatWholeNumber(app.tracking_link?.orders_count),
-                  t("afpStatEarned"),
-                  formatAffiliateMoney(app.tracking_link?.earned_amount),
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
+              <Text
+                style={styles.dashTitle}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
               >
-                <AffiliateThumb uri={app.product?.image_url} size={moderateWidthScale(48)} />
-                <View style={styles.flex}>
-                  <Text style={styles.promoName} numberOfLines={1}>
-                    {app.product?.name ?? t("afpProductFallback")}
-                  </Text>
-                  {app.business?.title ? (
-                    <Text style={styles.promoMeta} numberOfLines={1}>
-                      {app.business.title}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.promoStats} numberOfLines={1}>
-                    {t("afpPreviewStats", {
-                      clicks: formatWholeNumber(app.tracking_link?.clicks_count),
-                      orders: formatWholeNumber(app.tracking_link?.orders_count),
-                    })}
-                  </Text>
-                </View>
-                <Text style={styles.promoEarned}>
-                  {formatAffiliateMoney(app.tracking_link?.earned_amount)}
+                {t("afpDbTitle")}
+              </Text>
+              <Text style={styles.dashSubtitle}>{t("afpDbSubtitle")}</Text>
+            </View>
+            <View style={styles.dashRankPill}>
+              <MaterialCommunityIcons
+                name="crown"
+                size={iconScale(15)}
+                color={theme.goldenBuy}
+              />
+              <Text
+                style={styles.dashRankText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
+                {t("rankNameAffiliate")}
+              </Text>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.dashBody}>
+          {/* ── 4 stat tiles over the hero's bottom edge ── */}
+          <View style={styles.dashStats}>
+            {stats.map((stat) => (
+              <View
+                key={stat.key}
+                style={styles.dashStat}
+                accessible
+                accessibilityLabel={`${stat.label}, ${stat.value}`}
+              >
+                <MaterialCommunityIcons
+                  name={stat.icon}
+                  size={iconScale(22)}
+                  color={stat.iconColor}
+                />
+                <Text
+                  style={styles.dashStatValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >
+                  {stat.value}
                 </Text>
-              </TouchableOpacity>
+                <Text
+                  style={styles.dashStatLabel}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {stat.label}
+                </Text>
+              </View>
             ))}
           </View>
-        )}
+
+          {/* ── Tabs: My Promotions here, the rest open their screens ── */}
+          <View style={styles.dashTabs} accessibilityRole="tablist">
+            {tabs.map((tab, index) => {
+              const active = tab.route == null;
+              return (
+                <React.Fragment key={tab.key}>
+                  {index > 1 ? <View style={styles.dashTabDivider} /> : null}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => (tab.route ? go(tab.route) : undefined)}
+                    disabled={active}
+                    style={[styles.dashTab, active && styles.dashTabActiveWrap]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={tab.label}
+                  >
+                    {active ? (
+                      <LinearGradient
+                        colors={[theme.marketGreen, theme.darkGreen]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 0, y: 1 }}
+                        style={styles.dashTabActive}
+                      >
+                        <Text
+                          style={[styles.dashTabText, styles.dashTabTextActive]}
+                          numberOfLines={2}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                        >
+                          {tab.label}
+                        </Text>
+                      </LinearGradient>
+                    ) : (
+                      <Text
+                        style={styles.dashTabText}
+                        numberOfLines={2}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
+                        {tab.label}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </React.Fragment>
+              );
+            })}
+          </View>
+
+          {/* ── My Active Promotions ── */}
+          <View style={styles.dashSectionHead}>
+            <Text style={styles.dashSectionTitle} accessibilityRole="header">
+              {t("afpDbMyActive", {
+                total: formatWholeNumber(activeCount ?? approved.length),
+              })}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => go(TILE_ROUTES.products)}
+              style={styles.dashPromoteButton}
+              hitSlop={{ top: 4, bottom: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={t("afpDbPromoteNew")}
+            >
+              <MaterialCommunityIcons
+                name="plus"
+                size={iconScale(18)}
+                color={theme.darkGreen}
+              />
+              <Text
+                style={styles.dashPromoteText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
+                {t("afpDbPromoteNew")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {approved.length === 0 && approvedFailed ? (
+            <FlowCard style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>{t("afpDbPreviewError")}</Text>
+              <FlowButton
+                compact
+                variant="outline"
+                label={t("retry")}
+                icon="refresh"
+                onPress={() => void load("quiet")}
+              />
+            </FlowCard>
+          ) : approved.length === 0 ? (
+            <FlowCard style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>{t("afpNoActiveTitle")}</Text>
+              <Text style={styles.emptyText}>{t("afpNoActiveText")}</Text>
+              <FlowButton
+                compact
+                variant="outline"
+                label={t("afpBrowseProducts")}
+                icon="search"
+                onPress={() => go(TILE_ROUTES.products)}
+              />
+            </FlowCard>
+          ) : (
+            <View style={styles.list}>
+              {approved.map((app) => (
+                <PromotionCard
+                  key={app.id}
+                  application={app}
+                  onPress={() =>
+                    go(TILE_ROUTES.promotions, { status: "approved" })
+                  }
+                  onCreateReel={(item) => openPostReel(item, false)}
+                  onUseProReel={(item) => openPostReel(item, true)}
+                />
+              ))}
+              {!allApprovedLoaded ? (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    go(TILE_ROUTES.promotions, { status: "approved" })
+                  }
+                  style={styles.dashSeeAll}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.seeAllText}>{t("seeAll")}</Text>
+                  <MaterialCommunityIcons
+                    name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                    size={iconScale(18)}
+                    color={theme.orangeBrownText}
+                  />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
+
+          {earnings.owed > 0 ? (
+            <InfoNote
+              tone="warm"
+              icon="undo"
+              title={t("afpOwedTitle", {
+                amount: formatAffiliateMoney(earnings.owed),
+              })}
+              text={
+                earnings.payable > 0
+                  ? t("afpOwedText", {
+                      amount: formatAffiliateMoney(earnings.payable),
+                    })
+                  : t("afpOwedTextNoPayable", {
+                      amount: formatAffiliateMoney(earnings.owed),
+                    })
+              }
+              style={styles.blockLarge}
+            />
+          ) : null}
+
+          {/* ── This month (§8.2) ── */}
+          {thisMonth ? (
+            <>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t("afpThisMonth")}
+              </Text>
+              <View style={styles.monthRow}>
+                {[
+                  {
+                    key: "sales",
+                    label: t("afpMonthSales"),
+                    value: formatWholeNumber(thisMonth.sales),
+                  },
+                  {
+                    key: "earned",
+                    label: t("afpMonthEarned"),
+                    value: formatAffiliateMoney(thisMonth.earned),
+                  },
+                  {
+                    key: "paid",
+                    label: t("afpMonthPaid"),
+                    value: formatAffiliateMoney(thisMonth.paid),
+                  },
+                ].map((cell) => (
+                  <FlowCard key={cell.key} style={styles.monthCell}>
+                    <Text
+                      style={styles.monthValue}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {cell.value}
+                    </Text>
+                    <Text style={styles.monthLabel} numberOfLines={1}>
+                      {cell.label}
+                    </Text>
+                  </FlowCard>
+                ))}
+              </View>
+            </>
+          ) : null}
+
+          {/* ── Balance + payout card (automatic, Phase 9 §6) ── */}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => go(TILE_ROUTES.payouts)}
+            style={[styles.payoutCard, styles.blockLarge]}
+            accessibilityRole="button"
+            accessibilityLabel={[
+              t("afpAvailable"),
+              formatAffiliateMoney(earnings.available),
+              t("afpPaidSoFar"),
+              formatAffiliateMoney(earnings.paid),
+              t("afpPayoutsAutomatic"),
+              account.label,
+            ].join(", ")}
+          >
+            <View style={styles.payoutTop}>
+              <View style={styles.payoutIcon}>
+                <MaterialCommunityIcons
+                  name="calendar-sync-outline"
+                  size={iconScale(20)}
+                  color={theme.goldTextDark}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.payoutTitle}>
+                  {t("afpPayoutsAutomatic")}
+                </Text>
+                <Text style={styles.payoutText}>
+                  {earnings.minimum_payout != null
+                    ? t("afpPayoutsAutomaticText", {
+                        amount: formatAffiliateMoney(earnings.minimum_payout),
+                      })
+                    : t("afpPayoutsAutomaticTextNoMin")}
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                size={iconScale(22)}
+                color={theme.lightGreen}
+              />
+            </View>
+            <View style={styles.dashBalanceRow}>
+              <View style={styles.dashBalanceCell}>
+                <Text
+                  style={[styles.payoutAccountLabel, styles.dashCenter]}
+                  numberOfLines={2}
+                >
+                  {t("afpAvailable")}
+                </Text>
+                <Text
+                  style={styles.dashBalanceValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {formatAffiliateMoney(earnings.available)}
+                </Text>
+              </View>
+              <View style={styles.dashBalanceDivider} />
+              <View style={styles.dashBalanceCell}>
+                <Text
+                  style={[styles.payoutAccountLabel, styles.dashCenter]}
+                  numberOfLines={2}
+                >
+                  {t("afpPaidSoFar")}
+                </Text>
+                <Text
+                  style={styles.dashBalanceValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {formatAffiliateMoney(earnings.paid)}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.payoutBottom}>
+              <Text style={styles.payoutAccountLabel}>
+                {t("afpPayoutAccount")}
+              </Text>
+              <StatusPill
+                label={account.label}
+                tone={account.tone}
+                icon={account.icon}
+              />
+            </View>
+            {earnings.payout_account?.status !== "ready" ||
+            earnings.payout_account.on_hold ? (
+              <Text style={styles.payoutHint}>{account.text}</Text>
+            ) : null}
+            <Text style={styles.payoutText}>{t("afpPendingNote")}</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </View>
   );
@@ -640,14 +915,20 @@ function HeroIntro({
     <View style={styles.hero}>
       <View style={styles.heroTop}>
         <View style={styles.heroIcon}>
-          <MaterialCommunityIcons name="crown" size={iconScale(24)} color={theme.goldenBuy} />
+          <MaterialCommunityIcons
+            name="crown"
+            size={iconScale(24)}
+            color={theme.goldenBuy}
+          />
         </View>
         <View style={styles.flex}>
           <Text style={styles.heroCaption}>{t("afpTitle")}</Text>
           <Text style={styles.heroIntroTitle}>{t("afpIntroTitle")}</Text>
         </View>
       </View>
-      <Text style={[styles.heroNote, styles.heroIntroText]}>{t("afpIntroText")}</Text>
+      <Text style={[styles.heroNote, styles.heroIntroText]}>
+        {t("afpIntroText")}
+      </Text>
     </View>
   );
 }
@@ -699,11 +980,6 @@ const createStyles = (theme: Theme) =>
       textTransform: "uppercase",
       letterSpacing: 1,
     },
-    heroSub: {
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontBold,
-      color: theme.white,
-    },
     heroIntroTitle: {
       fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
@@ -711,40 +987,6 @@ const createStyles = (theme: Theme) =>
     },
     heroIntroText: {
       marginTop: moderateHeightScale(12),
-    },
-    heroAmount: {
-      marginTop: moderateHeightScale(14),
-      fontSize: fontSize.size34,
-      fontFamily: fonts.fontBold,
-      color: theme.goldenBuy,
-      fontVariant: ["tabular-nums"],
-    },
-    heroRow: {
-      flexDirection: "row",
-      marginTop: moderateHeightScale(14),
-      backgroundColor: theme.white15,
-      borderRadius: moderateWidthScale(14),
-      paddingVertical: moderateHeightScale(10),
-    },
-    heroCell: {
-      flex: 1,
-      alignItems: "center",
-      gap: moderateHeightScale(2),
-    },
-    heroDivider: {
-      width: 1,
-      backgroundColor: theme.white15,
-    },
-    heroCellLabel: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontMedium,
-      color: theme.white70,
-    },
-    heroCellValue: {
-      fontSize: fontSize.size16,
-      fontFamily: fonts.fontBold,
-      color: theme.white,
-      fontVariant: ["tabular-nums"],
     },
     heroNote: {
       marginTop: moderateHeightScale(10),
@@ -759,23 +1001,6 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size17,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
-    },
-    sectionTitleInline: {
-      flex: 1,
-      marginTop: 0,
-      marginBottom: 0,
-    },
-    sectionHead: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginTop: moderateHeightScale(24),
-      marginBottom: moderateHeightScale(6),
-    },
-    seeAll: {
-      minHeight: heightScale(44),
-      minWidth: moderateWidthScale(44),
-      justifyContent: "center",
-      alignItems: "flex-end",
     },
     seeAllText: {
       fontSize: fontSize.size14,
@@ -857,78 +1082,206 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontRegular,
       color: theme.orangeBrownText,
     },
-    tiles: {
-      marginTop: moderateHeightScale(20),
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: moderateWidthScale(10),
-    },
-    tile: {
-      flexBasis: "47%",
-      flexGrow: 1,
-      minHeight: heightScale(118),
-      backgroundColor: theme.white,
-      borderRadius: moderateWidthScale(16),
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
-      padding: moderateWidthScale(14),
-      gap: moderateHeightScale(6),
-    },
-    tileIcon: {
-      width: moderateWidthScale(40),
-      height: moderateWidthScale(40),
-      borderRadius: moderateWidthScale(12),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.mintTint,
-      marginBottom: moderateHeightScale(2),
-    },
-    tileTitle: {
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    tileText: {
-      fontSize: fontSize.size12,
-      lineHeight: fontSize.size12 * 1.35,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
     list: {
       gap: moderateHeightScale(10),
     },
-    promoRow: {
+    // ── Unlocked dashboard (client QA Fix 09, screen 07) ──
+    dashHero: {
+      paddingHorizontal: moderateWidthScale(16),
+      paddingTop: moderateHeightScale(18),
+      paddingBottom: moderateHeightScale(58),
+    },
+    dashHeroRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(12),
-      backgroundColor: theme.white,
-      borderRadius: moderateWidthScale(16),
-      borderWidth: 1,
-      borderColor: theme.borderNormal,
-      paddingHorizontal: moderateWidthScale(12),
-      paddingVertical: moderateHeightScale(12),
-      minHeight: heightScale(64),
     },
-    promoName: {
+    dashMedal: {
+      width: moderateWidthScale(58),
+      height: moderateWidthScale(58),
+      borderRadius: moderateWidthScale(29),
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.darkGreenDeep,
+      borderWidth: 2,
+      borderColor: theme.goldBorder,
+    },
+    dashTitle: {
+      fontSize: fontSize.size22,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    dashSubtitle: {
+      marginTop: moderateHeightScale(4),
+      fontSize: fontSize.size13,
+      lineHeight: fontSize.size13 * 1.35,
+      fontFamily: fonts.fontRegular,
+      color: theme.white85,
+    },
+    dashRankPill: {
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(5),
+      maxWidth: "32%",
+      borderWidth: 1.5,
+      borderColor: theme.goldenBuy,
+      borderRadius: moderateWidthScale(999),
+      paddingHorizontal: moderateWidthScale(10),
+      paddingVertical: moderateHeightScale(6),
+    },
+    dashRankText: {
+      flexShrink: 1,
       fontSize: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    dashBody: {
+      paddingHorizontal: moderateWidthScale(16),
+    },
+    dashStats: {
+      flexDirection: "row",
+      gap: moderateWidthScale(8),
+      marginTop: -moderateHeightScale(42),
+    },
+    dashStat: {
+      flex: 1,
+      minHeight: heightScale(96),
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateHeightScale(2),
+      paddingHorizontal: moderateWidthScale(4),
+      paddingVertical: moderateHeightScale(10),
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+      shadowColor: theme.darkGreen,
+      shadowOffset: { width: 0, height: moderateHeightScale(4) },
+      shadowOpacity: 0.1,
+      shadowRadius: moderateWidthScale(8),
+      elevation: 3,
+    },
+    dashStatValue: {
+      fontSize: fontSize.size18,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      fontVariant: ["tabular-nums"],
+    },
+    dashStatLabel: {
+      fontSize: fontSize.size12,
+      lineHeight: fontSize.size12 * 1.2,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+      textAlign: "center",
+    },
+    dashTabs: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: moderateHeightScale(16),
+      padding: moderateWidthScale(4),
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(999),
+      borderWidth: 1,
+      borderColor: theme.borderLight,
+    },
+    dashTab: {
+      flex: 1,
+      minHeight: heightScale(40),
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: moderateWidthScale(4),
+    },
+    dashTabActiveWrap: {
+      flex: 1.25,
+      paddingHorizontal: 0,
+      alignSelf: "stretch",
+    },
+    dashTabActive: {
+      flex: 1,
+      alignSelf: "stretch",
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: moderateWidthScale(999),
+      paddingHorizontal: moderateWidthScale(8),
+      paddingVertical: moderateHeightScale(6),
+    },
+    dashTabDivider: {
+      width: 1,
+      height: heightScale(20),
+      backgroundColor: theme.borderNormal,
+    },
+    dashTabText: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+      textAlign: "center",
+    },
+    dashTabTextActive: {
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    dashSectionHead: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: moderateWidthScale(10),
+      marginTop: moderateHeightScale(22),
+      marginBottom: moderateHeightScale(12),
+    },
+    dashSectionTitle: {
+      flexShrink: 1,
+      fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    promoMeta: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+    dashPromoteButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(4),
+      maxWidth: "100%",
+      minHeight: heightScale(36),
+      paddingHorizontal: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(999),
+      borderWidth: 1.5,
+      borderColor: theme.successGreen,
+      backgroundColor: theme.white,
     },
-    promoStats: {
-      marginTop: moderateHeightScale(2),
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontMedium,
-      color: theme.textMuted,
-    },
-    promoEarned: {
-      fontSize: fontSize.size15,
+    dashPromoteText: {
+      flexShrink: 1,
+      fontSize: fontSize.size13,
       fontFamily: fonts.fontBold,
-      color: theme.successGreen,
+      color: theme.darkGreen,
+    },
+    dashSeeAll: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(2),
+      minHeight: heightScale(44),
+    },
+    dashBalanceRow: {
+      flexDirection: "row",
+      backgroundColor: theme.white,
+      borderRadius: moderateWidthScale(14),
+      paddingVertical: moderateHeightScale(10),
+      paddingHorizontal: moderateWidthScale(8),
+    },
+    dashBalanceCell: {
+      flex: 1,
+      alignItems: "center",
+      gap: moderateHeightScale(2),
+    },
+    dashBalanceDivider: {
+      width: 1,
+      backgroundColor: theme.borderNormal,
+    },
+    dashCenter: { textAlign: "center" },
+    dashBalanceValue: {
+      fontSize: fontSize.size17,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
       fontVariant: ["tabular-nums"],
     },
     emptyCard: {

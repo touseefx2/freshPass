@@ -24,7 +24,7 @@ const SETTINGS_ROUTE = "/(main)/dashboard/(account)/(businessProfileSettings)";
 /** Kept per user on this phone only (never sent to the server) */
 const MASTER_CLASSES_OPENED_KEY = "masterClassesOpened";
 
-type IconVariant = "dark" | "accent" | "cream";
+type IconVariant = "dark" | "accent" | "cream" | "gold";
 
 /** Look of every Business Management tile (client PDF, Design 1) */
 const TILE_META = {
@@ -56,18 +56,21 @@ const TILE_META = {
   leaveRequest: { titleKey: "leaveRequest", icon: "event-busy", family: "material", variant: "accent" },
   // Customer Profile "My activity"
   personal: { titleKey: "personalInformation", icon: "person", family: "material", variant: "dark" },
-  myRank: { titleKey: "rankMyRank", icon: "star-four-points-outline", family: "community", variant: "accent" },
+  // Icon colours follow the client's Profile sample (QA report Fix 01)
+  myRank: { titleKey: "rankMyRank", icon: "crown", family: "community", variant: "gold" },
   fanProfile: { titleKey: "fanPublicProfile", icon: "account-star-outline", family: "community", variant: "dark" },
-  myReels: { titleKey: "myReels", icon: "movie-open-star-outline", family: "community", variant: "accent" },
+  myReels: { titleKey: "myReels", icon: "smart-display", family: "material", variant: "accent" },
   myOrders: { titleKey: "myOrders", icon: "receipt-long", family: "material", variant: "dark" },
   savedProducts: { titleKey: "mpSavedTitle", icon: "favorite-border", family: "material", variant: "accent" },
-  myLooks: { titleKey: "myLooks", icon: "bookmark", family: "material", variant: "dark" },
-  following: { titleKey: "following", icon: "person-add", family: "material", variant: "cream" },
-  subscriptions: { titleKey: "memberships", icon: "crown", family: "community", variant: "accent" },
-  reviews: { titleKey: "reviews", icon: "star", family: "material", variant: "dark" },
-  myClasses: { titleKey: "mcMyClasses", icon: "school-outline", family: "community", variant: "accent" },
-  myJobApplications: { titleKey: "jobMyApplications", icon: "work-outline", family: "material", variant: "dark" },
+  affiliate: { titleKey: "profileTileAffiliate", icon: "workspace-premium", family: "material", variant: "cream" },
+  myLooks: { titleKey: "myLooks", icon: "bookmark", family: "material", variant: "cream" },
+  following: { titleKey: "following", icon: "person-add", family: "material", variant: "dark" },
+  subscriptions: { titleKey: "memberships", icon: "crown", family: "community", variant: "dark" },
+  reviews: { titleKey: "reviews", icon: "star", family: "material", variant: "accent" },
+  myClasses: { titleKey: "mcMyClasses", icon: "school-outline", family: "community", variant: "dark" },
+  myJobApplications: { titleKey: "jobMyApplications", icon: "work-outline", family: "material", variant: "cream" },
   invitePro: { titleKey: "ipScreenTitle", icon: "account-plus-outline", family: "community", variant: "accent" },
+  paymentMethods: { titleKey: "walletProfileRow", icon: "credit-card", family: "material", variant: "dark" },
 } as const satisfies Record<
   string,
   {
@@ -86,6 +89,10 @@ export type ManagementTile = {
   title?: string;
   /** Short status line under the title */
   note?: string;
+  /** Small gray lock in the corner; the tile stays tappable */
+  locked?: boolean;
+  /** Progress bar + label under the title (My Rank) */
+  progress?: { ratio: number; label: string };
   onPress: () => void;
 };
 
@@ -132,12 +139,15 @@ export function ManagementTileGrid({
         const title = tile.title ?? t(meta.titleKey);
         const featured = tile.key === "masterClasses" && !masterClassesOpened;
         const badge = tile.key === "orders" ? ordersCount : 0;
+        const gold = meta.variant === "gold";
         const iconBg =
           meta.variant === "dark"
             ? theme.darkGreen
             : meta.variant === "accent"
               ? theme.selectCard
-              : theme.orangeBrown015;
+              : gold
+                ? theme.goldBorder
+                : theme.orangeBrown015;
         const iconColor =
           featured || meta.variant !== "cream" ? theme.white : theme.darkGreen;
         const Icon: any =
@@ -145,6 +155,8 @@ export function ManagementTileGrid({
         const a11yLabel = [
           title,
           tile.note,
+          tile.progress?.label,
+          tile.locked ? t("profileTileLocked") : null,
           badge > 0 ? String(badge) : null,
           featured ? t("mcNewTag") : null,
         ]
@@ -171,8 +183,20 @@ export function ManagementTileGrid({
             style={[styles.tileWrap, { width: tileWidth }]}
           >
             <View style={styles.shadow}>
-              <View style={[styles.base, featured && styles.baseFeatured]}>
-                <View style={[styles.face, featured && styles.faceFeatured]}>
+              <View
+                style={[
+                  styles.base,
+                  featured && styles.baseFeatured,
+                  gold && styles.baseGold,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.face,
+                    featured && styles.faceFeatured,
+                    gold && styles.faceGold,
+                  ]}
+                >
                   {featured ? (
                     <Icon
                       name={meta.icon}
@@ -210,8 +234,43 @@ export function ManagementTileGrid({
                       {tile.note}
                     </Text>
                   ) : null}
+                  {tile.progress ? (
+                    <View style={styles.progressBlock}>
+                      <View style={styles.progressTrack}>
+                        <View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: `${Math.round(
+                                Math.max(0, Math.min(1, tile.progress.ratio)) *
+                                  100,
+                              )}%`,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <Text
+                        style={styles.progressLabel}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                        maxFontSizeMultiplier={1.2}
+                      >
+                        {tile.progress.label}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
+              {tile.locked ? (
+                <View style={styles.lockBadge} pointerEvents="none">
+                  <MaterialIcons
+                    name="lock"
+                    size={moderateWidthScale(13)}
+                    color={theme.lightGreen5}
+                  />
+                </View>
+              ) : null}
               {featured ? (
                 <View style={styles.newTag} pointerEvents="none">
                   <Text style={styles.newTagText}>{t("mcNewTag")}</Text>
@@ -355,6 +414,9 @@ const createStyles = (theme: Theme) =>
     baseFeatured: {
       backgroundColor: theme.orangeBrown,
     },
+    baseGold: {
+      backgroundColor: theme.goldenBuy,
+    },
     face: {
       flex: 1,
       minHeight: moderateHeightScale(112),
@@ -372,6 +434,49 @@ const createStyles = (theme: Theme) =>
       backgroundColor: theme.darkGreen,
       borderWidth: 2,
       borderColor: theme.orangeBrown,
+    },
+    faceGold: {
+      borderWidth: 2,
+      borderColor: theme.goldBorder,
+    },
+    progressBlock: {
+      alignSelf: "stretch",
+      alignItems: "center",
+      gap: moderateHeightScale(3),
+      paddingHorizontal: moderateWidthScale(6),
+    },
+    progressTrack: {
+      alignSelf: "stretch",
+      height: moderateHeightScale(6),
+      borderRadius: moderateHeightScale(3),
+      backgroundColor: theme.lightGreen1,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: "100%",
+      borderRadius: moderateHeightScale(3),
+      backgroundColor: theme.successGreen,
+    },
+    progressLabel: {
+      alignSelf: "stretch",
+      fontSize: fontSize.size11,
+      lineHeight: fontSize.size14,
+      fontFamily: fonts.fontBold,
+      color: theme.textMuted,
+      textAlign: "center",
+    },
+    lockBadge: {
+      position: "absolute",
+      top: moderateHeightScale(6),
+      right: moderateWidthScale(6),
+      width: moderateWidthScale(22),
+      height: moderateWidthScale(22),
+      borderRadius: moderateWidthScale(11),
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.white,
+      borderWidth: 1,
+      borderColor: theme.lightGreen015,
     },
     iconWrap: {
       width: moderateWidthScale(44),

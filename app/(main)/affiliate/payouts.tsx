@@ -23,6 +23,7 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
+import { AffiliateSectionTabs } from "@/src/components/affiliate/trackingParts";
 import FlowButton from "@/src/components/reelFlow/flowButton";
 import { FlowCard } from "@/src/components/reelFlow/flowParts";
 import { ClassStateView } from "@/src/components/masterClasses/parts";
@@ -208,6 +209,7 @@ export default function AffiliatePayoutsScreen() {
 
   const header = signedIn ? (
     <View style={styles.header}>
+      <AffiliateSectionTabs active="payouts" />
       {/* ── Automatic payouts (no request button) ── */}
       <View style={styles.autoCard}>
         <View style={styles.autoTop}>

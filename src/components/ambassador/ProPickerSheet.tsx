@@ -33,6 +33,8 @@ export type PickedPro = {
   id: number;
   title: string;
   image_url: string | null;
+  /** Category · address line from the picker, when known */
+  subtitle?: string | null;
 };
 
 type ProRow = PickedPro & {
@@ -171,7 +173,12 @@ export default function ProPickerSheet({ visible, onClose, onSelect, title }: Pr
   const handleSelect = useCallback(
     (row: ProRow) => {
       Keyboard.dismiss();
-      onSelect({ id: row.id, title: row.title, image_url: row.image_url });
+      onSelect({
+        id: row.id,
+        title: row.title,
+        image_url: row.image_url,
+        subtitle: row.subtitle,
+      });
       onClose();
     },
     [onClose, onSelect],

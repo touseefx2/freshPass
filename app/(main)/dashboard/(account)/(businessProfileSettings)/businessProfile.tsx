@@ -19,6 +19,7 @@ import {
   widthScale,
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
+import ProfileQrCode from "@/src/components/ProfileQrCode";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { ApiService } from "@/src/services/api";
@@ -29,6 +30,7 @@ import { resolveApiImageUrl } from "@/src/utils/media";
 import { useDispatch } from "react-redux";
 import { openFullImageModal } from "@/src/state/slices/generalSlice";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -266,6 +268,7 @@ interface BusinessProfileData {
 export default function BusinessProfileScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [colors]);
   const router = useRouter();
@@ -391,7 +394,11 @@ export default function BusinessProfileScreen() {
       <StackHeader title={t("businessProfile")} />
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          // Clear the home bar / Android 3-button navigation bar
+          { paddingBottom: insets.bottom + moderateHeightScale(40) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
@@ -506,6 +513,7 @@ export default function BusinessProfileScreen() {
                     <Text style={styles.shareLinkButtonText}>{t("share")}</Text>
                   </TouchableOpacity>
                 </View>
+                <ProfileQrCode url={publicUrl} fileName={profileData?.title} />
               </View>
             )}
           </>

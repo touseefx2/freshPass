@@ -1,6 +1,14 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
+import { FontAwesome5, MaterialCommunityIcons } from "@expo/vector-icons";
+import { LeafLogo } from "@/assets/icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -18,10 +26,14 @@ import {
 } from "@/src/theme/dimensions";
 import StackHeader from "@/src/components/StackHeader";
 import FlowButton from "@/src/components/reelFlow/flowButton";
-import { FlowCard, InfoNote } from "@/src/components/reelFlow/flowParts";
-import { FlowTextField } from "@/src/components/reelFlow/detailsFields";
-import { RANK_ICON } from "@/src/components/ambassador/parts";
-import { applyForRank, emitRankSignal } from "@/src/services/rankService";
+import { InfoNote } from "@/src/components/reelFlow/flowParts";
+import WebViewModal from "@/src/components/webViewModal";
+import { GreenActionButton } from "@/src/components/ambassador/shareReelParts";
+import {
+  applyForRank,
+  emitRankSignal,
+  getCachedRank,
+} from "@/src/services/rankService";
 import { getApiFieldError } from "@/src/services/afterVisitService";
 import { resetToDashboardHome } from "@/src/utils/navigation";
 import { rankName } from "@/src/utils/rankFormat";
@@ -33,23 +45,42 @@ import {
   type RankApplyChannel,
 } from "@/src/types/rank";
 
-const CHANNEL_META: Record<
-  RankApplyChannel,
-  { labelKey: string; icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"] }
-> = {
-  freshpass: { labelKey: "rankChannelFreshpass", icon: "storefront-outline" },
-  instagram: { labelKey: "rankChannelInstagram", icon: "instagram" },
-  tiktok: { labelKey: "rankChannelTiktok", icon: "music-note" },
-  facebook: { labelKey: "rankChannelFacebook", icon: "facebook" },
-  youtube: { labelKey: "rankChannelYoutube", icon: "youtube" },
+const CHANNEL_META: Record<RankApplyChannel, { labelKey: string }> = {
+  freshpass: { labelKey: "rankChannelFreshpass" },
+  instagram: { labelKey: "rankChannelInstagram" },
+  tiktok: { labelKey: "rankChannelTiktok" },
+  facebook: { labelKey: "rankChannelFacebook" },
+  youtube: { labelKey: "rankChannelYoutube" },
 };
+
+/** Brand colours for the channel logos (p23); not theme colours on purpose. */
+const BRAND = {
+  instagram: "#E1306C",
+  tiktok: "#111111",
+  facebook: "#1877F2",
+  youtube: "#FF0000",
+} as const;
+
+/** Channel logo on the p23 tiles: the FreshPass leaf, then brand icons. */
+function ChannelIcon({ channel }: { channel: RankApplyChannel }) {
+  const size = iconScale(20);
+  if (channel === "freshpass") return <LeafLogo width={size} height={size} />;
+  if (channel === "tiktok") {
+    return <FontAwesome5 name="tiktok" size={iconScale(17)} color={BRAND.tiktok} brand />;
+  }
+  return <MaterialCommunityIcons name={channel} size={size} color={BRAND[channel]} />;
+}
 
 type FieldErrors = {
   reason?: string | null;
   promotion_plan?: string | null;
   channels?: string | null;
   terms?: string | null;
+  accurate?: string | null;
 };
+
+// Program terms: the server's page when it sends one, else FreshPass terms
+const GENERAL_TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL || "";
 
 /**
  * Apply for Ambassador / Affiliate (POST /api/rank/apply). Ambassador:
@@ -73,6 +104,8 @@ export default function RankApplyScreen() {
   const [plan, setPlan] = useState("");
   const [channels, setChannels] = useState<RankApplyChannel[]>([]);
   const [terms, setTerms] = useState(false);
+  const [accurate, setAccurate] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -88,10 +121,12 @@ export default function RankApplyScreen() {
 
   const validate = (): FieldErrors => {
     const next: FieldErrors = {};
-    if (!reason.trim()) next.reason = t("rankApplyReasonRequired");
+    // Affiliate (p23) has no "about you" box: the plan doubles as the reason
+    if (!isAffiliate && !reason.trim()) next.reason = t("rankApplyReasonRequired");
     if (isAffiliate && !plan.trim()) next.promotion_plan = t("rankApplyPlanRequired");
     if (isAffiliate && channels.length === 0) next.channels = t("rankApplyChannelsRequired");
     if (!terms) next.terms = t("rankApplyTermsRequired");
+    if (!accurate) next.accurate = t("rankApplyAccurateRequired");
     return next;
   };
 
@@ -109,7 +144,8 @@ export default function RankApplyScreen() {
     try {
       await applyForRank({
         rank,
-        reason,
+        // The server requires a reason for both ranks (asked to relax it)
+        reason: isAffiliate ? plan.trim().slice(0, RANK_REASON_MAX) : reason,
         promotion_plan: isAffiliate ? plan : undefined,
         channels: isAffiliate ? channels : undefined,
       });
@@ -142,12 +178,18 @@ export default function RankApplyScreen() {
   };
 
   const targetName = rankName(rank);
+  const termsUrl = getCachedRank()?.terms_url || GENERAL_TERMS_URL;
+  const firstName = (name ?? "").trim().split(/\s+/)[0] ?? "";
 
   if (submitted) {
     const steps = [
-      { icon: "check" as const, title: t("rankStepSubmitted"), text: t("rankStepSubmittedText"), state: "done" },
-      { icon: "progress-clock" as const, title: t("rankStepReview"), text: t("rankStepReviewText"), state: "current" },
-      { icon: RANK_ICON[rank], title: t("rankStepDecision", { rank: targetName }), text: t("rankStepDecisionText"), state: "next" },
+      { title: t("rankTrackSubmitted"), text: t("rankTrackSubmittedText"), state: "done" as const },
+      { title: t("rankTrackReview"), text: t("rankTrackReviewText"), state: "current" as const },
+      {
+        title: t("rankTrackApproval"),
+        text: t("rankTrackApprovalText", { rank: targetName }),
+        state: "next" as const,
+      },
     ];
     return (
       <View style={styles.container}>
@@ -160,50 +202,92 @@ export default function RankApplyScreen() {
           ]}
         >
           <View style={styles.successTop}>
-            <View style={styles.successCircle}>
+            <View style={styles.sealWrap}>
+              <View style={[styles.sealTail, styles.sealTailStart]} />
+              <View style={[styles.sealTail, styles.sealTailEnd]} />
               <MaterialCommunityIcons
-                name="send-check-outline"
-                size={iconScale(36)}
-                color={theme.goldenBuy}
+                name="check-decagram"
+                size={iconScale(110)}
+                color={theme.successGreen}
               />
             </View>
             <Text style={styles.successTitle} accessibilityRole="header">
-              {t("rankApplySentTitle")}
+              {t("rankApplicationSubmittedTitle")}
             </Text>
             <Text style={styles.successText}>
-              {t("rankApplySentText", { rank: targetName })}
+              {firstName
+                ? t("rankApplicationSubmittedText", { name: firstName, rank: targetName })
+                : t("rankApplicationSubmittedTextNoName", { rank: targetName })}
             </Text>
           </View>
-          <FlowCard style={styles.timeline}>
+
+          <View style={styles.tracker}>
             {steps.map((step, index) => (
-              <View key={step.title} style={styles.tlRow}>
-                <View style={styles.tlRail}>
+              <View
+                key={step.title}
+                style={[styles.trackRow, index > 0 && styles.trackRowDivider]}
+              >
+                <View style={styles.trackRail}>
+                  {index > 0 ? (
+                    <View
+                      style={[styles.trackLineTop, step.state !== "next" && styles.trackLineOn]}
+                    />
+                  ) : null}
                   <View
                     style={[
-                      styles.tlDot,
-                      step.state === "done" && styles.tlDotDone,
-                      step.state === "current" && styles.tlDotCurrent,
+                      styles.trackDot,
+                      step.state === "done" && styles.trackDotDone,
+                      step.state === "current" && styles.trackDotCurrent,
                     ]}
                   >
-                    <MaterialCommunityIcons
-                      name={step.icon}
-                      size={iconScale(16)}
-                      color={step.state === "next" ? theme.lightGreen : theme.goldenBuy}
-                    />
+                    {step.state === "done" ? (
+                      <MaterialCommunityIcons name="check" size={iconScale(16)} color={theme.white} />
+                    ) : step.state === "current" ? (
+                      <View style={styles.trackDotInner} />
+                    ) : null}
                   </View>
-                  {index < steps.length - 1 ? <View style={styles.tlLine} /> : null}
+                  {index < steps.length - 1 ? (
+                    <View
+                      style={[styles.trackLineBottom, step.state === "done" && styles.trackLineOn]}
+                    />
+                  ) : null}
                 </View>
-                <View style={[styles.tlBody, index < steps.length - 1 && styles.tlBodyGap]}>
-                  <Text style={styles.tlTitle}>{step.title}</Text>
-                  <Text style={styles.tlText}>{step.text}</Text>
+                <View style={styles.flex}>
+                  <Text style={styles.trackTitle}>{step.title}</Text>
+                  <Text style={styles.trackText}>{step.text}</Text>
                 </View>
+                {step.state !== "next" ? (
+                  <View
+                    style={[
+                      styles.trackPill,
+                      step.state === "done" ? styles.trackPillDone : styles.trackPillCurrent,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.trackPillText,
+                        step.state === "current" && styles.trackPillTextCurrent,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {step.state === "done" ? t("rankTrackCompleted") : t("rankTrackInProgress")}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             ))}
-          </FlowCard>
+          </View>
+
+          <View style={styles.bellCard}>
+            <View style={styles.bellIcon}>
+              <MaterialCommunityIcons name="bell" size={iconScale(22)} color={theme.goldTextDark} />
+            </View>
+            <Text style={styles.bellText}>{t("rankApplicationBellNote")}</Text>
+          </View>
+
           <View style={styles.successActions}>
-            <FlowButton
+            <GreenActionButton
               label={t("rankBackToMyRank")}
-              icon="star-outline"
               onPress={() => {
                 // Opened from My Rank: go back to it (it reloads on focus).
                 // From the popup / a push: swap this screen for My Rank.
@@ -223,6 +307,82 @@ export default function RankApplyScreen() {
     );
   }
 
+  const infoRows = [
+    { icon: "account-outline" as const, label: t("rankInfoFullName"), value: name },
+    { icon: "email-outline" as const, label: t("rankInfoEmail"), value: email },
+    { icon: "phone-outline" as const, label: t("rankInfoPhone"), value: phone },
+  ];
+
+  // "{{link}}" is cut out of the sentence and replaced by the tappable link
+  const LINK_MARK = "\u0001";
+  const termsParts = t("rankAgreeProgramTerms", { rank: targetName, link: LINK_MARK }).split(
+    LINK_MARK,
+  );
+  const termsSentence = (
+    <>
+      {termsParts[0]}
+      {termsUrl ? (
+        <Text
+          style={styles.link}
+          onPress={() => setTermsOpen(true)}
+          accessibilityRole="link"
+          suppressHighlighting
+        >
+          {t("rankTermsLinkText")}
+        </Text>
+      ) : (
+        t("rankTermsLinkText")
+      )}
+      {termsParts.slice(1).join("")}
+    </>
+  );
+
+  const checkRow = (
+    checked: boolean,
+    onToggle: () => void,
+    body: React.ReactNode,
+    a11y: string,
+    error?: string | null,
+    onOpenLink?: () => void,
+  ) => (
+    <>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={onToggle}
+        style={styles.checkRow}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={a11y}
+        // Screen readers can't reach the nested link: offer it as an action
+        accessibilityActions={
+          onOpenLink
+            ? [{ name: "activate" }, { name: "openLink", label: t("rankTermsLinkText") }]
+            : undefined
+        }
+        onAccessibilityAction={
+          onOpenLink
+            ? (e) => {
+                if (e.nativeEvent.actionName === "openLink") onOpenLink();
+                else onToggle();
+              }
+            : undefined
+        }
+      >
+        <View style={[styles.checkbox, checked && styles.checkboxOn, !!error && styles.checkboxError]}>
+          {checked ? (
+            <MaterialCommunityIcons name="check" size={iconScale(16)} color={theme.white} />
+          ) : null}
+        </View>
+        <Text style={styles.checkText}>{body}</Text>
+      </TouchableOpacity>
+      {error ? (
+        <Text style={styles.errorText} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </>
+  );
+
   return (
     <View style={styles.container}>
       <StackHeader title={t("rankApplyTitle", { rank: targetName })} />
@@ -235,116 +395,121 @@ export default function RankApplyScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Intro ── */}
-        <View style={styles.intro}>
-          <View style={styles.introIcon}>
+        <Text style={styles.pageSub}>
+          {isAffiliate
+            ? t("rankApplyPageSubAffiliate", { rank: targetName })
+            : t("rankApplyPageSub", { rank: targetName })}
+        </Text>
+
+        {/* ── Program card ── */}
+        <View style={styles.programCard}>
+          <View style={styles.programIcon}>
             <MaterialCommunityIcons
-              name={RANK_ICON[rank]}
-              size={iconScale(26)}
-              color={theme.goldenBuy}
+              name={isAffiliate ? "star" : "crown"}
+              size={iconScale(34)}
+              color={theme.white}
             />
           </View>
           <View style={styles.flex}>
-            <Text style={styles.introTitle}>
-              {t("rankApplyIntroTitle", { rank: targetName })}
+            <Text style={styles.programTitle}>
+              {t("rankProgramTitle", { rank: targetName })}
             </Text>
-            <Text style={styles.introText}>
-              {isAffiliate ? t("rankApplyIntroAffiliate") : t("rankApplyIntroAmbassador")}
+            <Text style={styles.programText}>
+              {isAffiliate ? t("rankProgramTextAffiliate") : t("rankProgramTextAmbassador")}
             </Text>
           </View>
         </View>
 
-        {/* ── Account (read-only, from the account) ── */}
-        <Text style={styles.sectionTitle}>{t("rankApplyYourDetails")}</Text>
-        <FlowCard style={styles.accountCard}>
-          {[
-            { icon: "account-outline" as const, value: name },
-            { icon: "email-outline" as const, value: email },
-            { icon: "phone-outline" as const, value: phone },
-          ]
-            .filter((row) => !!row.value)
-            .map((row) => (
-              <View key={row.icon} style={styles.accountRow}>
-                <MaterialCommunityIcons
-                  name={row.icon}
-                  size={iconScale(18)}
-                  color={theme.buttonBack}
-                />
-                <Text style={styles.accountText} numberOfLines={1}>
-                  {row.value}
-                </Text>
-              </View>
-            ))}
-          <Text style={styles.accountNote}>{t("rankApplyDetailsNote")}</Text>
-        </FlowCard>
-
-        {/* ── Reason ── */}
-        <FlowTextField
-          label={t("rankApplyReason")}
-          required
-          maxCount={RANK_REASON_MAX}
-          multiline
-          value={reason}
-          onChangeText={(text) => {
-            setReason(text);
-            if (errors.reason) setErrors((prev) => ({ ...prev, reason: null }));
-          }}
-          placeholder={
-            isAffiliate ? t("rankApplyReasonPhAffiliate") : t("rankApplyReasonPhAmbassador")
-          }
-          error={errors.reason}
-          containerStyle={styles.field}
-        />
+        {/* ── Your Information (read-only, from the account) ── */}
+        <Text style={styles.sectionTitle}>{t("rankYourInformation")}</Text>
+        {infoRows.map((row) => (
+          <View key={row.icon} style={styles.infoRow} accessible accessibilityLabel={`${row.label}, ${row.value || t("rankInfoNotAdded")}`}>
+            <MaterialCommunityIcons name={row.icon} size={iconScale(22)} color={theme.darkGreen} />
+            <View style={styles.flex}>
+              <Text style={styles.infoLabel}>{row.label}</Text>
+              <Text style={[styles.infoValue, !row.value && styles.infoValueEmpty]} numberOfLines={1}>
+                {row.value || t("rankInfoNotAdded")}
+              </Text>
+            </View>
+          </View>
+        ))}
+        <Text style={styles.infoNote}>{t("rankApplyDetailsNote")}</Text>
 
         {isAffiliate ? (
           <>
-            <FlowTextField
-              label={t("rankApplyPlan")}
-              required
-              maxCount={RANK_PROMOTION_PLAN_MAX}
-              multiline
+            {/* ── Affiliate Details (p23): plan + primary channels ── */}
+            <Text style={styles.sectionTitle}>{t("rankAffiliateDetails")}</Text>
+            <TextBox
+              icon="bullseye-arrow"
               value={plan}
               onChangeText={(text) => {
                 setPlan(text);
-                if (errors.promotion_plan) {
-                  setErrors((prev) => ({ ...prev, promotion_plan: null }));
+                if (errors.promotion_plan || errors.reason) {
+                  setErrors((prev) => ({ ...prev, promotion_plan: null, reason: null }));
                 }
               }}
-              placeholder={t("rankApplyPlanPh")}
-              error={errors.promotion_plan}
-              containerStyle={styles.field}
+              placeholder={t("rankAffPlanPh")}
+              maxLength={RANK_PROMOTION_PLAN_MAX}
+              error={errors.promotion_plan || errors.reason}
+              styles={styles}
+              theme={theme}
             />
 
-            <Text style={styles.fieldLabel}>
-              {t("rankApplyChannels")}
-              <Text style={{ color: theme.selectCard }}> *</Text>
-            </Text>
-            <Text style={styles.fieldHelper}>{t("rankApplyChannelsHelper")}</Text>
-            <View style={styles.chips}>
-              {RANK_APPLY_CHANNELS.map((channel) => {
-                const selected = channels.includes(channel);
-                const meta = CHANNEL_META[channel];
-                return (
-                  <TouchableOpacity
-                    key={channel}
-                    activeOpacity={0.8}
-                    onPress={() => toggleChannel(channel)}
-                    style={[styles.chip, selected && styles.chipSelected]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected }}
-                    accessibilityLabel={t(meta.labelKey)}
-                  >
-                    <MaterialCommunityIcons
-                      name={selected ? "check" : meta.icon}
-                      size={iconScale(16)}
-                      color={selected ? theme.white : theme.darkGreen}
-                    />
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                      {t(meta.labelKey)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={[styles.channelCard, !!errors.channels && styles.textBoxError]}>
+              <View style={styles.channelHead}>
+                <MaterialCommunityIcons
+                  name="bullhorn"
+                  size={iconScale(24)}
+                  color={theme.marketGreen}
+                  style={styles.channelHeadIcon}
+                />
+                <Text style={styles.channelHeadText}>
+                  {t("rankPrimaryChannels")}
+                  <Text style={styles.channelHeadHint}> {t("rankSelectAllThatApply")}</Text>
+                </Text>
+              </View>
+              <View style={styles.channelRow}>
+                {RANK_APPLY_CHANNELS.map((channel) => {
+                  const selected = channels.includes(channel);
+                  return (
+                    <TouchableOpacity
+                      key={channel}
+                      activeOpacity={0.8}
+                      onPress={() => toggleChannel(channel)}
+                      style={[styles.channelTile, selected && styles.channelTileOn]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: selected }}
+                      accessibilityLabel={t(CHANNEL_META[channel].labelKey)}
+                    >
+                      <View style={styles.channelTop}>
+                        <View style={[styles.channelBox, selected && styles.checkboxOn]}>
+                          {selected ? (
+                            <MaterialCommunityIcons
+                              name="check"
+                              size={iconScale(11)}
+                              color={theme.white}
+                            />
+                          ) : null}
+                        </View>
+                        <ChannelIcon channel={channel} />
+                      </View>
+                      <Text
+                        style={styles.channelLabel}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
+                        {channel === "freshpass" ? "FreshPass" : t(CHANNEL_META[channel].labelKey)}
+                      </Text>
+                      {channel === "freshpass" ? (
+                        <Text style={styles.channelSub} numberOfLines={1} adjustsFontSizeToFit>
+                          {t("rankChannelInApp")}
+                        </Text>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
             {errors.channels ? (
               <Text style={styles.errorText} accessibilityLiveRegion="polite">
@@ -352,49 +517,128 @@ export default function RankApplyScreen() {
               </Text>
             ) : null}
           </>
-        ) : null}
+        ) : (
+          <>
+            {/* ── Tell Us About You (Ambassador) ── */}
+            <Text style={styles.sectionTitle}>{t("rankTellUsAboutYou")}</Text>
+            <TextBox
+              icon="pencil-outline"
+              value={reason}
+              onChangeText={(text) => {
+                setReason(text);
+                if (errors.reason) setErrors((prev) => ({ ...prev, reason: null }));
+              }}
+              placeholder={t("rankWhyJoinPh", { rank: targetName })}
+              maxLength={RANK_REASON_MAX}
+              error={errors.reason}
+              styles={styles}
+              theme={theme}
+            />
+          </>
+        )}
 
-        {/* ── Terms ── */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            setTerms((v) => !v);
-            if (errors.terms) setErrors((prev) => ({ ...prev, terms: null }));
-          }}
-          style={[styles.terms, !!errors.terms && styles.termsError]}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: terms }}
-        >
-          <View style={[styles.checkbox, terms && styles.checkboxOn]}>
-            {terms ? (
-              <MaterialCommunityIcons name="check" size={iconScale(16)} color={theme.white} />
-            ) : null}
-          </View>
-          <Text style={styles.termsText}>
-            {t("rankApplyTerms", { rank: targetName })}
-          </Text>
-        </TouchableOpacity>
-        {errors.terms ? (
-          <Text style={styles.errorText} accessibilityLiveRegion="polite">
-            {errors.terms}
-          </Text>
-        ) : null}
+        {/* ── Terms + accuracy (both required) ── */}
+        <View style={styles.checks}>
+          {checkRow(
+            terms,
+            () => {
+              setTerms((v) => !v);
+              if (errors.terms) setErrors((prev) => ({ ...prev, terms: null }));
+            },
+            termsSentence,
+            t("rankAgreeProgramTermsA11y", { rank: targetName }),
+            errors.terms,
+            termsUrl ? () => setTermsOpen(true) : undefined,
+          )}
+          {checkRow(
+            accurate,
+            () => {
+              setAccurate((v) => !v);
+              if (errors.accurate) setErrors((prev) => ({ ...prev, accurate: null }));
+            },
+            t("rankConfirmAccurate"),
+            t("rankConfirmAccurate"),
+            errors.accurate,
+          )}
+        </View>
 
         {formError ? (
           <InfoNote tone="error" icon="error-outline" text={formError} style={styles.field} />
         ) : null}
 
-        <FlowButton
-          label={t("rankApplySubmit")}
-          icon="send"
+        <GreenActionButton
+          label={t("rankSubmitApplication")}
           loading={submitting}
-          disabled={submitting}
           onPress={() => void handleSubmit()}
           style={styles.submit}
         />
         <Text style={styles.submitNote}>{t("rankApplySubmitNote")}</Text>
       </KeyboardAwareScrollView>
+
+      <WebViewModal
+        visible={termsOpen}
+        url={termsUrl}
+        title={t("rankTermsTitle", { rank: targetName })}
+        onClose={() => setTermsOpen(false)}
+      />
     </View>
+  );
+}
+
+/** Sample text box: pencil icon, placeholder, "0 / 300" counter (whole box focuses). */
+function TextBox({
+  icon,
+  value,
+  onChangeText,
+  placeholder,
+  maxLength,
+  error,
+  styles,
+  theme,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+  maxLength: number;
+  error?: string | null;
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+}) {
+  const ref = useRef<TextInput>(null);
+  return (
+    <>
+      <TouchableWithoutFeedback
+        accessible={false}
+        focusable={false}
+        onPress={() => ref.current?.focus()}
+      >
+        <View style={[styles.textBox, !!error && styles.textBoxError]}>
+          <View style={styles.textBoxRow}>
+            <MaterialCommunityIcons name={icon} size={iconScale(22)} color={theme.darkGreen} />
+            <TextInput
+              ref={ref}
+              value={value}
+              onChangeText={onChangeText}
+              placeholder={placeholder}
+              placeholderTextColor={theme.textMuted}
+              maxLength={maxLength}
+              multiline
+              accessibilityLabel={placeholder}
+              style={styles.textBoxInput}
+            />
+          </View>
+          <Text style={styles.textBoxCounter}>
+            {value.length} / {maxLength}
+          </Text>
+        </View>
+      </TouchableWithoutFeedback>
+      {error ? (
+        <Text style={styles.errorText} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </>
   );
 }
 
@@ -406,147 +650,245 @@ const createStyles = (theme: Theme) =>
     },
     content: {
       paddingHorizontal: moderateWidthScale(16),
-      paddingTop: moderateHeightScale(16),
+      paddingTop: moderateHeightScale(12),
     },
     flex: { flex: 1 },
-    intro: {
+    pageSub: {
+      fontSize: fontSize.size15,
+      lineHeight: fontSize.size15 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    // ── Program card
+    programCard: {
+      marginTop: moderateHeightScale(14),
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(14),
-      backgroundColor: theme.darkGreen,
-      borderRadius: moderateWidthScale(20),
+      padding: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(16),
       borderWidth: 1,
       borderColor: theme.goldBorder,
-      padding: moderateWidthScale(16),
+      backgroundColor: theme.tileGoldCream,
     },
-    introIcon: {
-      width: moderateWidthScale(52),
-      height: moderateWidthScale(52),
-      borderRadius: moderateWidthScale(26),
+    programIcon: {
+      width: moderateWidthScale(62),
+      height: moderateWidthScale(62),
+      borderRadius: moderateWidthScale(16),
+      backgroundColor: theme.goldBorder,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: theme.orangeBrown30,
-      borderWidth: 1,
-      borderColor: theme.goldBorder,
     },
-    introTitle: {
-      fontSize: fontSize.size17,
+    programTitle: {
+      fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
-      color: theme.white,
+      color: theme.darkGreen,
     },
-    introText: {
-      marginTop: moderateHeightScale(4),
+    programText: {
+      marginTop: moderateHeightScale(3),
       fontSize: fontSize.size13,
       lineHeight: fontSize.size13 * 1.45,
-      fontFamily: fonts.fontRegular,
-      color: theme.white85,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
     },
     sectionTitle: {
-      marginTop: moderateHeightScale(22),
+      marginTop: moderateHeightScale(20),
       marginBottom: moderateHeightScale(8),
-      fontSize: fontSize.size15,
+      fontSize: fontSize.size18,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    accountCard: {
-      paddingHorizontal: moderateWidthScale(14),
-      paddingVertical: moderateHeightScale(12),
-      borderRadius: moderateWidthScale(16),
-      gap: moderateHeightScale(8),
-    },
-    accountRow: {
+    // ── Your Information
+    infoRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(10),
-    },
-    accountText: {
-      flex: 1,
-      fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
-      color: theme.darkGreen,
-    },
-    accountNote: {
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
-    field: {
-      marginTop: moderateHeightScale(18),
-    },
-    fieldLabel: {
-      marginTop: moderateHeightScale(18),
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontBold,
-      color: theme.darkGreen,
-    },
-    fieldHelper: {
-      marginTop: moderateHeightScale(2),
-      fontSize: fontSize.size12,
-      fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
-    },
-    chips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: moderateWidthScale(8),
-      marginTop: moderateHeightScale(10),
-    },
-    chip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(6),
-      minHeight: heightScale(42),
+      gap: moderateWidthScale(12),
+      marginBottom: moderateHeightScale(8),
       paddingHorizontal: moderateWidthScale(14),
-      borderRadius: 999,
+      paddingVertical: moderateHeightScale(10),
+      borderRadius: moderateWidthScale(12),
       borderWidth: 1,
       borderColor: theme.borderNormal,
       backgroundColor: theme.white,
     },
-    chipSelected: {
-      backgroundColor: theme.darkGreen,
-      borderColor: theme.darkGreen,
+    infoLabel: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
     },
-    chipText: {
+    infoValue: {
+      marginTop: moderateHeightScale(1),
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    infoValueEmpty: {
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    infoNote: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
+    },
+    // ── Text box
+    textBox: {
+      paddingHorizontal: moderateWidthScale(14),
+      paddingTop: moderateHeightScale(10),
+      paddingBottom: moderateHeightScale(8),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+    },
+    textBoxError: {
+      borderColor: theme.red,
+    },
+    textBoxRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: moderateWidthScale(10),
+    },
+    textBoxInput: {
+      flex: 1,
+      minHeight: moderateHeightScale(64),
+      paddingTop: moderateHeightScale(2),
+      paddingBottom: 0,
+      paddingHorizontal: 0,
+      textAlignVertical: "top",
       fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.4,
       fontFamily: fonts.fontMedium,
       color: theme.darkGreen,
     },
-    chipTextSelected: {
-      color: theme.white,
-      fontFamily: fonts.fontBold,
+    textBoxCounter: {
+      alignSelf: "flex-end",
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+      fontVariant: ["tabular-nums"],
     },
-    terms: {
-      marginTop: moderateHeightScale(22),
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: moderateWidthScale(12),
-      padding: moderateWidthScale(14),
-      borderRadius: moderateWidthScale(14),
+    field: {
+      marginTop: moderateHeightScale(18),
+    },
+    channelCard: {
+      marginTop: moderateHeightScale(12),
+      padding: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(16),
       borderWidth: 1,
       borderColor: theme.borderNormal,
-      backgroundColor: theme.surfaceRaised,
+      backgroundColor: theme.white,
     },
-    termsError: {
-      borderColor: theme.red,
+    channelHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(8),
+    },
+    channelHeadIcon: {
+      transform: [{ rotate: "-12deg" }],
+    },
+    channelHeadText: {
+      flex: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    channelHeadHint: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+    },
+    channelRow: {
+      marginTop: moderateHeightScale(10),
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: moderateWidthScale(5),
+    },
+    channelTile: {
+      flexGrow: 1,
+      flexBasis: 0,
+      // 5 in one row down to 360pt phones (p23); wraps only below that
+      minWidth: moderateWidthScale(52),
+      minHeight: heightScale(62),
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: moderateWidthScale(4),
+      paddingVertical: moderateHeightScale(6),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+    },
+    channelTileOn: {
+      borderColor: theme.marketGreen,
+      backgroundColor: theme.mintTint,
+    },
+    channelTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(5),
+    },
+    channelBox: {
+      width: moderateWidthScale(15),
+      height: moderateWidthScale(15),
+      borderRadius: 3,
+      borderWidth: 1.5,
+      borderColor: theme.darkGreen,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.white,
+    },
+    channelLabel: {
+      marginTop: moderateHeightScale(4),
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+      textAlign: "center",
+    },
+    channelSub: {
+      fontSize: fontSize.size10,
+      fontFamily: fonts.fontMedium,
+      color: theme.textMuted,
+      textAlign: "center",
+    },
+    // ── Checkboxes
+    checks: {
+      marginTop: moderateHeightScale(18),
+      gap: moderateHeightScale(4),
+    },
+    checkRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      minHeight: 44,
     },
     checkbox: {
-      width: moderateWidthScale(24),
-      height: moderateWidthScale(24),
+      width: moderateWidthScale(26),
+      height: moderateWidthScale(26),
       borderRadius: moderateWidthScale(6),
       borderWidth: 2,
       borderColor: theme.buttonBack,
+      backgroundColor: theme.white,
       alignItems: "center",
       justifyContent: "center",
     },
     checkboxOn: {
       backgroundColor: theme.buttonBack,
     },
-    termsText: {
+    checkboxError: {
+      borderColor: theme.red,
+    },
+    checkText: {
       flex: 1,
       fontSize: fontSize.size14,
-      lineHeight: fontSize.size14 * 1.45,
-      fontFamily: fonts.fontRegular,
+      lineHeight: fontSize.size14 * 1.4,
+      fontFamily: fonts.fontMedium,
       color: theme.darkGreen,
+    },
+    link: {
+      fontFamily: fonts.fontBold,
+      color: theme.successGreen,
+      textDecorationLine: "underline",
     },
     errorText: {
       marginTop: moderateHeightScale(6),
@@ -555,7 +897,7 @@ const createStyles = (theme: Theme) =>
       color: theme.red,
     },
     submit: {
-      marginTop: moderateHeightScale(24),
+      marginTop: moderateHeightScale(22),
     },
     submitNote: {
       marginTop: moderateHeightScale(10),
@@ -565,93 +907,169 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
+    // ── Application Submitted!
     successTop: {
       alignItems: "center",
-      paddingVertical: moderateHeightScale(16),
+      paddingTop: moderateHeightScale(10),
       gap: moderateHeightScale(8),
     },
-    successCircle: {
-      width: moderateWidthScale(80),
-      height: moderateWidthScale(80),
-      borderRadius: moderateWidthScale(40),
-      backgroundColor: theme.darkGreen,
-      borderWidth: 2,
-      borderColor: theme.goldBorder,
+    sealWrap: {
+      // Symmetric drawing: never mirrored in RTL (transforms are not flipped)
+      direction: "ltr",
+      width: moderateWidthScale(150),
+      height: moderateWidthScale(140),
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: moderateHeightScale(6),
+    },
+    sealTail: {
+      position: "absolute",
+      bottom: moderateWidthScale(4),
+      width: moderateWidthScale(30),
+      height: moderateWidthScale(50),
+      backgroundColor: theme.goldBorder,
+      borderRadius: 3,
+    },
+    sealTailStart: {
+      left: moderateWidthScale(38),
+      transform: [{ rotate: "28deg" }],
+    },
+    sealTailEnd: {
+      right: moderateWidthScale(38),
+      transform: [{ rotate: "-28deg" }],
     },
     successTitle: {
-      fontSize: fontSize.size22,
+      fontSize: fontSize.size26,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
       textAlign: "center",
     },
     successText: {
-      fontSize: fontSize.size14,
-      lineHeight: fontSize.size14 * 1.5,
-      fontFamily: fonts.fontRegular,
+      fontSize: fontSize.size15,
+      lineHeight: fontSize.size15 * 1.45,
+      fontFamily: fonts.fontMedium,
       color: theme.textMuted,
       textAlign: "center",
       paddingHorizontal: moderateWidthScale(8),
     },
-    timeline: {
-      marginTop: moderateHeightScale(12),
-      paddingHorizontal: moderateWidthScale(16),
-      paddingVertical: moderateHeightScale(16),
-      borderRadius: moderateWidthScale(18),
-    },
-    tlRow: {
-      flexDirection: "row",
-      gap: moderateWidthScale(12),
-    },
-    tlRail: {
-      alignItems: "center",
-    },
-    tlDot: {
-      width: moderateWidthScale(32),
-      height: moderateWidthScale(32),
+    tracker: {
+      marginTop: moderateHeightScale(18),
+      paddingHorizontal: moderateWidthScale(14),
       borderRadius: moderateWidthScale(16),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+    },
+    trackRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      minHeight: moderateHeightScale(66),
+    },
+    trackRowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: theme.borderNormal,
+    },
+    trackRail: {
+      alignSelf: "stretch",
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: theme.lightGreen07,
-      borderWidth: 1,
-      borderColor: theme.lightGreen015,
+      width: moderateWidthScale(28),
     },
-    tlDotDone: {
-      backgroundColor: theme.buttonBack,
-      borderColor: theme.buttonBack,
-    },
-    tlDotCurrent: {
-      backgroundColor: theme.darkGreen,
-      borderColor: theme.goldBorder,
-      borderWidth: 2,
-    },
-    tlLine: {
-      flex: 1,
+    trackLineTop: {
+      position: "absolute",
+      top: 0,
+      height: "50%",
       width: 2,
-      minHeight: moderateHeightScale(16),
-      backgroundColor: theme.lightGreen015,
-      marginVertical: moderateHeightScale(4),
+      backgroundColor: theme.borderNormal,
     },
-    tlBody: {
-      flex: 1,
-      paddingTop: moderateHeightScale(4),
-      gap: moderateHeightScale(2),
+    trackLineBottom: {
+      position: "absolute",
+      bottom: 0,
+      height: "50%",
+      width: 2,
+      backgroundColor: theme.borderNormal,
     },
-    tlBodyGap: {
-      paddingBottom: moderateHeightScale(14),
+    trackLineOn: {
+      backgroundColor: theme.successGreen,
     },
-    tlTitle: {
+    trackDot: {
+      width: moderateWidthScale(28),
+      height: moderateWidthScale(28),
+      borderRadius: moderateWidthScale(14),
+      borderWidth: 2,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    trackDotDone: {
+      backgroundColor: theme.successGreen,
+      borderColor: theme.successGreen,
+    },
+    trackDotCurrent: {
+      borderColor: theme.successGreen,
+    },
+    trackDotInner: {
+      width: moderateWidthScale(12),
+      height: moderateWidthScale(12),
+      borderRadius: moderateWidthScale(6),
+      backgroundColor: theme.successGreen,
+    },
+    trackTitle: {
       fontSize: fontSize.size15,
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
-    tlText: {
+    trackText: {
+      marginTop: moderateHeightScale(2),
       fontSize: fontSize.size12,
       lineHeight: fontSize.size12 * 1.4,
       fontFamily: fonts.fontRegular,
-      color: theme.lightGreen,
+      color: theme.textMuted,
+    },
+    trackPill: {
+      paddingHorizontal: moderateWidthScale(10),
+      paddingVertical: moderateHeightScale(4),
+      borderRadius: 999,
+      maxWidth: moderateWidthScale(110),
+    },
+    trackPillDone: {
+      backgroundColor: theme.mintTint,
+    },
+    trackPillCurrent: {
+      backgroundColor: theme.tileGoldCream,
+    },
+    trackPillText: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontBold,
+      color: theme.successGreen,
+    },
+    trackPillTextCurrent: {
+      color: theme.goldTextDark,
+    },
+    bellCard: {
+      marginTop: moderateHeightScale(14),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(12),
+      padding: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(14),
+      backgroundColor: theme.mintTint,
+    },
+    bellIcon: {
+      width: moderateWidthScale(42),
+      height: moderateWidthScale(42),
+      borderRadius: moderateWidthScale(21),
+      backgroundColor: theme.tileGoldCream,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bellText: {
+      flex: 1,
+      fontSize: fontSize.size14,
+      lineHeight: fontSize.size14 * 1.4,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
     },
     successActions: {
       marginTop: moderateHeightScale(24),

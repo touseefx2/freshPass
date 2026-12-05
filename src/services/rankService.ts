@@ -1,3 +1,4 @@
+import { LocalStorageService } from "@/src/services/storage";
 import { ApiService } from "@/src/services/api";
 import { rankEndpoints } from "@/src/services/endpoints";
 import type {
@@ -106,6 +107,9 @@ function normalizeRankData(raw: unknown): RankData {
       .map(normalizeActivity)
       // Turned off in admin (0 points) → no hint
       .filter((a): a is PointsPerActivity => a != null && a.points > 0),
+    terms_url: toText(d.terms_url),
+    // Live affiliate commerce (QA Fix 07): off until the server says true
+    affiliate_commerce_enabled: toBool(d.affiliate_commerce_enabled),
   };
 }
 
@@ -330,4 +334,58 @@ export function emitRankSignal(signal: Signal): void {
       // a broken listener must never break the caller
     }
   });
+}
+
+// ── "You're now an Ambassador" shown once per approved application ──
+// Kept on the phone (the server has no "seen" marker): rankApprovalSeen:{userId}
+
+const APPROVAL_FRESH_DAYS = 30;
+const approvalKey = (userId: number | string) => `rankApprovalSeen:${userId}`;
+
+async function readSeenApprovals(userId: number | string): Promise<number[]> {
+  try {
+    const raw = await LocalStorageService.getItem(approvalKey(userId));
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) ? list.filter((n): n is number => typeof n === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Newest approval from the last 30 days, if not celebrated yet on this phone.
+ * An older one is never shown once a newer one was (it is out of date).
+ */
+export async function findUnseenApproval(
+  apps: RankApplication[],
+  userId: number | string | null | undefined,
+): Promise<RankApplication | null> {
+  if (userId == null) return null;
+  const cutoff = Date.now() - APPROVAL_FRESH_DAYS * 24 * 60 * 60 * 1000;
+  const fresh = apps
+    .filter((a) => a.status === "approved")
+    .filter((a) => {
+      const at = Date.parse(a.reviewed_at ?? a.created_at ?? "");
+      return Number.isFinite(at) && at >= cutoff;
+    })
+    .sort(
+      (a, b) =>
+        Date.parse(b.reviewed_at ?? b.created_at ?? "") -
+        Date.parse(a.reviewed_at ?? a.created_at ?? ""),
+    );
+  if (fresh.length === 0) return null;
+  const seen = await readSeenApprovals(userId);
+  return seen.includes(fresh[0].id) ? null : fresh[0];
+}
+
+export async function markApprovalsSeen(
+  userId: number | string | null | undefined,
+  ids: number[],
+): Promise<void> {
+  if (userId == null || ids.length === 0) return;
+  const seen = await readSeenApprovals(userId);
+  const next = Array.from(new Set([...seen, ...ids])).slice(-20);
+  await LocalStorageService.setItem(approvalKey(userId), JSON.stringify(next)).catch(
+    () => undefined,
+  );
 }

@@ -45,7 +45,13 @@ import BusinessManagementGrid, {
 import AppImage from "@/src/components/AppImage";
 import AppVersionLabel from "@/src/components/AppVersionLabel";
 import { resolveApiImageUrl } from "@/src/utils/media";
-import { fetchRank } from "@/src/services/rankService";
+import {
+  fetchRank,
+  getCachedRank,
+  getRankProgress,
+} from "@/src/services/rankService";
+import { formatPoints } from "@/src/utils/rankFormat";
+import type { RankData } from "@/src/types/rank";
 
 const CARD_WIDTH_PERCENT = "48%";
 
@@ -757,11 +763,23 @@ export default function AccountScreen() {
 
   // Ambassador program (Phase 9 §1): load the rank once per visit so My Rank
   // opens with fresh numbers and every lock reads the same answer.
+  // The answer also drives the My Rank / Affiliate tiles (progress + locks).
   const rankEnabled = isCustomer && !isGuest;
+  const [rank, setRank] = useState<RankData | null>(() =>
+    rankEnabled ? getCachedRank() : null,
+  );
   useFocusEffect(
     useCallback(() => {
       if (!rankEnabled) return;
-      fetchRank().catch((err) => Logger.warn("Rank load failed:", err));
+      let active = true;
+      fetchRank()
+        .then((data) => {
+          if (active) setRank(data);
+        })
+        .catch((err) => Logger.warn("Rank load failed:", err));
+      return () => {
+        active = false;
+      };
     }, [rankEnabled]),
   );
 
@@ -938,6 +956,8 @@ export default function AccountScreen() {
       router.push("/(main)/fanProfile" as any);
     } else if (key === "myReels") {
       router.push("/(main)/myReels" as any);
+    } else if (key === "affiliate") {
+      router.push("/(main)/affiliate" as any);
     } else if (key === "logout") {
       handleLogout();
     } else if (key === "delete") {
@@ -1231,37 +1251,64 @@ export default function AccountScreen() {
     onPress: () => handleRowPress(key),
   });
 
-  // "My activity" grid: same items and order as before. Personal information
-  // is reached from the My Profile Details card → Account Info
-  const activityTiles: ManagementTile[] = [
-    ...(signedIn ? [tile("myRank")] : []),
-    // Customer-only, as before (a guest's userRole is null, not "customer")
-    ...(isCustomer ? [tile("aiTools")] : []),
-    ...(signedIn
-      ? [
-          tile("myOrders"),
-          tile("savedProducts"),
-          tile("myJobApplications"),
-          tile("myClasses"),
-        ]
-      : []),
-    ...(isCustomer ? [tile("subscriptions"), tile("reviews")] : []),
-    ...(signedIn
-      ? [
-          tile("myLooks"),
-          tile("following"),
-          tile("fanProfile"),
-          tile("myReels"),
-          tile("invitePro"),
-        ]
-      : []),
-  ];
+  // My Rank: progress toward the next rank from the server's numbers. Gray
+  // lock until the member reaches the Ambassador threshold (still tappable).
+  const rankProgress = rank ? getRankProgress(rank) : null;
+  const rankTile: ManagementTile = {
+    ...tile("myRank"),
+    locked:
+      !rank ||
+      (rank.profile.current_rank === "member" &&
+        rank.profile.confirmed_points < rank.thresholds.ambassador),
+    progress: rank
+      ? rankProgress?.next
+        ? {
+            ratio: rankProgress.ratio,
+            label: t("profileTilePtsProgress", {
+              current: formatPoints(rankProgress.current),
+              target: formatPoints(rankProgress.target),
+            }),
+          }
+        : {
+            ratio: 1,
+            label: t("profileTilePts", {
+              points: formatPoints(rank.profile.lifetime_confirmed_points),
+            }),
+          }
+      : undefined,
+  };
+  // Affiliate: gray lock until the server allows product promotion
+  const affiliateTile: ManagementTile = {
+    ...tile("affiliate"),
+    locked: !rank?.profile.can_promote_products,
+  };
+
+  // "My activity" grid in the client's order (QA report Fix 01):
+  // R1 Orders / Saved / Affiliate, R2 Classes / Memberships / Reviews,
+  // R3 Looks / Following / Job applications, R4 Invite a Pro / AI Tools /
+  // Payment Methods, R5 My Reels / My Rank. Public Profile lives in My
+  // Profile Details; personal information under its Account Info.
+  const activityTiles: ManagementTile[] = signedIn
+    ? [
+        tile("myOrders"),
+        tile("savedProducts"),
+        affiliateTile,
+        tile("myClasses"),
+        tile("subscriptions"),
+        tile("reviews"),
+        tile("myLooks"),
+        tile("following"),
+        tile("myJobApplications"),
+        tile("invitePro"),
+        tile("aiTools"),
+        tile("paymentMethods"),
+        tile("myReels"),
+        rankTile,
+      ]
+    : [];
 
   // Settings stay a separate list (same rows as the business Profile page)
   const settingsRows: { key: string; title: string; isDelete?: boolean }[] = [
-    ...(signedIn
-      ? [{ key: "paymentMethods", title: t("walletProfileRow") }]
-      : []),
     ...(isCustomer ? [{ key: "country", title: t("country") }] : []),
     { key: "language", title: t("language") },
     { key: "notifications", title: t("notificationSettings") },
