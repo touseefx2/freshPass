@@ -9,10 +9,11 @@ import {
 } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
-import { moderateWidthScale } from "@/src/theme/dimensions";
+import { moderateHeightScale, moderateWidthScale } from "@/src/theme/dimensions";
 import { createStyles } from "./styles";
 import StackHeader from "@/src/components/StackHeader";
 import MediaLibraryMyReelsTab from "@/src/components/mediaLibraryMyReelsTab";
@@ -130,6 +131,8 @@ export default function ToolList() {
 
   const styles = useMemo(() => createStyles(colors as Theme), [colors]);
   const theme = colors as Theme;
+  // Keep the last card above the Android 3-button nav bar / iOS home bar
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     fetchQuota();
@@ -578,7 +581,10 @@ export default function ToolList() {
         <MediaLibraryMyReelsTab highlightReelId={params.highlightReelId} />
       ) : (
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: moderateHeightScale(32) + insets.bottom },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
