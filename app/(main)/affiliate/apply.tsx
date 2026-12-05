@@ -52,6 +52,7 @@ import Logger from "@/src/services/logger";
 import { resetToDashboardHome } from "@/src/utils/navigation";
 import type { ShopProduct } from "@/src/types/shopProduct";
 import type { AffiliateReelPreview } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 type ReelChoice = "pro" | "own";
 
@@ -64,7 +65,7 @@ const PLAN_MAX = 300;
  * choice, my_application and can_apply. The member writes a promotion plan
  * (required here) and picks the pro's reel or their own.
  */
-export default function AffiliateApplyScreen() {
+function AffiliateApplyScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -1032,3 +1033,13 @@ const createStyles = (theme: Theme) =>
       textAlign: "center",
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliateApplyScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpApplyTitle")}>
+      <AffiliateApplyScreen />
+    </AffiliateCommerceGate>
+  );
+}

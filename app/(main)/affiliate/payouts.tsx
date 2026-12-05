@@ -54,6 +54,7 @@ import type {
   AffiliatePayout,
   AffiliatePayoutAccount,
 } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 const PER_PAGE = 20;
 
@@ -63,7 +64,7 @@ const payoutKey = (p: AffiliatePayout) => p.id;
  * A7 payouts + A8 payout account (Stripe). Payouts are automatic once a day
  * (Phase 9 §6): no Request Payout button, only the account setup link.
  */
-export default function AffiliatePayoutsScreen() {
+function AffiliatePayoutsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const theme = colors as Theme;
@@ -593,3 +594,13 @@ const createStyles = (theme: Theme) =>
       color: theme.orangeBrownText,
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliatePayoutsScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpPayoutsTitle")}>
+      <AffiliatePayoutsScreen />
+    </AffiliateCommerceGate>
+  );
+}

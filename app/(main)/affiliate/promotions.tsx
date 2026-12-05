@@ -34,6 +34,7 @@ import {
   subscribeToAffiliateSignals,
 } from "@/src/services/affiliateService";
 import type { AffiliateApplication } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 const PER_PAGE = 20;
 
@@ -46,7 +47,7 @@ function toTab(value: string | undefined): ApplicationTabKey {
 }
 
 /** A3: my affiliate requests and tracking links, by status. */
-export default function AffiliatePromotionsScreen() {
+function AffiliatePromotionsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -261,3 +262,13 @@ const createStyles = (theme: Theme) =>
       paddingVertical: moderateHeightScale(16),
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliatePromotionsScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpPromotionsTitle")}>
+      <AffiliatePromotionsScreen />
+    </AffiliateCommerceGate>
+  );
+}

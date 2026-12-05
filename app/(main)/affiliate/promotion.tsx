@@ -40,6 +40,7 @@ import {
 import { isRequestCanceled } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import type { AffiliateApplication } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 const PROMOTIONS_PATH = "/(main)/affiliate/promotions";
 
@@ -52,7 +53,7 @@ type Phase = "loading" | "ready" | "notFound" | "error";
  * affiliate_application_approved push. The rate is the snapshot on the
  * application; the per-sale amount is only an estimate on today's price.
  */
-export default function AffiliatePromotionScreen() {
+function AffiliatePromotionScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -307,3 +308,13 @@ const createStyles = (theme: Theme) =>
       marginTop: moderateHeightScale(6),
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliatePromotionScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpOkScreenTitle")}>
+      <AffiliatePromotionScreen />
+    </AffiliateCommerceGate>
+  );
+}

@@ -51,6 +51,7 @@ import type {
   AffiliateCommission,
   AffiliateCommissionStatus,
 } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 type CommunityIcon = React.ComponentProps<
   typeof MaterialCommunityIcons
@@ -160,7 +161,7 @@ function statusLook(
  * with a month picker, the commission rules and the automatic payout
  * status. There is no "Request Payout": payouts are automatic (Phase 9 §6).
  */
-export default function AffiliateCommissionsScreen() {
+function AffiliateCommissionsScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -1143,3 +1144,13 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliateCommissionsScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpCommissionsTitle")}>
+      <AffiliateCommissionsScreen />
+    </AffiliateCommerceGate>
+  );
+}

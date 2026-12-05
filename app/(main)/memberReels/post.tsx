@@ -76,6 +76,7 @@ import type {
   MemberReelPro,
 } from "@/src/types/affiliateProgram";
 import type { RankData } from "@/src/types/rank";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 /** md §7.1: caption "Required, max 2200" */
 const CAPTION_MAX = 2200;
@@ -173,7 +174,7 @@ function readPostError(
  * approved promotion (own video, or the pro's reel when the pro allowed it).
  * Locked by can_post / can_publish_reels. Length limit = server max_seconds.
  */
-export default function PostMemberReelScreen() {
+function PostMemberReelScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -1591,3 +1592,21 @@ const createStyles = (theme: Theme) =>
       gap: moderateHeightScale(12),
     },
   });
+
+/**
+ * QA Fix 07: the product reel (affiliate tracking link) opens only while
+ * live affiliate commerce is on; the look reel is never gated.
+ */
+export default function PostMemberReelScreenGated() {
+  const { t } = useTranslation();
+  const { kind } = useLocalSearchParams<{ kind?: string }>();
+  if (kind !== "product") return <PostMemberReelScreen />;
+  return (
+    <AffiliateCommerceGate
+      title={t("mrPostProductTitle")}
+      insideAffiliateStack={false}
+    >
+      <PostMemberReelScreen />
+    </AffiliateCommerceGate>
+  );
+}

@@ -38,6 +38,7 @@ import {
   fetchAffiliateProducts,
 } from "@/src/services/affiliateService";
 import type { AffiliateProduct } from "@/src/types/affiliateProgram";
+import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
 
 const PER_PAGE = 20;
 const SEARCH_DEBOUNCE_MS = 350;
@@ -47,7 +48,7 @@ const GRID_GAP = moderateWidthScale(12);
 const productKey = (p: AffiliateProduct) => p.id;
 
 /** A1: listed Marketplace products open to affiliates, with search. */
-export default function AffiliateProductsScreen() {
+function AffiliateProductsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -408,3 +409,13 @@ const createStyles = (theme: Theme) =>
       color: theme.lightGreen,
     },
   });
+
+/** QA Fix 07: opens only while live affiliate commerce is on. */
+export default function AffiliateProductsScreenGated() {
+  const { t } = useTranslation();
+  return (
+    <AffiliateCommerceGate title={t("afpProductsTitle")}>
+      <AffiliateProductsScreen />
+    </AffiliateCommerceGate>
+  );
+}
