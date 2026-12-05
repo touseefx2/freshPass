@@ -388,6 +388,21 @@ export default function MyRankScreen() {
                 <Text style={styles.heroTitle} numberOfLines={2}>
                   {journeyTitle}
                 </Text>
+                {rank.points_per_activity.length > 0 ? (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setRulesVisible(true)}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("rankViewCapsRules")}
+                  >
+                    <MaterialCommunityIcons
+                      name="information-outline"
+                      size={iconScale(18)}
+                      color={theme.white}
+                    />
+                  </TouchableOpacity>
+                ) : null}
                 {profile.is_suspended ? (
                   <StatusPill
                     label={t("rankSuspended")}
@@ -813,6 +828,13 @@ export default function MyRankScreen() {
 
 type Styles = ReturnType<typeof createStyles>;
 
+/** Chip icons from the sample: person, award medal, crown. */
+const CHIP_ICON: Record<RankValue, CommunityIcon> = {
+  member: "account-outline",
+  ambassador: "medal-outline",
+  affiliate: "crown",
+};
+
 /** Icon for a server activity key (unknown keys get a neutral star). */
 function activityIcon(activity: string): CommunityIcon {
   const key = activity.toLowerCase();
@@ -832,7 +854,48 @@ function activityIcon(activity: string): CommunityIcon {
   return "star-four-points-outline";
 }
 
-/** Gold medal with a ribbon: the rank badge (dimmed + lock until approved). */
+/** Laurel leaves top → bottom: distance from the coin and tilt. */
+const LEAF_OFFSET = [1, 5, 2];
+const LEAF_TILT = [-85, -45, -15];
+
+/** Gold laurel branch beside the medal coin (3 leaves, mirrored on the right). */
+function LaurelBranch({
+  side,
+  theme,
+  styles,
+}: {
+  side: "left" | "right";
+  theme: Theme;
+  styles: Styles;
+}) {
+  const flip = side === "right";
+  return (
+    <View style={styles.laurelBranch} pointerEvents="none">
+      {[0, 1, 2].map((i) => (
+        <MaterialCommunityIcons
+          key={i}
+          name="leaf"
+          size={iconScale(15)}
+          color={theme.goldenBuy}
+          style={[
+            styles.laurelLeaf,
+            {
+              top: moderateWidthScale(6 + i * 17),
+              // Wreath: middle leaf furthest from the coin, tips curve inward
+              [flip ? "left" : "right"]: moderateWidthScale(LEAF_OFFSET[i]),
+              transform: [
+                { scaleX: flip ? 1 : -1 },
+                { rotate: `${LEAF_TILT[i]}deg` },
+              ],
+            },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Gold medal with a ribbon: the rank badge being worked toward (sample p06). */
 function RankMedal({
   rank,
   locked,
@@ -847,7 +910,7 @@ function RankMedal({
   const { t } = useTranslation();
   return (
     <View
-      style={[styles.medal, locked && styles.medalLocked]}
+      style={styles.medal}
       accessible
       accessibilityLabel={[
         t("rankBadgeA11y", { rank: rankName(rank) }),
@@ -857,12 +920,7 @@ function RankMedal({
         .join(", ")}
     >
       <View style={styles.medalLaurels}>
-        <MaterialCommunityIcons
-          name="leaf"
-          size={iconScale(22)}
-          color={theme.goldenBuy}
-          style={I18nManager.isRTL ? styles.laurelRight : styles.laurelLeft}
-        />
+        <LaurelBranch side="left" theme={theme} styles={styles} />
         <View style={styles.medalCoin}>
           <View style={styles.medalCoinInner}>
             <MaterialCommunityIcons
@@ -872,12 +930,7 @@ function RankMedal({
             />
           </View>
         </View>
-        <MaterialCommunityIcons
-          name="leaf"
-          size={iconScale(22)}
-          color={theme.goldenBuy}
-          style={I18nManager.isRTL ? styles.laurelLeft : styles.laurelRight}
-        />
+        <LaurelBranch side="right" theme={theme} styles={styles} />
       </View>
       <View style={styles.medalRibbon}>
         <Text
@@ -889,15 +942,6 @@ function RankMedal({
           {rankName(rank)}
         </Text>
       </View>
-      {locked ? (
-        <View style={styles.medalLock} pointerEvents="none">
-          <MaterialCommunityIcons
-            name="lock"
-            size={iconScale(12)}
-            color={theme.white}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -921,15 +965,14 @@ function RankChip({
   const body = (
     <>
       <MaterialCommunityIcons
-        name={RANK_ICON[rank]}
+        name={CHIP_ICON[rank]}
         size={iconScale(20)}
-        color={next ? theme.white : reached ? theme.darkGreen : theme.lightGreen}
+        color={next ? theme.white : theme.darkGreen}
       />
       <Text
         style={[
           styles.chipName,
           next && styles.chipNameNext,
-          state === "later" && styles.chipNameLater,
         ]}
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -1027,11 +1070,13 @@ function EarnRow({
         .filter(Boolean)
         .join(", ")}
     >
-      <MaterialCommunityIcons
-        name={activityIcon(activity.activity)}
-        size={iconScale(22)}
-        color={theme.darkGreen}
-      />
+      <View style={styles.earnIcon}>
+        <MaterialCommunityIcons
+          name={activityIcon(activity.activity)}
+          size={iconScale(20)}
+          color={theme.darkGreen}
+        />
+      </View>
       <View style={styles.flex}>
         <Text style={styles.earnLabel}>{activity.label}</Text>
         {activity.note ? (
@@ -1302,13 +1347,10 @@ const createStyles = (theme: Theme) =>
     heroFill: {
       height: "100%",
       borderRadius: moderateHeightScale(5),
-      backgroundColor: theme.successGreen,
+      backgroundColor: theme.green,
     },
     heroFooter: {
-      marginTop: moderateHeightScale(12),
-      paddingTop: moderateHeightScale(10),
-      borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.18)",
+      marginTop: moderateHeightScale(10),
       gap: moderateHeightScale(3),
     },
     heroLine: {
@@ -1327,20 +1369,17 @@ const createStyles = (theme: Theme) =>
       width: moderateWidthScale(104),
       alignItems: "center",
     },
-    medalLocked: {
-      opacity: 0.75,
-    },
     medalLaurels: {
       flexDirection: "row",
       alignItems: "center",
+      direction: "ltr",
     },
-    laurelLeft: {
-      transform: [{ rotate: "-35deg" }, { scaleX: -1 }],
-      marginRight: -moderateWidthScale(4),
+    laurelBranch: {
+      width: moderateWidthScale(20),
+      height: moderateWidthScale(62),
     },
-    laurelRight: {
-      transform: [{ rotate: "35deg" }],
-      marginLeft: -moderateWidthScale(4),
+    laurelLeaf: {
+      position: "absolute",
     },
     medalCoin: {
       width: moderateWidthScale(62),
@@ -1348,7 +1387,7 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateWidthScale(31),
       backgroundColor: theme.goldBorder,
       borderWidth: 2,
-      borderColor: theme.goldenBuy,
+      borderColor: theme.tileGoldCream,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1366,27 +1405,16 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateWidthScale(6),
       paddingVertical: moderateHeightScale(3),
       borderRadius: moderateWidthScale(4),
-      backgroundColor: theme.goldTextDark,
+      backgroundColor: theme.goldenBuy,
       borderWidth: 1,
-      borderColor: theme.goldenBuy,
+      borderColor: theme.goldBorder,
     },
     medalRibbonText: {
-      fontSize: fontSize.size10,
+      fontSize: fontSize.size11,
       fontFamily: fonts.fontBold,
-      color: theme.goldenBuy,
+      color: theme.goldTextDark,
       textTransform: "uppercase",
       letterSpacing: 0.3,
-    },
-    medalLock: {
-      position: "absolute",
-      top: 0,
-      right: moderateWidthScale(10),
-      width: moderateWidthScale(22),
-      height: moderateWidthScale(22),
-      borderRadius: moderateWidthScale(11),
-      backgroundColor: theme.darkGreenDeep,
-      alignItems: "center",
-      justifyContent: "center",
     },
     // ── Rank chips
     chipsRow: {
@@ -1420,9 +1448,10 @@ const createStyles = (theme: Theme) =>
       borderColor: theme.goldenBuy,
     },
     chipLater: {
-      backgroundColor: theme.white,
+      // Light grey "not yet" tile, as in the sample
+      backgroundColor: theme.staffPhotoPanel,
       borderWidth: 1,
-      borderColor: theme.lightGreen015,
+      borderColor: theme.lightGreen1,
     },
     chipName: {
       alignSelf: "stretch",
@@ -1433,9 +1462,6 @@ const createStyles = (theme: Theme) =>
     },
     chipNameNext: {
       color: theme.white,
-    },
-    chipNameLater: {
-      color: theme.lightGreen,
     },
     chipSubRow: {
       flexDirection: "row",
@@ -1575,7 +1601,15 @@ const createStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       gap: moderateWidthScale(12),
-      paddingVertical: moderateHeightScale(10),
+      paddingVertical: moderateHeightScale(9),
+    },
+    earnIcon: {
+      width: moderateWidthScale(36),
+      height: moderateWidthScale(36),
+      borderRadius: moderateWidthScale(10),
+      backgroundColor: theme.mintTint,
+      alignItems: "center",
+      justifyContent: "center",
     },
     earnRowBorder: {
       borderTopWidth: 1,
