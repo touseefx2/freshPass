@@ -7982,5 +7982,21 @@
   "businessProfileQrShareFailed": "No se pudo compartir el código QR",
   "businessProfileQrA11y": "Código QR de {{url}}",
   "rankPendingPoints": "{{points}} puntos pendientes (cuentan al confirmarse)",
-  "rankUsedThisMonth": "{{used}}/{{limit}} este mes"
+  "rankUsedThisMonth": "{{used}}/{{limit}} este mes",
+  "freshyForProsTitle": "Freshy para profesionales",
+  "freshyForProsSubtitle": "Aprende FreshPass con Freshy",
+  "freshyStartHere": "Empieza aquí",
+  "freshyBrowseByTopic": "Explorar por tema",
+  "freshyTopicBookings": "Reservas",
+  "freshyTopicReels": "Reels",
+  "freshyTopicMemberships": "Membresías",
+  "freshyTopicMarketplace": "Tienda",
+  "freshyLessonProfile": "Configura tu perfil",
+  "freshyLessonServices": "Añade servicios y tu horario",
+  "freshyLessonFirstBooking": "Recibe tu primera reserva",
+  "freshyLessonFirstReel": "Publica tu primer reel",
+  "freshyLessonMembership": "Crea una membresía",
+  "freshyLessonProduct": "Publica tu primer producto",
+  "freshyComingSoonTitle": "Próximamente",
+  "freshyComingSoonText": "Los videos tutoriales de Freshy para profesionales están en camino."
 }

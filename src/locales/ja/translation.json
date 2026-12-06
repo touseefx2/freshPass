@@ -7931,5 +7931,21 @@
   "businessProfileQrShareFailed": "QRコードを共有できませんでした",
   "businessProfileQrA11y": "{{url}} のQRコード",
   "rankPendingPoints": "保留中のポイント {{points}}（確定後に加算）",
-  "rankUsedThisMonth": "今月 {{used}}/{{limit}}"
+  "rankUsedThisMonth": "今月 {{used}}/{{limit}}",
+  "freshyForProsTitle": "プロ向けFreshy",
+  "freshyForProsSubtitle": "FreshyでFreshPassを学ぶ",
+  "freshyStartHere": "まずはここから",
+  "freshyBrowseByTopic": "トピックで探す",
+  "freshyTopicBookings": "予約",
+  "freshyTopicReels": "リール",
+  "freshyTopicMemberships": "メンバーシップ",
+  "freshyTopicMarketplace": "マーケット",
+  "freshyLessonProfile": "プロフィールを設定",
+  "freshyLessonServices": "サービスと営業時間を設定",
+  "freshyLessonFirstBooking": "最初の予約を受ける",
+  "freshyLessonFirstReel": "最初のリールを投稿",
+  "freshyLessonMembership": "メンバーシップを作成",
+  "freshyLessonProduct": "最初の商品を出品",
+  "freshyComingSoonTitle": "近日公開",
+  "freshyComingSoonText": "プロ向けのFreshyチュートリアル動画を準備中です。"
 }

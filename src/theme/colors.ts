@@ -120,6 +120,10 @@ export const themes = {
     chartBarEmpty: "rgba(255, 255, 255, 0.14)",
     // Staff Overview card: soft photo panel + avatar disc
     staffPhotoPanel: "#EEEEE7",
+    // Freshy for Pros lesson thumbnails (client sample 12-06): sage panel +
+    // pale phone screen
+    freshyThumb: "#BFCFA3",
+    freshyThumbScreen: "#EEF2E2",
     staffAvatarDisc: "#DFDFD7",
     // Manage Subscription (client sample 11-05): body text, gold outline,
     // cream notice + tile, card-updated success card

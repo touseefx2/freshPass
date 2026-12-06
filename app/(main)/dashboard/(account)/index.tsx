@@ -52,6 +52,7 @@ import {
 } from "@/src/services/rankService";
 import { formatPoints } from "@/src/utils/rankFormat";
 import type { RankData } from "@/src/types/rank";
+import FreshyForProsCard from "@/src/components/FreshyForProsCard";
 
 const CARD_WIDTH_PERCENT = "48%";
 
@@ -1136,6 +1137,8 @@ export default function AccountScreen() {
               theme={theme}
               styles={styles}
             />
+            {/* Freshy tutorial reels for pros (client sample, Dec 6) */}
+            <FreshyForProsCard />
           </View>
 
           {/* Business Management: every item right on this page (client PDF) */}

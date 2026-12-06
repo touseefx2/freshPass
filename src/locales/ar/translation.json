@@ -8231,5 +8231,21 @@
   "businessProfileQrShareFailed": "تعذّرت مشاركة رمز QR",
   "businessProfileQrA11y": "رمز QR لـ {{url}}",
   "rankPendingPoints": "{{points}} نقطة قيد الانتظار (تُحتسب بعد التأكيد)",
-  "rankUsedThisMonth": "{{used}}/{{limit}} هذا الشهر"
+  "rankUsedThisMonth": "{{used}}/{{limit}} هذا الشهر",
+  "freshyForProsTitle": "Freshy للمحترفين",
+  "freshyForProsSubtitle": "تعلّم FreshPass مع Freshy",
+  "freshyStartHere": "ابدأ من هنا",
+  "freshyBrowseByTopic": "تصفح حسب الموضوع",
+  "freshyTopicBookings": "الحجوزات",
+  "freshyTopicReels": "الريلز",
+  "freshyTopicMemberships": "العضويات",
+  "freshyTopicMarketplace": "المتجر",
+  "freshyLessonProfile": "أنشئ ملفك الشخصي",
+  "freshyLessonServices": "أضف الخدمات وحدد ساعات العمل",
+  "freshyLessonFirstBooking": "استقبل أول حجز",
+  "freshyLessonFirstReel": "انشر أول ريل",
+  "freshyLessonMembership": "أنشئ عضوية",
+  "freshyLessonProduct": "اعرض أول منتج",
+  "freshyComingSoonTitle": "قريبًا",
+  "freshyComingSoonText": "فيديوهات Freshy التعليمية للمحترفين قادمة قريبًا."
 }

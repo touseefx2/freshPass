@@ -25,6 +25,7 @@ import {
   type ManagementTile,
   type ManagementTileKey,
 } from "@/src/components/BusinessManagementGrid";
+import FreshyForProsCard from "@/src/components/FreshyForProsCard";
 import Logger from "@/src/services/logger";
 import { resolveApiImageUrl } from "@/src/utils/media";
 import { isSoloSubscription } from "@/src/state/slices/userSlice";
@@ -468,6 +469,9 @@ export default function SoloProfileView({
         />
       </TouchableOpacity>
 
+      {/* Freshy tutorial reels for pros (client sample, Dec 6) */}
+      <FreshyForProsCard style={styles.freshyCard} />
+
       <View style={styles.section}>
         {isStaff ? (
           <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -646,6 +650,9 @@ const createStyles = (theme: Theme) => {
     },
 
     /* ── Sections + rows ── */
+    freshyCard: {
+      marginTop: moderateHeightScale(12),
+    },
     section: {
       marginTop: moderateHeightScale(24),
     },
