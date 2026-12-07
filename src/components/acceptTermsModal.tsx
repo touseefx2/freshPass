@@ -26,6 +26,7 @@ import Button from "@/src/components/button";
 import { LeafLogo } from "@/assets/icons";
 import WebViewModal from "@/src/components/webViewModal";
 import { Trans, useTranslation } from "react-i18next";
+import { rtlMirror } from "@/src/constant/rtl";
 
 const TERMS_AND_CONDITIONS_URL = process.env.EXPO_PUBLIC_TERMS_URL || "";
 const PRIVACY_POLICY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || "";
@@ -216,6 +217,7 @@ export default function AcceptTermsModal({
             >
               <Feather
                 name="arrow-left"
+                style={rtlMirror()}
                 size={iconScale(22)}
                 color={theme.white}
               />

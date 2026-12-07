@@ -12,6 +12,7 @@ import {
 } from "@/src/theme/dimensions";
 import { LeafLogo } from "@/assets/icons";
 import { useTranslation } from "react-i18next";
+import { rtlMirror } from "@/src/constant/rtl";
 
 interface StaffProfileHeaderProps {
   currentStep: number;
@@ -109,6 +110,7 @@ export default function StaffProfileHeader({
           >
             <Feather
               name="arrow-left"
+              style={rtlMirror()}
               size={moderateWidthScale(22)}
               color={theme.darkGreen}
             />

@@ -1,6 +1,7 @@
 import React from "react";
 import { s } from "react-native-size-matters";
 import { SvgXml } from "react-native-svg";
+import { rtlMirror } from "@/src/constant/rtl";
 
 interface IconProps {
   width?: number;
@@ -1996,7 +1997,8 @@ export const BackArrowIcon: React.FC<BackArrowIconProps> = ({
     .replace(/{{WIDTH}}/g, width.toString())
     .replace(/{{HEIGHT}}/g, height.toString())
     .replace(/{{COLOR}}/g, color);
-  return <SvgXml xml={svgXml} />;
+  // Points right in Arabic (RTL), where the back button sits on the right
+  return <SvgXml xml={svgXml} style={rtlMirror()} />;
 };
 
 // Chevron Up Icon SVG

@@ -13,6 +13,7 @@ import {
   moderateWidthScale,
   widthScale,
 } from "@/src/theme/dimensions";
+import { rtlMirror } from "@/src/constant/rtl";
 
 /**
  * Header for the step-by-step reel flows (Create a Reel, AI auto reel,
@@ -167,6 +168,7 @@ export default function FlowHeader({
                 name={backIcon === "close" ? "close" : "chevron-left"}
                 size={moderateWidthScale(backIcon === "close" ? 26 : 32)}
                 color={theme.darkGreen}
+                style={backIcon === "close" ? undefined : rtlMirror()}
               />
             </TouchableOpacity>
           </View>

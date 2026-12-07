@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { IMAGES } from "@/src/constant/images";
+import { rtlMirror } from "@/src/constant/rtl";
 
 type StackHeaderProps = {
   title: string;
@@ -130,6 +131,7 @@ export default function StackHeader({
       >
         <MaterialIcons
           name="keyboard-backspace"
+          style={rtlMirror()}
           size={iconScale(24)}
           color={theme.white}
         />

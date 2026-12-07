@@ -10,6 +10,7 @@ import {
   widthScale,
   iconScale,
 } from "@/src/theme/dimensions";
+import { rtlMirror } from "@/src/constant/rtl";
 
 interface CompleteProfileHeaderProps {
   currentStep: number;
@@ -91,6 +92,7 @@ export default function CompleteProfileHeader({
           >
             <Feather
               name="arrow-left"
+              style={rtlMirror()}
               size={iconScale(22)}
               color={(colors as Theme).darkGreen}
             />

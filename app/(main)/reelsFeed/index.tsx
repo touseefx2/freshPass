@@ -121,6 +121,7 @@ import { ApiService } from "@/src/services/api";
 import { businessEndpoints, userEndpoints } from "@/src/services/endpoints";
 import { setUserDetails } from "@/src/state/slices/userSlice";
 import { createShareLink } from "@/src/services/shareLinkService";
+import { rtlMirror } from "@/src/constant/rtl";
 
 const { width: SCREEN_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get("window");
 
@@ -1723,6 +1724,7 @@ function ReelFeedItemBase({
         >
           <MaterialIcons
             name="arrow-back"
+            style={rtlMirror()}
             size={moderateWidthScale(20)}
             color={theme.white}
           />
@@ -4153,6 +4155,7 @@ export default function ReelsFeedScreen() {
         >
           <MaterialIcons
             name="arrow-back"
+            style={rtlMirror()}
             size={moderateWidthScale(22)}
             color={theme.white}
           />

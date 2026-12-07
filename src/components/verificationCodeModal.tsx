@@ -37,6 +37,7 @@ import { validateEmail } from "@/src/services/validationService";
 import RetryButton from "@/src/components/retryButton";
 import NotificationBanner from "@/src/components/notificationBanner";
 import { useTranslation } from "react-i18next";
+import { rtlMirror } from "@/src/constant/rtl";
 
 // Seconds before "Didn't get a code?" can send another code
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -637,6 +638,7 @@ export default function VerificationCodeModal({
               >
                 <Feather
                   name="arrow-left"
+                  style={rtlMirror()}
                   size={iconScale(22)}
                   color={theme.darkGreen}
                 />

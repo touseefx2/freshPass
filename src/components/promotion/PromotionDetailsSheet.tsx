@@ -20,6 +20,7 @@ import type { Promotion } from "@/src/types/promotion";
 import { fetchPublicPromotion } from "@/src/services/promotionService";
 import { savingsHeadline } from "@/src/utils/promotionDisplay";
 import PromotionDetailsContent from "./PromotionDetailsContent";
+import { rtlMirror } from "@/src/constant/rtl";
 
 type Props = {
   visible: boolean;
@@ -111,6 +112,7 @@ export default function PromotionDetailsSheet({
               >
                 <MaterialIcons
                   name="arrow-back"
+                  style={rtlMirror()}
                   size={moderateWidthScale(22)}
                   color={theme.darkGreen}
                 />

@@ -77,6 +77,7 @@ import {
   getDefaultAvatarImage,
 } from "@/src/services/remoteConfigService";
 import Logger from "@/src/services/logger";
+import { rtlMirror } from "@/src/constant/rtl";
 
 const PER_PAGE = 20;
 const MAX_ATTACHMENTS = 10;
@@ -2459,6 +2460,7 @@ export default function ChatBoxScreen() {
         >
           <MaterialIcons
             name="keyboard-backspace"
+            style={rtlMirror()}
             size={moderateWidthScale(24)}
             color={theme.white}
           />

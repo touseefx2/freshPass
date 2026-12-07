@@ -19,6 +19,7 @@ import {
   moderateWidthScale,
   widthScale,
 } from "@/src/theme/dimensions";
+import { rtlMirror } from "@/src/constant/rtl";
 
 const SEEK_BAR_CLEARANCE = heightScale(22);
 
@@ -238,6 +239,7 @@ export default function ReelsFeedSkeleton({ onBack }: ReelsFeedSkeletonProps) {
         >
           <MaterialIcons
             name="arrow-back"
+            style={rtlMirror()}
             size={moderateWidthScale(22)}
             color={theme.white}
           />

@@ -90,6 +90,7 @@ import {
   VIDEO_MEDALLION_RATIO,
   createStyles,
 } from "./styles";
+import { rtlMirror } from "@/src/constant/rtl";
 
 /**
  * Create a reel → Photo Reel / AI Auto Reel land here first: every template
@@ -1855,6 +1856,7 @@ export default function TemplateGalleryScreen() {
       >
         <MaterialIcons
           name="keyboard-backspace"
+          style={rtlMirror()}
           size={iconScale(24)}
           color={theme.white}
         />
