@@ -170,6 +170,8 @@ export default function FullImageModal() {
             uri={item}
             style={imageStyle}
             resizeMode="contain"
+            // No fade: an interrupted one can leave the photo invisible (Android)
+            transition={0}
             iconSize={48}
             iconColor="#999"
           />
@@ -233,6 +235,9 @@ export default function FullImageModal() {
               horizontal
               pagingEnabled
               scrollEnabled={!zoomed}
+              // Android default (true) detaches side pages while their photo is
+              // still loading; swiping right after opening then showed them black.
+              removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={onMomentumScrollEnd}
               getItemLayout={(_, index) => ({
