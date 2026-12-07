@@ -50,13 +50,20 @@ export default function LanguageMenuButton({
 
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  // Separate from `anchor`: the menu fades out after closing, and clearing the
+  // position at the same time jumped it to the top-left corner (iOS blink)
+  const [visible, setVisible] = useState(false);
 
   const open = () => {
-    buttonRef.current?.measureInWindow((x, y, width, height) =>
-      setAnchor({ x, y, width, height }),
-    );
+    // measure (page coordinates), not measureInWindow: on Android the latter
+    // leaves out the status bar while the modal starts under it, so the menu
+    // opened on top of the icon
+    buttonRef.current?.measure((_x, _y, width, height, pageX, pageY) => {
+      setAnchor({ x: pageX, y: pageY, width, height });
+      setVisible(true);
+    });
   };
-  const close = () => setAnchor(null);
+  const close = () => setVisible(false);
 
   const pick = (code: string) => {
     close();
@@ -65,7 +72,7 @@ export default function LanguageMenuButton({
 
   // Menu opens under the icon and stays inside the screen. The icon sits at
   // the screen edge (right in English, left in Arabic), so the menu grows
-  // inward from it. measureInWindow is physical, but `left` means the start
+  // inward from it. page x is physical, but `left` means the start
   // side in Arabic, so convert back.
   const rtl = I18nManager.isRTL;
   const gutter = moderateWidthScale(12);
@@ -101,7 +108,7 @@ export default function LanguageMenuButton({
       </TouchableOpacity>
 
       <Modal
-        visible={anchor != null}
+        visible={visible && anchor != null}
         transparent
         animationType="fade"
         onRequestClose={close}
