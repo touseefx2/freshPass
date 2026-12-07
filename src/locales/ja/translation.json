@@ -7944,5 +7944,11 @@
   "freshyComingSoonText": "プロ向けのFreshyチュートリアル動画を準備中です。",
   "pickerPreparing": "少々お待ちください…",
   "photoPickerStuckTitle": "写真を開けません",
-  "photoPickerStuckMessage": "写真の選択画面が反応していません。FreshPass を完全に終了してから、もう一度開いてください。"
+  "photoPickerStuckMessage": "写真の選択画面が反応していません。FreshPass を完全に終了してから、もう一度開いてください。",
+  "findJobsBannerTitle": "次のチャンスはここから",
+  "findJobsBannerSubtitle": "美容・グルーミング・ウェルネスの求人を探そう。",
+  "findJobsBannerButton": "求人を探す",
+  "findJobsComingSoonTitle": "近日公開",
+  "findJobsComingSoonMessage": "求人マーケットプレイスは近日公開予定です。お楽しみに！",
+  "givesBackTagline": "突然の困難に直面したご家族を支援しています。"
 }

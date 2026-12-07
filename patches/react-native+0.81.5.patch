@@ -12,10 +12,41 @@ index 1e95eb6..6d7c040 100644
    underlineColorAndroid = 'transparent',
    autoComplete,
 diff --git a/node_modules/react-native/Libraries/Text/Text.js b/node_modules/react-native/Libraries/Text/Text.js
-index b08b8f3..055cdaa 100644
+index b08b8f3..6fbbe90 100644
 --- a/node_modules/react-native/Libraries/Text/Text.js
 +++ b/node_modules/react-native/Libraries/Text/Text.js
-@@ -250,7 +250,7 @@ const TextImpl: component(
+@@ -19,6 +19,7 @@ import usePressability from '../Pressability/usePressability';
+ import flattenStyle from '../StyleSheet/flattenStyle';
+ import processColor from '../StyleSheet/processColor';
+ import Platform from '../Utilities/Platform';
++import I18nManager from '../ReactNative/I18nManager';
+ import TextAncestorContext from './TextAncestorContext';
+ import {NativeText, NativeVirtualText} from './TextNativeComponent';
+ import * as React from 'react';
+@@ -30,6 +31,9 @@ type TextForwardRef = React.ElementRef<
+   typeof NativeText | typeof NativeVirtualText,
+ >;
+ 
++// FreshPass: see TextImpl (Arabic text alignment on iOS)
++const RTL_DEFAULT_TEXT_ALIGN = {textAlign: 'left'};
++
+ /**
+  * Text is the fundamental component for displaying text.
+  *
+@@ -138,6 +142,12 @@ const TextImpl: component(
+ 
+   let _selectable = selectable;
+ 
++  // FreshPass: in Arabic (RTL) iOS leaves text with no textAlign on the
++  // left; "left" is flipped to the right in RTL. Explicit styles still win.
++  if (Platform.OS === 'ios' && I18nManager.isRTL) {
++    _style = [RTL_DEFAULT_TEXT_ALIGN, _style];
++  }
++
+   let processedStyle = flattenStyle<TextStyleProp>(_style);
+   if (processedStyle != null) {
+     let overrides: ?{...TextStyleInternal} = null;
+@@ -250,7 +260,7 @@ const TextImpl: component(
            accessibilityLabel: _accessibilityLabel,
            accessibilityState: _accessibilityState,
            accessible: _accessible,
@@ -24,7 +55,7 @@ index b08b8f3..055cdaa 100644
            disabled: _disabled,
            ellipsizeMode: ellipsizeMode ?? 'tail',
            nativeID: _nativeID,
-@@ -283,7 +283,7 @@ const TextImpl: component(
+@@ -283,7 +293,7 @@ const TextImpl: component(
          accessibilityLabel={_accessibilityLabel}
          accessibilityState={_accessibilityState}
          accessible={_accessible}

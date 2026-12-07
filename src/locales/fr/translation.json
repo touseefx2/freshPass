@@ -7995,5 +7995,11 @@
   "freshyComingSoonText": "Les tutoriels vidéo Freshy pour les pros arrivent bientôt.",
   "pickerPreparing": "Un instant…",
   "photoPickerStuckTitle": "Les photos ne s'ouvrent pas",
-  "photoPickerStuckMessage": "Le sélecteur de photos est bloqué. Fermez complètement FreshPass, puis rouvrez-le."
+  "photoPickerStuckMessage": "Le sélecteur de photos est bloqué. Fermez complètement FreshPass, puis rouvrez-le.",
+  "findJobsBannerTitle": "Votre prochaine opportunité commence ici",
+  "findJobsBannerSubtitle": "Découvrez des emplois en beauté, soins et bien-être.",
+  "findJobsBannerButton": "Trouver un emploi",
+  "findJobsComingSoonTitle": "Bientôt disponible",
+  "findJobsComingSoonMessage": "Le marché de l'emploi arrive bientôt. Restez à l'écoute !",
+  "givesBackTagline": "Nous soutenons les familles touchées par des difficultés soudaines."
 }

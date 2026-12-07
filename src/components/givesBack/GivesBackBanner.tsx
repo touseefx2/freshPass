@@ -79,7 +79,7 @@ type Props = {
 };
 
 export default function GivesBackBanner({ refreshKey = 0, style }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const [banner, setBanner] = useState<BannerData | null>(
     getCachedGivesBackBanner,
@@ -112,7 +112,11 @@ export default function GivesBackBanner({ refreshKey = 0, style }: Props) {
 
   if (!banner || !banner.enabled) return null;
 
-  const { goal, count, percentage, unlocked, description } = banner;
+  const { goal, count, percentage, unlocked } = banner;
+  // Admin description is English only: other languages use the app's line
+  const description = (i18n.language || "en").startsWith("en")
+    ? banner.description || t("givesBackTagline")
+    : t("givesBackTagline");
   const goalText = formatCount(goal);
   const countText = formatCount(count);
 

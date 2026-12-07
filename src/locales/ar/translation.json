@@ -8244,5 +8244,11 @@
   "freshyComingSoonText": "فيديوهات Freshy التعليمية للمحترفين قادمة قريبًا.",
   "pickerPreparing": "لحظة من فضلك…",
   "photoPickerStuckTitle": "تعذّر فتح الصور",
-  "photoPickerStuckMessage": "أداة اختيار الصور متوقفة. يُرجى إغلاق FreshPass تمامًا ثم فتحه مرة أخرى."
+  "photoPickerStuckMessage": "أداة اختيار الصور متوقفة. يُرجى إغلاق FreshPass تمامًا ثم فتحه مرة أخرى.",
+  "findJobsBannerTitle": "فرصتك القادمة تبدأ من هنا",
+  "findJobsBannerSubtitle": "اكتشف وظائف في التجميل والعناية الشخصية والعافية.",
+  "findJobsBannerButton": "ابحث عن وظائف",
+  "findJobsComingSoonTitle": "قريبًا",
+  "findJobsComingSoonMessage": "سوق الوظائف قادم قريبًا. ترقّبوا!",
+  "givesBackTagline": "ندعم العائلات التي تمر بظروف صعبة مفاجئة."
 }
