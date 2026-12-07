@@ -351,11 +351,31 @@ export default function FanProfileScreen({ username }: { username?: string }) {
       ]);
       return;
     }
-    Alert.alert(t("fanBlockConfirmTitle", { name }), t("fanBlockConfirmText"), [
+    const confirmBlock = () =>
+      Alert.alert(t("fanBlockConfirmTitle", { name }), t("fanBlockConfirmText"), [
+        { text: t("cancel"), style: "cancel" },
+        { text: t("fanBlock"), style: "destructive", onPress: () => void doBlock() },
+      ]);
+    // Report (POST /api/reports type member, id = user id) or Block
+    Alert.alert(name, undefined, [
+      {
+        text: t("fanReportMember"),
+        onPress: () =>
+          router.push({
+            pathname: "/(main)/reportProblem",
+            params: {
+              type: "member",
+              id: String(current.user_id),
+              name,
+              subtitle: current.username ? `@${current.username}` : "",
+              image: current.photo_url ?? "",
+            },
+          } as any),
+      },
+      { text: t("fanBlock"), style: "destructive", onPress: confirmBlock },
       { text: t("cancel"), style: "cancel" },
-      { text: t("fanBlock"), style: "destructive", onPress: () => void doBlock() },
     ]);
-  }, [blocked, doBlock, doUnblock, t]);
+  }, [blocked, doBlock, doUnblock, router, t]);
 
   const openReel = useCallback(
     (reel: FeedReel) => {

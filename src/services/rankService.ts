@@ -1,4 +1,3 @@
-import { LocalStorageService } from "@/src/services/storage";
 import { ApiService } from "@/src/services/api";
 import { rankEndpoints } from "@/src/services/endpoints";
 import type {
@@ -11,6 +10,7 @@ import type {
   RankApplicationStatus,
   RankData,
   RankInvitation,
+  RankLearn,
   RankProfile,
   RankValue,
 } from "@/src/types/rank";
@@ -88,7 +88,26 @@ function normalizeActivity(raw: unknown): PointsPerActivity | null {
     note: toText(r.note),
     monthly_limit: toNumOrNull(r.monthly_limit),
     used_this_month: toNumOrNull(r.used_this_month),
+    limit_unit:
+      r.limit_unit === "points" || r.limit_unit === "times"
+        ? r.limit_unit
+        : null,
   };
+}
+
+function normalizeLearn(raw: unknown): RankLearn | null {
+  const r = asRecord(raw);
+  if (!r || !Array.isArray(r.sections)) return null;
+  const sections = r.sections
+    .map((item) => {
+      const sec = asRecord(item);
+      const title = toText(sec?.title);
+      const body = toText(sec?.body);
+      return title || body ? { title: title ?? "", body: body ?? "" } : null;
+    })
+    .filter((sec): sec is { title: string; body: string } => sec != null);
+  if (sections.length === 0) return null;
+  return { title: toText(r.title), sections };
 }
 
 function normalizeRankData(raw: unknown): RankData {
@@ -121,6 +140,7 @@ function normalizeRankData(raw: unknown): RankData {
       // Turned off in admin (0 points) → no hint
       .filter((a): a is PointsPerActivity => a != null && a.points > 0),
     terms_url: toText(d.terms_url),
+    learn: normalizeLearn(d.learn),
     // Live affiliate commerce (QA Fix 07): off until the server says true
     affiliate_commerce_enabled: toBool(d.affiliate_commerce_enabled),
   };
@@ -148,6 +168,7 @@ function normalizeApplication(raw: unknown): RankApplication | null {
     reviewed_at: toText(r.reviewed_at),
     review_reason: toText(r.review_reason),
     declined_cooldown_until: toText(r.declined_cooldown_until),
+    seen_at: toText(r.seen_at),
     created_at: toText(r.created_at),
   };
 }
@@ -216,6 +237,7 @@ export async function dismissRankInvitation(id: number): Promise<void> {
 
 export type RankApplyInput = {
   rank: ApplyRank;
+  /** Required for Ambassador; optional for Affiliate (not sent when empty) */
   reason: string;
   promotion_plan?: string;
   channels?: string[];
@@ -225,11 +247,10 @@ export type RankApplyInput = {
 export async function applyForRank(
   input: RankApplyInput,
 ): Promise<RankApplication | null> {
-  const body: AnyRecord = {
-    rank: input.rank,
-    reason: input.reason.trim(),
-    terms_accepted: true,
-  };
+  const reason = input.reason.trim();
+  const body: AnyRecord = { rank: input.rank, terms_accepted: true };
+  // Affiliate: reason is optional now (the p23 form has no reason box)
+  if (input.rank !== "affiliate" || reason) body.reason = reason;
   if (input.rank === "affiliate") {
     body.promotion_plan = (input.promotion_plan ?? "").trim();
     body.channels = input.channels ?? [];
@@ -350,23 +371,16 @@ export function emitRankSignal(signal: Signal): void {
 }
 
 // ── "You're now an Ambassador" shown once per approved application ──
-// Kept on the phone (the server has no "seen" marker): rankApprovalSeen:{userId}
+// The server keeps it (`seen_at` + POST /api/rank/applications/{id}/seen).
+// Ids marked during this session are also kept in memory, so a list fetched
+// before the POST never brings the same popup back.
 
 const APPROVAL_FRESH_DAYS = 30;
-const approvalKey = (userId: number | string) => `rankApprovalSeen:${userId}`;
-
-async function readSeenApprovals(userId: number | string): Promise<number[]> {
-  try {
-    const raw = await LocalStorageService.getItem(approvalKey(userId));
-    const list = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(list) ? list.filter((n): n is number => typeof n === "number") : [];
-  } catch {
-    return [];
-  }
-}
+const seenThisSession = new Set<string>();
+const sessionKey = (userId: number | string, id: number) => `${userId}:${id}`;
 
 /**
- * Newest approval from the last 30 days, if not celebrated yet on this phone.
+ * Newest approval from the last 30 days, if not shown yet (server `seen_at`).
  * An older one is never shown once a newer one was (it is out of date).
  */
 export async function findUnseenApproval(
@@ -387,18 +401,24 @@ export async function findUnseenApproval(
         Date.parse(a.reviewed_at ?? a.created_at ?? ""),
     );
   if (fresh.length === 0) return null;
-  const seen = await readSeenApprovals(userId);
-  return seen.includes(fresh[0].id) ? null : fresh[0];
+  const newest = fresh[0];
+  if (newest.seen_at != null) return null;
+  return seenThisSession.has(sessionKey(userId, newest.id)) ? null : newest;
 }
 
+/** POST …/seen for each id (the server keeps the first date) */
 export async function markApprovalsSeen(
   userId: number | string | null | undefined,
   ids: number[],
 ): Promise<void> {
   if (userId == null || ids.length === 0) return;
-  const seen = await readSeenApprovals(userId);
-  const next = Array.from(new Set([...seen, ...ids])).slice(-20);
-  await LocalStorageService.setItem(approvalKey(userId), JSON.stringify(next)).catch(
-    () => undefined,
+  const fresh = Array.from(new Set(ids)).filter(
+    (id) => !seenThisSession.has(sessionKey(userId, id)),
+  );
+  fresh.forEach((id) => seenThisSession.add(sessionKey(userId, id)));
+  await Promise.all(
+    fresh.map((id) =>
+      ApiService.post(rankEndpoints.applicationSeen(id)).catch(() => undefined),
+    ),
   );
 }

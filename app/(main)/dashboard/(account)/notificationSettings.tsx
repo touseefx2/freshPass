@@ -295,6 +295,15 @@ export default function NotificationSettingsScreen() {
     { key: "biz_low_stock", title: t("prefBizLowStock") },
     { key: "biz_job_applications", title: t("prefBizJobApplications") },
     { key: "biz_reel_likes", title: t("prefBizReelLikes") },
+    // Ambassador & Affiliate program (pros): requests/commissions + challenge
+    { key: "affiliate_updates", title: t("prefAffiliateUpdatesPro") },
+    { key: "challenge_updates", title: t("prefChallengeUpdates") },
+  ];
+
+  // Ambassador & Affiliate program (members)
+  const programPrefs: { key: BoolPrefKey; title: string }[] = [
+    { key: "rank_updates", title: t("prefRankUpdates") },
+    { key: "affiliate_updates", title: t("prefAffiliateUpdates") },
   ];
 
   const renderToggleRows = (rows: { key: BoolPrefKey; title: string }[]) =>
@@ -480,7 +489,12 @@ export default function NotificationSettingsScreen() {
                   theme.darkGreen,
                   renderToggleRows(bizPrefs),
                 )
-              : null}
+              : renderSection(
+                  t("prefSectionProgram"),
+                  "workspace-premium",
+                  theme.goldTextDark,
+                  renderToggleRows(programPrefs),
+                )}
 
             {phoneSettingsCard}
           </>

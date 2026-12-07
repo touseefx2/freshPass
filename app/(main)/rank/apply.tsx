@@ -121,7 +121,7 @@ export default function RankApplyScreen() {
 
   const validate = (): FieldErrors => {
     const next: FieldErrors = {};
-    // Affiliate (p23) has no "about you" box: the plan doubles as the reason
+    // Affiliate (p23) has no "about you" box (reason optional on the server)
     if (!isAffiliate && !reason.trim()) next.reason = t("rankApplyReasonRequired");
     if (isAffiliate && !plan.trim()) next.promotion_plan = t("rankApplyPlanRequired");
     if (isAffiliate && channels.length === 0) next.channels = t("rankApplyChannelsRequired");
@@ -144,8 +144,8 @@ export default function RankApplyScreen() {
     try {
       await applyForRank({
         rank,
-        // The server requires a reason for both ranks (asked to relax it)
-        reason: isAffiliate ? plan.trim().slice(0, RANK_REASON_MAX) : reason,
+        // Affiliate (p23) has no reason box; the server takes it as optional
+        reason: isAffiliate ? "" : reason,
         promotion_plan: isAffiliate ? plan : undefined,
         channels: isAffiliate ? channels : undefined,
       });
@@ -179,6 +179,8 @@ export default function RankApplyScreen() {
 
   const targetName = rankName(rank);
   const termsUrl = getCachedRank()?.terms_url || GENERAL_TERMS_URL;
+  // "Learn About the Program" (p24): only when the server sends the text
+  const hasLearn = getCachedRank()?.learn != null;
   const firstName = (name ?? "").trim().split(/\s+/)[0] ?? "";
 
   if (submitted) {
@@ -295,6 +297,14 @@ export default function RankApplyScreen() {
                 else router.replace("/(main)/rank" as any);
               }}
             />
+            {hasLearn ? (
+              <FlowButton
+                variant="outline"
+                label={t("rankLearnAboutProgram")}
+                icon="info-outline"
+                onPress={() => router.push("/(main)/rank/learn" as any)}
+              />
+            ) : null}
             <FlowButton
               variant="outline"
               label={t("goToHome")}

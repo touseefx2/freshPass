@@ -59,12 +59,6 @@ function formatShareDate(iso: string | null): string | null {
     : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function serviceNameOf(item: SharedReel): string | null {
-  const service = (item as unknown as { service?: { name?: unknown } | null }).service;
-  const name = service?.name;
-  return typeof name === "string" && name.trim() ? name.trim() : null;
-}
-
 type ActionTone = "danger" | "outline" | "primary";
 
 function SmallAction({
@@ -311,8 +305,8 @@ export default function SubmissionCard({
   const username = item.member?.username ?? null;
   const sentAgo = formatShareTime(item.sent_at);
   const expiresDate = isPending ? formatShareDate(item.expires_at) : null;
-  // Sent once the server adds it (asked 12-05): { service: { name } }
-  const serviceName = serviceNameOf(item);
+  // Last completed visit's service (or the one picked when posting)
+  const serviceName = item.service?.name ?? null;
 
   const openMember = () => {
     if (!username) return;

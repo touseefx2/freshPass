@@ -18,6 +18,12 @@ export type NotificationPreferences = {
   biz_orders: boolean;
   biz_low_stock: boolean;
   biz_job_applications: boolean;
+  /** Rank news (type `rank`): phone alert only, the list entry stays */
+  rank_updates: boolean;
+  /** Affiliate requests, commissions, payouts (type `affiliate`) */
+  affiliate_updates: boolean;
+  /** Weekly Challenge (type `challenge`), pros */
+  challenge_updates: boolean;
 };
 
 export type NotificationPreferencesUpdate = Partial<NotificationPreferences>;
@@ -45,6 +51,9 @@ const DEFAULTS: NotificationPreferences = {
   biz_orders: true,
   biz_low_stock: true,
   biz_job_applications: true,
+  rank_updates: true,
+  affiliate_updates: true,
+  challenge_updates: true,
 };
 
 function normalize(
@@ -74,6 +83,9 @@ function normalize(
     biz_low_stock: raw?.biz_low_stock ?? DEFAULTS.biz_low_stock,
     biz_job_applications:
       raw?.biz_job_applications ?? DEFAULTS.biz_job_applications,
+    rank_updates: raw?.rank_updates ?? DEFAULTS.rank_updates,
+    affiliate_updates: raw?.affiliate_updates ?? DEFAULTS.affiliate_updates,
+    challenge_updates: raw?.challenge_updates ?? DEFAULTS.challenge_updates,
   };
 }
 

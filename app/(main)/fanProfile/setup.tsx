@@ -42,6 +42,7 @@ import {
   useGridTileWidth,
 } from "@/src/components/ambassador/fanParts";
 import {
+  checkUsernameAvailable,
   fetchFanReels,
   fetchMyFanProfile,
   updateMyFanProfile,
@@ -166,7 +167,46 @@ export default function FanProfileSetupScreen() {
         ? t("fanUsernameChars")
         : null;
   const needsConsent = isPublic && !consent;
-  const canSave = !!profile && !localUsernameError && !needsConsent && !saving;
+
+  // Live availability (GET /api/fan-profile/username-available), checked a
+  // moment after typing stops. The member's own name counts as available.
+  const [availability, setAvailability] = useState<
+    "idle" | "checking" | "available" | "taken"
+  >("idle");
+  const savedUsername = profile?.username ?? "";
+  useEffect(() => {
+    if (
+      !profile ||
+      localUsernameError ||
+      trimmedUsername.toLowerCase() === savedUsername.toLowerCase()
+    ) {
+      setAvailability("idle");
+      return;
+    }
+    let active = true;
+    setAvailability("checking");
+    const timer = setTimeout(() => {
+      checkUsernameAvailable(trimmedUsername)
+        .then((available) => {
+          if (active) setAvailability(available ? "available" : "taken");
+        })
+        .catch((err) => {
+          if (!active) return;
+          // Badly formed (422): show the server's rule; other errors: no hint
+          const message = getApiFieldError(err, "username");
+          setAvailability("idle");
+          if (message) setUsernameError(message);
+        });
+    }, 500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [profile, localUsernameError, trimmedUsername, savedUsername]);
+  const usernameTaken = availability === "taken";
+
+  const canSave =
+    !!profile && !localUsernameError && !usernameTaken && !needsConsent && !saving;
 
   const handlePhoto = async (uri: string) => {
     setPickerVisible(false);
@@ -197,6 +237,10 @@ export default function FanProfileSetupScreen() {
     if (savingRef.current) return;
     if (localUsernameError) {
       showUsernameError(localUsernameError);
+      return;
+    }
+    if (usernameTaken) {
+      showUsernameError(t("fanUsernameTaken"));
       return;
     }
     if (needsConsent) {
@@ -274,9 +318,12 @@ export default function FanProfileSetupScreen() {
     !!trimmedUsername &&
     !localUsernameError &&
     !usernameError &&
-    trimmedUsername.toLowerCase() === profile.username.toLowerCase();
+    (availability === "available" ||
+      trimmedUsername.toLowerCase() === profile.username.toLowerCase());
   const shownUsernameError =
-    usernameError || (trimmedUsername ? localUsernameError : null);
+    usernameError ||
+    (trimmedUsername ? localUsernameError : null) ||
+    (usernameTaken ? t("fanUsernameTaken") : null);
   const reelsCount = profile.reels_count ?? previewReels.length;
   const saveLabel = isSetup
     ? t("fanCreatePublic")
@@ -360,7 +407,9 @@ export default function FanProfileSetupScreen() {
             autoCorrect={false}
             textContentType="username"
             right={
-              usernameConfirmed ? (
+              availability === "checking" ? (
+                <ActivityIndicator size="small" color={theme.lightGreen5} />
+              ) : usernameConfirmed ? (
                 <MaterialCommunityIcons
                   name="check"
                   size={iconScale(22)}

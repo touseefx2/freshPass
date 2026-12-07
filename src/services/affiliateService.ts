@@ -32,6 +32,11 @@ import type {
   ApplyAffiliateBody,
   BusinessAffiliateApplicationsPage,
   BusinessAffiliateApplicationsParams,
+  BusinessAffiliateSale,
+  BusinessAffiliateSales,
+  BusinessAffiliateSalesPeriod,
+  BusinessAffiliateSalesProduct,
+  BusinessTopAffiliate,
   ProductAffiliateSettings,
   UpdateProductAffiliateBody,
 } from "@/src/types/affiliateProgram";
@@ -722,4 +727,110 @@ export function emitAffiliateSignal(
       // a broken listener must never break the caller
     }
   });
+}
+
+// ── Pro: Affiliate Sales & Commissions (QA guide Part 4 §3) ──
+
+function normalizeSalesProduct(raw: unknown): BusinessAffiliateSalesProduct | null {
+  const r = asRecord(raw);
+  if (!r) return null;
+  return {
+    id: toNumOrNull(r.id),
+    name: toText(r.name) ?? "",
+    image_url: toText(r.image_url),
+    orders: toNum(r.orders),
+    revenue: toNum(r.revenue),
+    commission: toNum(r.commission),
+  };
+}
+
+function normalizeTopAffiliate(raw: unknown): BusinessTopAffiliate | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  return {
+    id: toNum(r.id),
+    name: toText(r.name) ?? "",
+    username: toText(r.username),
+    photo_url: toText(r.photo_url),
+    orders: toNum(r.orders),
+    revenue: toNum(r.revenue),
+    commission: toNum(r.commission),
+  };
+}
+
+function normalizeSale(raw: unknown): BusinessAffiliateSale | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  const product = asRecord(r.product);
+  const affiliate = asRecord(r.affiliate);
+  return {
+    id: toNum(r.id),
+    order_id: toNumOrNull(r.order_id),
+    sold_at: toText(r.sold_at),
+    product:
+      product && product.id != null
+        ? {
+            id: toNum(product.id),
+            name: toText(product.name) ?? "",
+            image_url: toText(product.image_url),
+          }
+        : null,
+    affiliate:
+      affiliate && affiliate.id != null
+        ? {
+            id: toNum(affiliate.id),
+            name: toText(affiliate.name) ?? "",
+            username: toText(affiliate.username),
+          }
+        : null,
+    sale_amount: toNum(r.sale_amount),
+    refunded_amount: toNum(r.refunded_amount),
+    commission_rate: toNum(r.commission_rate),
+    commission_amount: toNum(r.commission_amount),
+    platform_fee: toNum(r.platform_fee),
+    seller_net: toNum(r.seller_net),
+    status: toText(r.status) ?? "",
+    status_label: toText(r.status_label) ?? toText(r.status) ?? "",
+  };
+}
+
+const listOf = <T>(raw: unknown, fn: (item: unknown) => T | null): T[] =>
+  Array.isArray(raw) ? raw.map(fn).filter((x): x is T => x != null) : [];
+
+/**
+ * GET /api/business/affiliates/sales (owner, business mode). 403
+ * `affiliate_commerce_disabled` while the admin switch is off.
+ */
+export async function fetchBusinessAffiliateSales(
+  params: { period?: BusinessAffiliateSalesPeriod; page?: number; perPage?: number } = {},
+): Promise<BusinessAffiliateSales> {
+  const page = params.page ?? 1;
+  const response = await ApiService.get<Envelope<unknown>>(
+    businessAffiliateEndpoints.sales({
+      period: params.period === "this_month" ? "this_month" : null,
+      page,
+      perPage: params.perPage ?? 20,
+    }),
+  );
+  ensureSuccess(response);
+  const d = readData(response);
+  const summary = asRecord(d.summary) ?? {};
+  const sales = listOf(d.sales, normalizeSale);
+  return {
+    currency: (toText(d.currency) ?? "USD").toUpperCase(),
+    summary: {
+      orders: toNum(summary.orders),
+      revenue: toNum(summary.revenue),
+      commissions: toNum(summary.commissions),
+      commissions_due: toNum(summary.commissions_due),
+      commissions_paid: toNum(summary.commissions_paid),
+      platform_fees: toNum(summary.platform_fees),
+      seller_net: toNum(summary.seller_net),
+    },
+    next_payout_at: toText(d.next_payout_at),
+    products: listOf(d.products, normalizeSalesProduct),
+    top_affiliates: listOf(d.top_affiliates, normalizeTopAffiliate),
+    sales,
+    pagination: readPagination(d, page, sales.length),
+  };
 }

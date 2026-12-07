@@ -26,6 +26,7 @@ import {
   type ManagementTileKey,
 } from "@/src/components/BusinessManagementGrid";
 import FreshyForProsCard from "@/src/components/FreshyForProsCard";
+import { useAffiliateCommerceEnabled } from "@/src/hooks/useAffiliateCommerceEnabled";
 import Logger from "@/src/services/logger";
 import { resolveApiImageUrl } from "@/src/utils/media";
 import { isSoloSubscription } from "@/src/state/slices/userSlice";
@@ -195,6 +196,8 @@ export default function SoloProfileView({
 }) {
   const isStaff = variant === "staff";
   const router = useRouter();
+  // Affiliate tools only while the admin switch is on (QA guide Part 1)
+  const affiliateCommerceOn = useAffiliateCommerceEnabled();
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -310,14 +313,25 @@ export default function SoloProfileView({
       key: "weeklyChallenge",
       onPress: () => router.push("/(main)/challenges/pro" as any),
     },
-    {
-      // Affiliates promoting this pro's products; owners only (not in staffTiles)
-      key: "affiliateApplications",
-      onPress: () =>
-        router.push(
-          "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateApplications" as any,
-        ),
-    },
+    // Affiliates promoting this pro's products; owners only (not in staffTiles)
+    ...(affiliateCommerceOn
+      ? [
+          {
+            key: "affiliateApplications" as const,
+            onPress: () =>
+              router.push(
+                "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateApplications" as any,
+              ),
+          },
+          {
+            key: "affiliateSales" as const,
+            onPress: () =>
+              router.push(
+                "/(main)/dashboard/(account)/(businessProfileSettings)/affiliateSales" as any,
+              ),
+          },
+        ]
+      : []),
     soloTile("mediaLibrary"),
     soloTile("aiTools"),
   ];

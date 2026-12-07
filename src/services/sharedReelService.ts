@@ -55,6 +55,8 @@ export function normalizeSharedReel(raw: unknown): SharedReel | null {
   const member = asRecord(r.member);
   const business = asRecord(r.business);
   const playback = toText(video.playback_url) ?? toText(video.url);
+  const service = asRecord(r.service);
+  const serviceName = toText(service?.name);
   return {
     id: toNum(r.id),
     status,
@@ -88,6 +90,11 @@ export function normalizeSharedReel(raw: unknown): SharedReel | null {
           }
         : null,
     reel_id: toNumOrNull(r.reel_id),
+    service:
+      service && service.id != null && serviceName
+        ? { id: toNum(service.id), name: serviceName.trim() }
+        : null,
+    is_first_feature: toBool(r.is_first_feature),
   };
 }
 

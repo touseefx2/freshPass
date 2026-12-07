@@ -1086,10 +1086,17 @@ function EarnRow({
   const used = activity.used_this_month;
   const usage =
     limit != null && limit > 0 && used != null
-      ? t("rankUsedThisMonth", {
+      ? t(
+          activity.limit_unit === "points"
+            ? "rankUsedThisMonthPoints"
+            : activity.limit_unit === "times"
+              ? "rankUsedThisMonthTimes"
+              : "rankUsedThisMonth",
+          {
           used: formatPoints(Math.min(used, limit)),
           limit: formatPoints(limit),
-        })
+          },
+        )
       : null;
   return (
     <View

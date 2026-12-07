@@ -1547,6 +1547,8 @@ export const rankEndpoints = {
     `/api/rank/invitations/${id}/dismiss`,
   apply: `/api/rank/apply`,
   applications: `/api/rank/applications`,
+  applicationSeen: (id: number | string) =>
+    `/api/rank/applications/${id}/seen`,
   points: (page = 1, perPage = 20) =>
     `/api/rank/points?page=${page}&per_page=${perPage}`,
 };
@@ -1569,6 +1571,8 @@ export const fanProfileEndpoints = {
   following: (page = 1, perPage = 20) =>
     `/api/fan-profile/following?page=${page}&per_page=${perPage}`,
   blocked: `/api/fan-profile/blocked`,
+  usernameAvailable: (username: string) =>
+    `/api/fan-profile/username-available?username=${encodeURIComponent(username)}`,
 };
 
 /** Trackable share links for a reel, business or product (Phase 5 Part A). */
@@ -1699,6 +1703,16 @@ export const businessAffiliateEndpoints = {
   /** Optional { reason } (max 255) */
   revoke: (id: number | string) =>
     `/api/business/affiliates/applications/${id}/revoke`,
+  /** Seller summary (QA guide Part 4 §3); no period = all time */
+  sales: (
+    params: { period?: "this_month" | null; page?: number; perPage?: number } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (params.period) q.append("period", params.period);
+    q.append("page", String(params.page ?? 1));
+    q.append("per_page", String(params.perPage ?? 20));
+    return `/api/business/affiliates/sales?${q.toString()}`;
+  },
 };
 
 /** Reels posted by Ambassadors / Affiliates (Phase 9 §7). */

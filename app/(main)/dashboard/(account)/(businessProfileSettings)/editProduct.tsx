@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
+import { useAffiliateCommerceEnabled } from "@/src/hooks/useAffiliateCommerceEnabled";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import { moderateHeightScale, moderateWidthScale } from "@/src/theme/dimensions";
@@ -70,7 +71,9 @@ export default function EditProductScreen() {
     [dispatch, product, router, submitting, showBanner, t],
   );
 
-  // Affiliate settings live on their own screen (saved separately)
+  // Affiliate settings live on their own screen (saved separately); hidden
+  // while the admin affiliate switch is off
+  const affiliateCommerceOn = useAffiliateCommerceEnabled();
   const productId = product?.id;
   const openAffiliateSettings = useCallback(() => {
     if (productId == null) return;
@@ -113,7 +116,7 @@ export default function EditProductScreen() {
       submitting={submitting}
       serverError={serverError}
       onSubmit={handleSubmit}
-      onAffiliateSettings={openAffiliateSettings}
+      onAffiliateSettings={affiliateCommerceOn ? openAffiliateSettings : undefined}
     />
   );
 }

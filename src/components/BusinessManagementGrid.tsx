@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { useBusinessOrdersCount } from "@/src/hooks/useBusinessOrdersCount";
 import { useHiringPlanGate } from "@/src/hooks/useHiringPlanGate";
+import { useAffiliateCommerceEnabled } from "@/src/hooks/useAffiliateCommerceEnabled";
 import { markGoldTapped } from "@/src/state/slices/generalSlice";
 import { canShowStaffManagement } from "@/src/state/slices/userSlice";
 import { Theme } from "@/src/theme/colors";
@@ -47,6 +48,7 @@ const TILE_META = {
   customerSubmissions: { titleKey: "srCustomerSubmissions", icon: "video-camera-front", family: "material", variant: "accent" },
   weeklyChallenge: { titleKey: "wcWeeklyChallenge", icon: "emoji-events", family: "material", variant: "dark" },
   affiliateApplications: { titleKey: "afpAffiliateApplications", icon: "loyalty", family: "material", variant: "accent" },
+  affiliateSales: { titleKey: "afpSalesTile", icon: "point-of-sale", family: "material", variant: "dark" },
   mediaLibrary: { titleKey: "mediaLibrary", icon: "video-library", family: "material", variant: "dark" },
   aiTools: { titleKey: "aiTools", icon: "smart-toy", family: "material", variant: "dark" },
   publicProfile: { titleKey: "viewBusinessProfile", icon: "visibility", family: "material", variant: "cream" },
@@ -298,6 +300,8 @@ export default function BusinessManagementGrid({
   horizontalPadding: number;
 }) {
   const router = useRouter();
+  // Affiliate tools only while the admin switch is on (QA guide Part 1)
+  const affiliateCommerceOn = useAffiliateCommerceEnabled();
   const businessStatus = useAppSelector((s) => s.user.businessStatus);
   const userBusinessId = useAppSelector((s) => s.user.business_id);
   const { ensureCanHire, planModals } = useHiringPlanGate();
@@ -353,10 +357,18 @@ export default function BusinessManagementGrid({
       onPress: () => router.push("/(main)/challenges/pro" as any),
     },
     // Affiliates promoting this pro's products (owners only: never shown to staff)
-    {
-      key: "affiliateApplications",
-      onPress: () => open("affiliateApplications"),
-    },
+    ...(affiliateCommerceOn
+      ? [
+          {
+            key: "affiliateApplications" as const,
+            onPress: () => open("affiliateApplications"),
+          },
+          {
+            key: "affiliateSales" as const,
+            onPress: () => open("affiliateSales"),
+          },
+        ]
+      : []),
     {
       key: "mediaLibrary",
       onPress: () => router.push("/(main)/aiTools/toolList" as any),

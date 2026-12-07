@@ -40,6 +40,10 @@ export type SharedReel = {
   business: SharedReelBusiness | null;
   /** Set once accepted; open with the existing reel endpoints */
   reel_id: number | null;
+  /** Last completed visit's service, or the one the pro picked when posting */
+  service: { id: number; name: string } | null;
+  /** The member's first video a pro posted ("set up public profile" offer) */
+  is_first_feature: boolean;
 };
 
 export type SharedReelPageMeta = {

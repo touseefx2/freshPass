@@ -155,6 +155,17 @@ export async function fetchFanReels(
   };
 }
 
+/**
+ * GET /api/fan-profile/username-available. The member's own name counts as
+ * available. A badly formed name is a 422 on `username` (thrown).
+ */
+export async function checkUsernameAvailable(username: string): Promise<boolean> {
+  const response = await ApiService.get<Envelope<unknown>>(
+    fanProfileEndpoints.usernameAvailable(username),
+  );
+  return asRecord(response?.data)?.available === true;
+}
+
 export async function followMember(userId: number): Promise<void> {
   await ApiService.post(fanProfileEndpoints.follow(userId));
 }

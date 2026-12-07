@@ -40,6 +40,13 @@ export type PointsPerActivity = {
   /** Monthly cap and how much of it this member used (QA Fix 03), when sent */
   monthly_limit: number | null;
   used_this_month: number | null;
+  /** "times" (1/2 visits) or "points" (12/40 points); null = no cap */
+  limit_unit: "times" | "points" | null;
+};
+
+export type RankLearn = {
+  title: string | null;
+  sections: { title: string; body: string }[];
 };
 
 export type RankInvitation = {
@@ -58,6 +65,8 @@ export type RankData = {
   points_per_activity: PointsPerActivity[];
   /** Program Terms & Conditions page, when the server sends one (asked 12-06) */
   terms_url: string | null;
+  /** "Learn About the Program" text, sections in order (null = not sent) */
+  learn: RankLearn | null;
   /**
    * Live affiliate commerce (products, links, commissions, payouts). Off by
    * default: the client's p26 "Product Promotion – Coming Soon" shows until
@@ -80,6 +89,8 @@ export type RankApplication = {
   reviewed_at: string | null;
   review_reason: string | null;
   declined_cooldown_until: string | null;
+  /** Decision popup shown (POST …/seen); null = not shown yet */
+  seen_at: string | null;
   created_at: string | null;
 };
 

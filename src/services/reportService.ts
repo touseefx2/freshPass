@@ -3,7 +3,7 @@ import { reportsEndpoints } from "@/src/services/endpoints";
 import type { ReportReason } from "@/src/types/reels";
 
 /** What a customer can report from a profile (reels / comments use reelsService). */
-export type ReportTargetType = "business" | "staff";
+export type ReportTargetType = "business" | "staff" | "member";
 
 /** A photo or PDF on the report form. */
 export type ReportAttachment = {
@@ -16,7 +16,7 @@ export type ReportAttachment = {
 
 export type ReportForm = {
   type: ReportTargetType;
-  /** Business id, or the staff row's id (not its user_id) */
+  /** Business id, the staff row's id (not its user_id), or a member's user id */
   id: string | number;
   reason: string;
   note: string;

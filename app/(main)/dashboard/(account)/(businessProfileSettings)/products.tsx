@@ -23,6 +23,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
+import { useAffiliateCommerceEnabled } from "@/src/hooks/useAffiliateCommerceEnabled";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import {
@@ -682,9 +683,13 @@ export default function ProductsInventoryScreen() {
       params: { id: item.id },
     });
 
-  // Only products listed in the Marketplace can be promoted by affiliates
+  // Only products listed in the Marketplace can be promoted by affiliates,
+  // and only while the admin affiliate switch is on
+  const affiliateCommerceOn = useAffiliateCommerceEnabled();
   const canPromote = (item: ShopProduct) =>
-    item.showInMarketplace === true && item.published === true;
+    affiliateCommerceOn &&
+    item.showInMarketplace === true &&
+    item.published === true;
 
   const openAffiliate = (item: ShopProduct) =>
     router.push({

@@ -93,13 +93,15 @@ export default function AcceptSubmissionSheet({
 
   // Fresh form for each video
   const submissionId = submission?.id ?? null;
+  // Starts on the member's last visit service (the pro can change it)
+  const presetServiceId = submission?.service?.id ?? null;
   useEffect(() => {
     if (!visible) return;
     setCaption("");
     setErrors(NO_ERRORS);
     setFormError(null);
-    setServiceId(null);
-  }, [visible, submissionId, setServiceId]);
+    setServiceId(presetServiceId);
+  }, [visible, submissionId, presetServiceId, setServiceId]);
 
   const memberName =
     submission?.member?.name?.trim() || t("srSubMemberFallbackName");
