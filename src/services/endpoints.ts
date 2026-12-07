@@ -1713,3 +1713,9 @@ export const memberReelEndpoints = {
   /** Pros with a completed visit (backend: coming; 404 until live) */
   pros: `/api/member-reels/pros`,
 };
+
+/** Freshy how-to videos, uploaded by the admin. Not part of any reel feed. */
+export const tutorialEndpoints = {
+  list: (audience: "pros" | "customers") =>
+    `/api/tutorials?audience=${audience}`,
+};

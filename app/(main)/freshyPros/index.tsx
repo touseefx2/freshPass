@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   I18nManager,
   Platform,
   ScrollView,
@@ -18,211 +19,238 @@ import {
   moderateHeightScale,
   moderateWidthScale,
 } from "@/src/theme/dimensions";
+import EmptyState from "@/src/components/emptyState";
+import LocalVideoPreviewModal from "@/src/components/localVideoPreviewModal";
 import StackHeader from "@/src/components/StackHeader";
-import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import Logger from "@/src/services/logger";
+import { fetchTutorials, type Tutorial } from "@/src/services/tutorialService";
 
 type Icon = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type ThumbDetail = "profile" | "services" | "calendar" | "plain";
-type Lesson = {
-  key: string;
-  titleKey: string;
-  duration: string;
-  icon: Icon;
-  detail: ThumbDetail;
+type Art = { icon: Icon; detail: ThumbDetail };
+
+/** Drawn phones from the client sample, by the server's `icon` or the topic. */
+const ART: Record<string, Art> = {
+  profile: { icon: "account", detail: "profile" },
+  services: { icon: "content-cut", detail: "services" },
+  bookings: { icon: "calendar-blank-outline", detail: "calendar" },
+  reels: { icon: "play-box-outline", detail: "plain" },
+  memberships: { icon: "card-account-details-outline", detail: "plain" },
+  marketplace: { icon: "shopping-outline", detail: "plain" },
 };
-type TopicKey = "bookings" | "reels" | "memberships" | "marketplace";
+const DEFAULT_ART: Art = { icon: "school-outline", detail: "plain" };
+
+const getArt = (tutorial: Tutorial): Art =>
+  ART[tutorial.icon.toLowerCase()] ??
+  ART[tutorial.topic.toLowerCase()] ??
+  DEFAULT_ART;
+
+/** Sample chips, in the sample's order. Other topics follow as typed. */
+const TOPIC_LABELS: Record<string, string> = {
+  bookings: "freshyTopicBookings",
+  reels: "freshyTopicReels",
+  memberships: "freshyTopicMemberships",
+  marketplace: "freshyTopicMarketplace",
+};
+const TOPIC_ORDER = Object.keys(TOPIC_LABELS);
+
+/** Sample topics first, then new ones, then "no topic" last. */
+const topicRank = (topic: string): number => {
+  if (!topic) return TOPIC_ORDER.length + 1;
+  const index = TOPIC_ORDER.indexOf(topic.toLowerCase());
+  return index < 0 ? TOPIC_ORDER.length : index;
+};
+
+function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 /**
- * Freshy for Pros (client sample, Dec 6): tutorial lessons for pros. The
- * videos are not on the server yet (Basir adds Freshy "pros" uploads), so
- * every lesson shows "Coming soon" for now. Lessons are placeholders taken
- * from the sample until the server sends the real list.
+ * Freshy for Pros (client sample, Dec 6): how-to videos for pros, uploaded by
+ * the admin. "Start here" and the topic chips both come from the server.
  */
-const START_HERE: Lesson[] = [
-  {
-    key: "profile",
-    titleKey: "freshyLessonProfile",
-    duration: "0:45",
-    icon: "account",
-    detail: "profile",
-  },
-  {
-    key: "services",
-    titleKey: "freshyLessonServices",
-    duration: "0:50",
-    icon: "content-cut",
-    detail: "services",
-  },
-];
-
-const TOPICS: { key: TopicKey; labelKey: string; lessons: Lesson[] }[] = [
-  {
-    key: "bookings",
-    labelKey: "freshyTopicBookings",
-    lessons: [
-      {
-        key: "firstBooking",
-        titleKey: "freshyLessonFirstBooking",
-        duration: "0:35",
-        icon: "calendar-blank-outline",
-        detail: "calendar",
-      },
-    ],
-  },
-  {
-    key: "reels",
-    labelKey: "freshyTopicReels",
-    lessons: [
-      {
-        key: "firstReel",
-        titleKey: "freshyLessonFirstReel",
-        duration: "0:40",
-        icon: "play-box-outline",
-        detail: "plain",
-      },
-    ],
-  },
-  {
-    key: "memberships",
-    labelKey: "freshyTopicMemberships",
-    lessons: [
-      {
-        key: "membership",
-        titleKey: "freshyLessonMembership",
-        duration: "0:45",
-        icon: "card-account-details-outline",
-        detail: "plain",
-      },
-    ],
-  },
-  {
-    key: "marketplace",
-    labelKey: "freshyTopicMarketplace",
-    lessons: [
-      {
-        key: "product",
-        titleKey: "freshyLessonProduct",
-        duration: "0:40",
-        icon: "shopping-outline",
-        detail: "plain",
-      },
-    ],
-  },
-];
-
 export default function FreshyProsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
-  const { showBanner } = useNotificationContext();
-  const [topic, setTopic] = useState<TopicKey>("bookings");
+  const [tutorials, setTutorials] = useState<Tutorial[]>([]);
+  const [status, setStatus] = useState<"loading" | "error" | "ready">(
+    "loading",
+  );
+  const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
-  const openLesson = () =>
-    showBanner(t("freshyComingSoonTitle"), t("freshyComingSoonText"), "info");
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      setTutorials(await fetchTutorials("pros"));
+      setStatus("ready");
+    } catch (error) {
+      Logger.error("Failed to load Freshy tutorials:", error);
+      setStatus("error");
+    }
+  }, []);
 
-  const topicLessons = TOPICS.find((x) => x.key === topic)?.lessons ?? [];
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const startHere = tutorials.filter((x) => x.startHere);
+  // Videos with no topic that are not in "Start here" would show nowhere, so
+  // they get an "Other" chip (last), or a plain list when there are no topics.
+  const browse = tutorials.filter((x) => x.topic || !x.startHere);
+  const topics = [...new Set(browse.map((x) => x.topic))].sort(
+    (a, b) => topicRank(a) - topicRank(b),
+  );
+  const hasTopics = topics.some(Boolean);
+  const activeTopic =
+    selectedTopic != null && topics.includes(selectedTopic)
+      ? selectedTopic
+      : topics[0];
+  const topicTutorials = browse.filter((x) => x.topic === activeTopic);
+
+  const renderCard = (tutorial: Tutorial) => (
+    <TutorialCard
+      key={tutorial.id}
+      tutorial={tutorial}
+      onPress={() => setVideoUrl(tutorial.videoUrl)}
+      theme={theme}
+      styles={styles}
+    />
+  );
 
   return (
     <View style={styles.container}>
       <StackHeader title={t("freshyForProsTitle")} />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + moderateHeightScale(28) },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.intro}>{t("freshyForProsSubtitle")}</Text>
-
-        <Text style={styles.sectionTitle} accessibilityRole="header">
-          {t("freshyStartHere")}
-        </Text>
-        <View style={styles.list}>
-          {START_HERE.map((lesson) => (
-            <LessonCard
-              key={lesson.key}
-              lesson={lesson}
-              onPress={openLesson}
-              theme={theme}
-              styles={styles}
-            />
-          ))}
+      {status === "loading" ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={theme.darkGreen} />
         </View>
-
-        <Text style={styles.sectionTitle} accessibilityRole="header">
-          {t("freshyBrowseByTopic")}
-        </Text>
+      ) : status === "error" ? (
+        <EmptyState
+          icon="wifi-off"
+          title={t("somethingWentWrong")}
+          actionTitle={t("retry")}
+          onActionPress={() => void load()}
+        />
+      ) : tutorials.length === 0 ? (
+        <EmptyState
+          icon="ondemand-video"
+          title={t("freshyComingSoonTitle")}
+          subtitle={t("freshyComingSoonText")}
+        />
+      ) : (
         <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          style={styles.chipsScroll}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + moderateHeightScale(28) },
+          ]}
+          showsVerticalScrollIndicator={false}
         >
-          {TOPICS.map((item) => {
-            const active = item.key === topic;
-            return (
-              <TouchableOpacity
-                key={item.key}
-                activeOpacity={0.8}
-                onPress={() => setTopic(item.key)}
-                style={[styles.chip, active && styles.chipActive]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+          <Text style={styles.intro}>{t("freshyForProsSubtitle")}</Text>
+
+          {startHere.length > 0 ? (
+            <>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t("freshyStartHere")}
+              </Text>
+              <View style={styles.list}>{startHere.map(renderCard)}</View>
+            </>
+          ) : null}
+
+          {hasTopics ? (
+            <>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t("freshyBrowseByTopic")}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chips}
+                style={styles.chipsScroll}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(item.labelKey)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+                {topics.map((topic) => {
+                  const active = topic === activeTopic;
+                  const labelKey = topic
+                    ? TOPIC_LABELS[topic.toLowerCase()]
+                    : "other";
+                  return (
+                    <TouchableOpacity
+                      key={topic}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedTopic(topic)}
+                      style={[styles.chip, active && styles.chipActive]}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {labelKey ? t(labelKey) : topic}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </>
+          ) : null}
+          {topicTutorials.length > 0 ? (
+            <View style={[styles.list, !hasTopics && styles.listNoTitle]}>
+              {topicTutorials.map(renderCard)}
+            </View>
+          ) : null}
         </ScrollView>
-        <View style={styles.list}>
-          {topicLessons.map((lesson) => (
-            <LessonCard
-              key={lesson.key}
-              lesson={lesson}
-              onPress={openLesson}
-              theme={theme}
-              styles={styles}
-            />
-          ))}
-        </View>
-      </ScrollView>
+      )}
+      <LocalVideoPreviewModal
+        visible={!!videoUrl}
+        uri={videoUrl}
+        onClose={() => setVideoUrl(null)}
+      />
     </View>
   );
 }
 
-function LessonCard({
-  lesson,
+function TutorialCard({
+  tutorial,
   onPress,
   theme,
   styles,
 }: {
-  lesson: Lesson;
+  tutorial: Tutorial;
   onPress: () => void;
   theme: Theme;
   styles: ReturnType<typeof createStyles>;
 }) {
-  const { t } = useTranslation();
-  const title = t(lesson.titleKey);
+  const duration =
+    tutorial.durationSeconds != null
+      ? formatDuration(tutorial.durationSeconds)
+      : null;
   return (
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={onPress}
       style={styles.card}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${lesson.duration}`}
+      accessibilityLabel={
+        duration ? `${tutorial.title}, ${duration}` : tutorial.title
+      }
     >
-      <PhoneThumb lesson={lesson} theme={theme} styles={styles} />
+      <PhoneThumb art={getArt(tutorial)} theme={theme} styles={styles} />
       <View style={styles.cardText}>
         <Text style={styles.cardTitle} numberOfLines={2}>
-          {title}
+          {tutorial.title}
         </Text>
-        <View style={styles.durationPill}>
-          <Text style={styles.durationText}>{lesson.duration}</Text>
-        </View>
+        {duration ? (
+          <View style={styles.durationPill}>
+            <Text style={styles.durationText}>{duration}</Text>
+          </View>
+        ) : null}
       </View>
       <MaterialCommunityIcons
         name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
@@ -235,23 +263,23 @@ function LessonCard({
 
 /** Sage panel with a phone outline (cut at the bottom) and a play badge. */
 function PhoneThumb({
-  lesson,
+  art,
   theme,
   styles,
 }: {
-  lesson: Lesson;
+  art: Art;
   theme: Theme;
   styles: ReturnType<typeof createStyles>;
 }) {
-  const boxed = lesson.detail === "services" || lesson.detail === "plain";
+  const boxed = art.detail === "services" || art.detail === "plain";
   return (
     <View style={styles.thumb}>
       <View style={styles.phone}>
         <View style={styles.notch} />
-        {lesson.detail === "calendar" ? (
+        {art.detail === "calendar" ? (
           <>
             <MaterialCommunityIcons
-              name={lesson.icon}
+              name={art.icon}
               size={moderateWidthScale(18)}
               color={theme.darkGreen}
               style={styles.phoneIconPlain}
@@ -277,14 +305,14 @@ function PhoneThumb({
           <>
             <View style={[styles.phoneIcon, boxed && styles.phoneIconBoxed]}>
               <MaterialCommunityIcons
-                name={lesson.icon}
+                name={art.icon}
                 size={moderateWidthScale(boxed ? 16 : 20)}
                 color={boxed ? theme.white : theme.darkGreen}
               />
             </View>
             <View style={styles.line} />
             <View style={[styles.line, styles.lineShort]} />
-            {lesson.detail === "services" ? (
+            {art.detail === "services" ? (
               <View style={styles.toggleRow}>
                 <MaterialCommunityIcons
                   name="clock-outline"
@@ -325,6 +353,11 @@ const createStyles = (theme: Theme) => {
       paddingHorizontal: moderateWidthScale(16),
       paddingTop: moderateHeightScale(14),
     },
+    center: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     intro: {
       fontSize: fontSize.size14,
       fontFamily: fonts.fontRegular,
@@ -339,6 +372,9 @@ const createStyles = (theme: Theme) => {
     },
     list: {
       gap: moderateHeightScale(12),
+    },
+    listNoTitle: {
+      marginTop: moderateHeightScale(14),
     },
     card: {
       flexDirection: "row",
