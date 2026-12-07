@@ -1123,7 +1123,8 @@ function ReelFeedItemBase({
   // Freshy reels — brand header, Like + Comment, no follow / share / save /
   // category, name opens her official profile. Every other reel is unchanged.
   const freshyLook =
-    showAsCustomer && (!!reel.is_freshy || reel.business?.is_official === true);
+    // is_freshy only: is_official is also the verified tick on normal pros
+    showAsCustomer && !!reel.is_freshy;
   const { t } = useTranslation();
   const fullUrl = resolveApiImageUrl(reel.video?.playback_url) || "";
   const posterUrl = resolveApiImageUrl(reel.video?.thumbnail_url);
@@ -1775,7 +1776,7 @@ function ReelFeedItemBase({
           />
         </TouchableOpacity>
 
-        {showFeedTabs && onFeedTabChange && onChallengesPress && !freshyLook ? (
+        {showFeedTabs && onFeedTabChange && onChallengesPress ? (
           // Tabs replace the brand so all three fit between the corner icons
           <FeedTabsBar
             feedTab={feedTab}
@@ -3908,7 +3909,7 @@ export default function ReelsFeedScreen() {
 
   const openProfile = useCallback(
     (reel: FeedReel) => {
-      if (reel.is_freshy || reel.business?.is_official === true) {
+      if (reel.is_freshy) {
         // The profile loads by business id: without one there is nothing to open
         const freshyId = reel.business?.id;
         if (freshyId == null) return;
@@ -4168,7 +4169,8 @@ export default function ReelsFeedScreen() {
   ) : null;
 
   const showFeedTabs = !isPreviewMode && !isOwnerMode;
-  // Freshy section: brand header on its reels, so no tabs while loading / empty
+  // Freshy section: brand header in place of the tabs (on its reels and while
+  // loading / empty). A Freshy reel in Following keeps the tabs to switch back.
   const showFallbackTabs = showFeedTabs && !isFreshySection(categoryId);
   // One list per tab + category, so a tab switch starts at that tab's reel
   const feedListKey = `${feedTab}-${categoryId || "all"}`;
@@ -4354,7 +4356,8 @@ export default function ReelsFeedScreen() {
                   isPreviewMode && previewStatus === "draft" && previewCanChange
                 }
                 publishing={publishing}
-                showFeedTabs={showFeedTabs}
+                // Freshy section shows the brand header instead of the tabs
+                showFeedTabs={showFallbackTabs}
                 feedTab={feedTab}
                 categoryScoped={categoryScoped}
                 styles={styles}

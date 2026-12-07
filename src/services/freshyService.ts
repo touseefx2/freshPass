@@ -96,9 +96,13 @@ const toProfileBlock = (raw: any): FreshyProfileBlock | null => {
   };
 };
 
-/** A business that must open the Freshy profile instead of businessDetail. */
+/**
+ * A business that must open the Freshy profile instead of businessDetail.
+ * Only `freshy_profile` (null for every other business) — `is_official` is
+ * also the verified badge on normal businesses, so it is not used here.
+ */
 export const isFreshyBusiness = (business: any): boolean =>
-  !!business && (business.is_official === true || !!business.freshy_profile);
+  !!business?.freshy_profile;
 
 /** GET /api/business/details?business_id= → header + freshy_profile. */
 export async function fetchFreshyProfile(

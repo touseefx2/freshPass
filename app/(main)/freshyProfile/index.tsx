@@ -91,6 +91,7 @@ function formatDate(iso: string | null, language: string): string {
 type OpenUpdate =
   | { state: "loading" }
   | { state: "gone" }
+  | { state: "error"; id: number }
   | { state: "ready"; update: FreshyUpdate };
 
 /**
@@ -300,7 +301,11 @@ export default function FreshyProfileScreen() {
       }
     } catch (error: any) {
       Logger.error("Failed to load Freshy update:", error);
-      if (openRequestRef.current === request) setOpenUpdate({ state: "gone" });
+      if (openRequestRef.current !== request) return;
+      // Only 404 means hidden / deleted; offline or 500 can be retried
+      setOpenUpdate(
+        error?.status === 404 ? { state: "gone" } : { state: "error", id },
+      );
     }
   }, []);
 
@@ -813,6 +818,17 @@ export default function FreshyProfileScreen() {
                   color={theme.freshyBody}
                 />
                 <Text style={styles.modalGone}>{t("freshyUpdateUnavailable")}</Text>
+              </View>
+            ) : openUpdate?.state === "error" ? (
+              <View style={styles.modalCenter}>
+                <Text style={styles.modalGone}>{t("somethingWentWrong")}</Text>
+                <TouchableOpacity
+                  style={styles.retryBtn}
+                  onPress={() => void openUpdateById(openUpdate.id)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.retryText}>{t("retry")}</Text>
+                </TouchableOpacity>
               </View>
             ) : openUpdate?.state === "ready" ? (
               <ScrollView
