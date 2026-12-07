@@ -12,6 +12,7 @@ import {
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { useRouter } from "expo-router";
 import { useTheme, useAppSelector } from "@/src/hooks/hooks";
 import { useTranslation } from "react-i18next";
@@ -236,7 +237,7 @@ export default function StaffWorkImagesManageScreen() {
     }
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: true,
         quality: 0.8,
@@ -276,7 +277,7 @@ export default function StaffWorkImagesManageScreen() {
     }
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.8,
         allowsEditing: false,

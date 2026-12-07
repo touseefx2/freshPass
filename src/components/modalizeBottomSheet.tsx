@@ -1,6 +1,7 @@
 import React, { useMemo, useEffect, useRef } from "react";
 import {
   Dimensions,
+  Easing,
   Keyboard,
   Pressable,
   ScrollView,
@@ -52,6 +53,25 @@ interface ModalizeBottomSheetProps {
 // "handled": a tap on a row inside the sheet works on the first try even
 // while a keyboard is up (default "never" spends that tap closing it).
 const SHEET_SCROLL_PROPS = { keyboardShouldPersistTaps: "handled" as const };
+
+// Short timing open instead of Modalize's default spring (~0.85 s to rest).
+// While the open animation runs, React's copy of the sheet position is stale
+// (native driver), so a finger tap that moves even slightly is cancelled as
+// "outside the row". Real fingers on Samsung phones hit this; adb taps don't.
+/**
+ * For tappable rows inside a sheet: keep the press alive even when the
+ * finger moves while the sheet is still settling (see SHEET_OPEN_ANIMATION).
+ */
+export const SHEET_ROW_PRESS_RETENTION = {
+  top: 2000,
+  bottom: 2000,
+  left: 2000,
+  right: 2000,
+};
+
+const SHEET_OPEN_ANIMATION = {
+  timing: { duration: 220, easing: Easing.out(Easing.ease) },
+};
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -192,6 +212,7 @@ export default function ModalizeBottomSheet({
     <Modalize
       ref={modalizeRef}
       onClosed={handleClosed}
+      openAnimationConfig={SHEET_OPEN_ANIMATION}
       adjustToContentHeight={!modalHeightPercent}
       modalHeight={resolvedModalHeight}
       handlePosition="inside"

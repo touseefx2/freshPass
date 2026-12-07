@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
@@ -1045,7 +1046,7 @@ export default function ReelTemplatesScreen() {
     try {
       const hasPermission = await handleMediaLibraryPermission();
       if (!hasPermission) return;
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         // One-video design: clips of the haircut only (no photos)
         mediaTypes: isAutoBuild ? ["videos"] : ["videos", "images"],
         allowsMultipleSelection: true,
@@ -1082,7 +1083,7 @@ export default function ReelTemplatesScreen() {
     try {
       const hasPermission = await handleCameraPermission();
       if (!hasPermission) return;
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ["videos"],
         quality: 1,
         allowsEditing: false,

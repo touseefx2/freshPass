@@ -1,0 +1,126 @@
+diff --git a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerModule.kt b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerModule.kt
+index 03dee49..733644c 100644
+--- a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerModule.kt
++++ b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerModule.kt
+@@ -28,7 +28,13 @@ import expo.modules.kotlin.functions.Coroutine
+ import expo.modules.kotlin.modules.Module
+ import expo.modules.kotlin.modules.ModuleDefinition
+ import expo.modules.kotlin.weak
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.async
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.suspendCancellableCoroutine
+ import kotlinx.coroutines.withContext
+ import java.io.File
+@@ -98,6 +104,16 @@ class ImagePickerModule : Module() {
+     // endregion
+ 
+     RegisterActivityContracts {
++      // FreshPass patch: this runs again when MainActivity was recreated. If the
++      // picker or camera was open then, its result callback is gone and the
++      // launch never finishes: isPickerOpen stayed true and every later launch
++      // returned canceled at once ("tapping does nothing" until the app is
++      // killed). End the waiting launch so JS gets canceled and the next tap works.
++      launchGeneration++
++      pickerJob?.cancel()
++      pickerJob = null
++      isPickerOpen = false
++
+       cameraLauncher = registerForActivityResult(
+         CameraContract(this@ImagePickerModule)
+       ) { input, result -> handleResultUponActivityDestruction(result, input.options) }
+@@ -133,8 +149,18 @@ class ImagePickerModule : Module() {
+    */
+   private var pendingMediaPickingResult: PendingMediaPickingResult? = null
+ 
++  @Volatile
+   private var isPickerOpen = false
+ 
++  // FreshPass patch: the running picker wait, so RegisterActivityContracts can end it.
++  @Volatile
++  private var pickerJob: Job? = null
++
++  // FreshPass patch: bumped on every launch and re-registration, so a late
++  // finally of an ended launch never clears the flag of a newer one.
++  @Volatile
++  private var launchGeneration = 0
++
+   private fun createPermissionsDecorator(promise: Promise): PermissionsResponseListener {
+     val weakContext = appContext.reactContext.weak()
+     return PermissionsResponseListener { permissionsMap ->
+@@ -199,31 +225,53 @@ class ImagePickerModule : Module() {
+     pickerLauncher: suspend () -> ImagePickerContractResult,
+     options: ImagePickerOptions
+   ): Any {
++    var myGeneration = -1
+     return try {
+       if (isPickerOpen) {
+         return ImagePickerResponse(canceled = true)
+       }
+ 
+       isPickerOpen = true
+-      var result = launchPicker(pickerLauncher)
++      myGeneration = ++launchGeneration
++      var result = launchTrackedPicker(pickerLauncher)
+       if (
+         !options.allowsMultipleSelection &&
+         options.allowsEditing &&
+         result.data.size == 1 &&
+         result.data[0].first == MediaType.IMAGE
+       ) {
+-        result = launchPicker {
++        result = launchTrackedPicker {
+           cropImageLauncher.launch(CropImageContractOptions(result.data[0].second.toString(), options))
+         }
+       }
+       mediaHandler.readExtras(result.data, options)
+     } catch (cause: OperationCanceledException) {
+       return ImagePickerResponse(canceled = true)
++    } catch (cause: CancellationException) {
++      // FreshPass patch: only our own pickerJob.cancel() (activity recreated)
++      // is reported as canceled; a real cancel of the caller is rethrown.
++      if (!currentCoroutineContext().isActive) throw cause
++      return ImagePickerResponse(canceled = true)
+     } finally {
+-      isPickerOpen = false
++      if (myGeneration == launchGeneration) {
++        isPickerOpen = false
++        pickerJob = null
++      }
+     }
+   }
+ 
++  /**
++   * FreshPass patch: [launchPicker] in a child job kept in [pickerJob], so it
++   * can be cancelled when the contracts are registered again.
++   */
++  private suspend fun launchTrackedPicker(
++    pickerLauncher: suspend () -> ImagePickerContractResult
++  ): ImagePickerContractResult.Success = coroutineScope {
++    val job = async { launchPicker(pickerLauncher) }
++    pickerJob = job
++    job.await()
++  }
++
+   /**
+    * Function that would store the results coming from 3-rd party Activity in case Android decides to
+    * destroy the launching application that is backgrounded.
+@@ -271,6 +319,14 @@ class ImagePickerModule : Module() {
+   private suspend fun ensureCameraPermissionsAreGranted(): Unit = suspendCancellableCoroutine { continuation ->
+     val permissions = appContext.permissions ?: throw ModuleNotFoundException("Permissions")
+ 
++    // FreshPass patch: skip the permission round trip when CAMERA is already
++    // granted. Asking again opens a permission activity on every launch, and a
++    // stuck permission queue would hang every later camera launch.
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && permissions.hasGrantedPermissions(Manifest.permission.CAMERA)) {
++      continuation.resume(Unit)
++      return@suspendCancellableCoroutine
++    }
++
+     permissions.askForPermissions(
+       { permissionsResponse ->
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

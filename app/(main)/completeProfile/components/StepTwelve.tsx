@@ -2,6 +2,7 @@ import React, { useMemo, useCallback, useState } from "react";
 import Logger from "@/src/services/logger";
 import { StyleSheet, Text, View, Alert, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import PortfolioPhotoGrid from "@/src/components/PortfolioPhotoGrid";
 import { useTranslation } from "react-i18next";
@@ -82,7 +83,7 @@ export default function StepTwelve() {
     }
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: true,
         quality: 0.8,
@@ -118,7 +119,7 @@ export default function StepTwelve() {
     }
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.8,
         allowsEditing: false,

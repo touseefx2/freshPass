@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
@@ -89,7 +90,7 @@ export function useUploadReel() {
     if (!hasPermission) return;
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ["videos"],
         quality: 1,
         // No cap: any length is fine, the Trim step checks the reel length
@@ -114,7 +115,7 @@ export function useUploadReel() {
     if (!hasPermission) return;
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["videos"],
         allowsMultipleSelection: false,
         quality: 1,

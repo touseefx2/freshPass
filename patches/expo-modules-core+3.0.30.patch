@@ -1,0 +1,53 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt
+index 1c125e6..275baed 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt
+@@ -63,6 +63,9 @@ class AppContext(
+ 
+   private var hostWasDestroyed = false
+ 
++  // FreshPass patch: see onHostResume
++  private var lastResumedActivity: WeakReference<Activity>? = null
++
+   private val modulesQueueDispatcher = HandlerThread("expo.modules.AsyncFunctionQueue")
+     .apply { start() }
+     .looper.let { Handler(it) }
+@@ -277,6 +280,16 @@ class AppContext(
+       "Current Activity is of incorrect class, expected AppCompatActivity, received ${currentActivity?.localClassName}"
+     }
+ 
++    // FreshPass patch: when Android relaunches the Activity (display size, theme, ...),
++    // expo runs the old Activity's onDestroy after the new one has resumed, so
++    // onHostDestroy is skipped and hostWasDestroyed stays false. The contracts were
++    // already unregistered with the old Activity, which left the image picker dead
++    // until the app was killed. A different Activity here means the same thing.
++    if (lastResumedActivity != null && lastResumedActivity?.get() !== activity) {
++      hostWasDestroyed = true
++    }
++    lastResumedActivity = WeakReference(activity)
++
+     // We need to re-register activity contracts when reusing AppContext with new Activity after host destruction.
+     if (hostWasDestroyed) {
+       hostWasDestroyed = false
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+index a5b971e..5a073cb 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+@@ -248,7 +248,8 @@ class AppContextActivityResultRegistry(
+       .addStringArrayList("launchedKeys", launchedKeys)
+       .addStringToIntMap("keyToRequestCode", keyToRequestCode)
+       .addStringToSerializableMap("keyToParamsForFallbackCallback", keyToInputParam.filter { (key) -> launchedKeys.contains(key) })
+-      .addBundle("pendingResult", pendingResults)
++      // FreshPass patch: pendingResults is not saved. Reading it back always crashed
++      // the app at start (BadParcelableException: ActivityResult, no class loader).
+       .addSerializable("random", random)
+       .persist()
+   }
+@@ -261,7 +262,6 @@ class AppContextActivityResultRegistry(
+ 
+     dataPersistor.retrieveStringArrayList("launchedKeys")?.let { launchedKeys = it }
+     dataPersistor.retrieveStringToSerializableMap("keyToParamsForFallbackCallback")?.let { keyToInputParam.putAll(it) }
+-    dataPersistor.retrieveBundle("pendingResult")?.let { pendingResults.putAll(it) }
+     dataPersistor.retrieveSerializable("random")?.let { random = it as Random }
+     dataPersistor.retrieveStringToIntMap("keyToRequestCode")?.let {
+       it.entries.forEach { (key, requestCode) ->

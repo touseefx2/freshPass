@@ -7950,5 +7950,8 @@
   "freshyLessonMembership": "Create a membership",
   "freshyLessonProduct": "List your first product",
   "freshyComingSoonTitle": "Coming soon",
-  "freshyComingSoonText": "Freshy tutorial videos for pros are on the way."
+  "freshyComingSoonText": "Freshy tutorial videos for pros are on the way.",
+  "pickerPreparing": "Just a moment…",
+  "photoPickerStuckTitle": "Photos won't open",
+  "photoPickerStuckMessage": "The photo picker is stuck. Please close FreshPass completely and open it again."
 }

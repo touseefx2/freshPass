@@ -19,6 +19,7 @@ import { CloseIcon } from "@/assets/icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { Image as ExpoImage } from "expo-image";
 import Slider from "@react-native-community/slider";
 import { Audio } from "expo-av";
@@ -2225,7 +2226,7 @@ export default function EditVideoScreen() {
     const snap = currentSnapshot();
     setPlaying(false);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["videos", "images"],
         allowsMultipleSelection: true,
         orderedSelection: true,
@@ -2263,7 +2264,7 @@ export default function EditVideoScreen() {
     const snap = currentSnapshot();
     setPlaying(false);
     try {
-      const result = await ImagePicker.launchCameraAsync(
+      const result = await launchCameraAsync(
         mode === "photo"
           ? { mediaTypes: ["images"], quality: 1, ...IOS_PICKER_COMPAT }
           : {
@@ -2435,7 +2436,7 @@ export default function EditVideoScreen() {
     const count = stickers.length;
     setAddingSticker(true);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: false,
         quality: 1,

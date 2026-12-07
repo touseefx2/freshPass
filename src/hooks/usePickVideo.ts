@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { useTranslation } from "react-i18next";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import Logger from "@/src/services/logger";
@@ -87,7 +88,7 @@ export function usePickVideo() {
     try {
       const hasPermission = await handleMediaLibraryPermission();
       if (!hasPermission) return null;
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["videos"],
         allowsMultipleSelection: false,
         quality: 1,
@@ -112,7 +113,7 @@ export function usePickVideo() {
         const hasPermission = await handleCameraPermission();
         if (!hasPermission) return null;
         const max = opts?.maxDurationSec;
-        const result = await ImagePicker.launchCameraAsync({
+        const result = await launchCameraAsync({
           mediaTypes: ["videos"],
           quality: 1,
           ...(max != null && max > 0 ? { videoMaxDuration: max } : {}),

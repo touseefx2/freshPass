@@ -275,7 +275,8 @@
           "enableGooglePay": false
         }
       ],
-      "./plugins/withAndroidMaterialTheme.js"
+      "./plugins/withAndroidMaterialTheme.js",
+      "./plugins/withAndroidActivityConfigChanges.js"
     ],
     "experiments": {
       "typedRoutes": true,

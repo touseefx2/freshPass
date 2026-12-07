@@ -7998,5 +7998,8 @@
   "freshyLessonMembership": "Créer un abonnement",
   "freshyLessonProduct": "Mettre en vente votre premier produit",
   "freshyComingSoonTitle": "Bientôt disponible",
-  "freshyComingSoonText": "Les tutoriels vidéo Freshy pour les pros arrivent bientôt."
+  "freshyComingSoonText": "Les tutoriels vidéo Freshy pour les pros arrivent bientôt.",
+  "pickerPreparing": "Un instant…",
+  "photoPickerStuckTitle": "Les photos ne s'ouvrent pas",
+  "photoPickerStuckMessage": "Le sélecteur de photos est bloqué. Fermez complètement FreshPass, puis rouvrez-le."
 }

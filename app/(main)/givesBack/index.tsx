@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useTheme } from "@/src/hooks/hooks";
@@ -314,8 +315,8 @@ export default function RecommendFamilyScreen() {
       };
       const result =
         source === "camera"
-          ? await ImagePicker.launchCameraAsync(options)
-          : await ImagePicker.launchImageLibraryAsync(options);
+          ? await launchCameraAsync(options)
+          : await launchImageLibraryAsync(options);
       if (result.canceled) return;
       const uris = (result.assets ?? [])
         .map((asset) => asset.uri)

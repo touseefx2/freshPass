@@ -14,6 +14,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from "@/src/utils/mediaPicker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
@@ -103,7 +104,7 @@ export function useClassMediaUpload(
     if (!hasPermission) return;
     let asset: ImagePicker.ImagePickerAsset | undefined;
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
         allowsMultipleSelection: false,
         allowsEditing: false,

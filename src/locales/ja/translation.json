@@ -7947,5 +7947,8 @@
   "freshyLessonMembership": "メンバーシップを作成",
   "freshyLessonProduct": "最初の商品を出品",
   "freshyComingSoonTitle": "近日公開",
-  "freshyComingSoonText": "プロ向けのFreshyチュートリアル動画を準備中です。"
+  "freshyComingSoonText": "プロ向けのFreshyチュートリアル動画を準備中です。",
+  "pickerPreparing": "少々お待ちください…",
+  "photoPickerStuckTitle": "写真を開けません",
+  "photoPickerStuckMessage": "写真の選択画面が反応していません。FreshPass を完全に終了してから、もう一度開いてください。"
 }

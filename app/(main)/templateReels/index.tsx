@@ -21,6 +21,7 @@ import * as VideoThumbnails from "expo-video-thumbnails";
 import { useTranslation } from "react-i18next";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import HairPipelineProcessingModal, {
   INITIAL_HAIR_PIPELINE_STATE,
@@ -770,7 +771,7 @@ export default function ReelTemplatesScreen() {
             : ["videos"];
 
       try {
-        const result = await ImagePicker.launchImageLibraryAsync({
+        const result = await launchImageLibraryAsync({
           mediaTypes,
           allowsMultipleSelection: targetSlots.length > 1,
           selectionLimit: targetSlots.length,
@@ -874,7 +875,7 @@ export default function ReelTemplatesScreen() {
         : ImagePicker.MediaTypeOptions.Videos;
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes,
         quality: 0.8,
         allowsEditing: false,

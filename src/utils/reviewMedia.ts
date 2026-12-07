@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   prepareImageForUpload,
@@ -51,8 +52,8 @@ export async function launchReviewVideoPicker(
   };
   const result =
     source === "camera"
-      ? await ImagePicker.launchCameraAsync(options)
-      : await ImagePicker.launchImageLibraryAsync(options);
+      ? await launchCameraAsync(options)
+      : await launchImageLibraryAsync(options);
   const asset = result.canceled ? null : result.assets?.[0];
   if (!asset?.uri) return { status: "cancelled" };
   // expo-image-picker reports duration in ms (null when unknown)

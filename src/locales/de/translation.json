@@ -7950,5 +7950,8 @@
   "freshyLessonMembership": "Mitgliedschaft erstellen",
   "freshyLessonProduct": "Dein erstes Produkt einstellen",
   "freshyComingSoonTitle": "Demnächst",
-  "freshyComingSoonText": "Freshy-Tutorialvideos für Profis sind unterwegs."
+  "freshyComingSoonText": "Freshy-Tutorialvideos für Profis sind unterwegs.",
+  "pickerPreparing": "Einen Moment…",
+  "photoPickerStuckTitle": "Fotos lassen sich nicht öffnen",
+  "photoPickerStuckMessage": "Die Fotoauswahl hängt. Bitte schließe FreshPass vollständig und öffne die App erneut."
 }

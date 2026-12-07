@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from "@/src/utils/mediaPicker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import {
   getVideoInfo,
@@ -76,7 +77,7 @@ export async function pickSlotFile(
   const accepts = slotAccepts(slot);
   const hasPermission = await handleMediaLibraryPermission();
   if (!hasPermission) return null;
-  const result = await ImagePicker.launchImageLibraryAsync({
+  const result = await launchImageLibraryAsync({
     mediaTypes: accepts.map((a) => (a === "image" ? "images" : "videos")),
     allowsMultipleSelection: false,
     quality: 1,

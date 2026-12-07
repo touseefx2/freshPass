@@ -29,6 +29,7 @@ import FirebaseMonitoringHandler from "@/src/components/FirebaseMonitoringHandle
 import GuestModeModal from "@/src/components/guestModeModal";
 import FullImageModal from "@/src/components/fullImageModal";
 import { SelfieCameraHost } from "@/src/components/selfieCamera";
+import PickerProcessingOverlay from "@/src/components/pickerProcessingOverlay";
 import StripeConnectModalHandler from "@/src/components/StripeConnectModalHandler";
 import StripeConnectedCongratsModalHandler from "@/src/components/StripeConnectedCongratsModalHandler";
 import TryOnPurchaseSuccessModalHandler from "@/src/components/TryOnPurchaseSuccessModalHandler";
@@ -149,6 +150,7 @@ export default function RootLayout() {
                     <GuestModeModal />
                     <FullImageModal />
                     <SelfieCameraHost />
+                    <PickerProcessingOverlay />
                     <StripeConnectModalHandler />
                     <StripeConnectedCongratsModalHandler />
                     <TryOnPurchaseSuccessModalHandler />

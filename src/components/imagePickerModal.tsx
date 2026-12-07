@@ -22,8 +22,11 @@ import {
   moderateWidthScale,
   iconScale,
 } from "@/src/theme/dimensions";
-import ModalizeBottomSheet from "@/src/components/modalizeBottomSheet";
+import ModalizeBottomSheet, {
+  SHEET_ROW_PRESS_RETENTION,
+} from "@/src/components/modalizeBottomSheet";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { takeSelfie } from "@/src/components/selfieCamera";
 import {
   handleMediaLibraryPermission,
@@ -165,7 +168,7 @@ export default function ImagePickerModal({
     }
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection,
         quality,
@@ -234,7 +237,7 @@ export default function ImagePickerModal({
     }
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality,
         allowsEditing: false,
@@ -265,6 +268,7 @@ export default function ImagePickerModal({
       <TouchableOpacity
         style={styles.optionItem}
         onPress={handleSelectFromGallery}
+        pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
         activeOpacity={0.7}
       >
         <MaterialIcons
@@ -280,6 +284,7 @@ export default function ImagePickerModal({
         <TouchableOpacity
           style={styles.optionItem}
           onPress={handleTakePhoto}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <MaterialIcons
@@ -301,6 +306,7 @@ export default function ImagePickerModal({
             onClose();
             onFromTryOnPress();
           }}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <View style={styles.optionIcon}>

@@ -242,7 +242,11 @@ export const requestCameraPermission = async (): Promise<MediaPermissionResult> 
  * Returns true if permission granted, false otherwise.
  */
 export const handleMediaLibraryPermission = async (): Promise<boolean> =>
-  handleMediaPermission("library");
+  // Picking needs no Photos permission: iOS 14+ uses PHPicker (out of
+  // process), Android uses the system photo picker. Asking anyway only added
+  // a native round trip and, on iOS, blocked users who had tapped
+  // "Don't Allow" with an alert instead of opening the picker.
+  true;
 
 /**
  * Complete camera permission flow with alert handling.

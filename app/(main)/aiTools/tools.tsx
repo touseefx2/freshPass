@@ -30,6 +30,7 @@ import ReelMediaTile, {
 import LocalVideoPreviewModal from "@/src/components/localVideoPreviewModal";
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { takeSelfie } from "@/src/components/selfieCamera";
 import PhotoEditorModal from "@/src/components/PhotoEditorModal";
 import * as DocumentPicker from "expo-document-picker";
@@ -37,7 +38,9 @@ import {
   handleMediaLibraryPermission,
   handleCameraPermission,
 } from "@/src/services/mediaPermissionService";
-import ModalizeBottomSheet from "@/src/components/modalizeBottomSheet";
+import ModalizeBottomSheet, {
+  SHEET_ROW_PRESS_RETENTION,
+} from "@/src/components/modalizeBottomSheet";
 import { SafeAreaView } from "react-native-safe-area-context";
 import HairPipelineProcessingModal, {
   type HairPipelineModalState,
@@ -438,7 +441,7 @@ export default function Tools() {
 
     try {
       const isReel = toolType === "Generate Reel";
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: isReel ? ["images", "videos"] : "images",
         allowsMultipleSelection:
           toolType === "Generate Collage" || toolType === "Generate Reel",
@@ -538,7 +541,7 @@ export default function Tools() {
     }
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ["images"],
         quality: 0.8,
         allowsEditing: false,
@@ -606,7 +609,7 @@ export default function Tools() {
     }
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchCameraAsync({
         mediaTypes: ["videos"],
         quality: 1,
         videoMaxDuration: 60,
@@ -1739,6 +1742,7 @@ export default function Tools() {
         <TouchableOpacity
           style={styles.optionItem}
           onPress={handleSelectFromGallery}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <MaterialIcons
@@ -1753,6 +1757,7 @@ export default function Tools() {
         <TouchableOpacity
           style={styles.optionItem}
           onPress={handleTakePhoto}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <MaterialIcons
@@ -1774,6 +1779,7 @@ export default function Tools() {
         <TouchableOpacity
           style={styles.sheetOptionCard}
           onPress={handleSelectFromGallery}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <View style={styles.sheetOptionIcon}>
@@ -1794,6 +1800,7 @@ export default function Tools() {
         <TouchableOpacity
           style={styles.sheetOptionCard}
           onPress={handleTakePhoto}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <View style={styles.sheetOptionIcon}>
@@ -1814,6 +1821,7 @@ export default function Tools() {
         <TouchableOpacity
           style={[styles.sheetOptionCard, { borderBottomWidth: 0 }]}
           onPress={handleRecordVideo}
+          pressRetentionOffset={SHEET_ROW_PRESS_RETENTION}
           activeOpacity={0.7}
         >
           <View style={styles.sheetOptionIcon}>

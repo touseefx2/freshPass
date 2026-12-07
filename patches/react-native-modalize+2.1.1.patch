@@ -1,0 +1,35 @@
+diff --git a/node_modules/react-native-modalize/lib/index.js b/node_modules/react-native-modalize/lib/index.js
+index 5d5edac..7ea2e9b 100644
+--- a/node_modules/react-native-modalize/lib/index.js
++++ b/node_modules/react-native-modalize/lib/index.js
+@@ -102,6 +102,13 @@ onOpen, onOpened, onClose, onClosed, onBackButtonPress, onPositionChange, onOver
+     const [modalPosition, setModalPosition] = React.useState('initial');
+     const [cancelClose, setCancelClose] = React.useState(false);
+     const [layouts, setLayouts] = React.useState(new Map());
++    // FreshPass patch: on the new architecture React keeps the sheet's
++    // off-screen position after a native-driven open unless Modalize renders
++    // again. That only happened on the first open (modalPosition change), so
++    // on every re-open a tap with the slightest finger movement was measured
++    // as outside the button and dropped. Render once after the animation.
++    const [, setSyncTick] = React.useState(0);
++    const syncPosition = () => setTimeout(() => setSyncTick((n) => n + 1), 0);
+     const cancelTranslateY = React.useRef(new react_native_1.Animated.Value(1)).current; // 1 by default to have the translateY animation running
+     const componentTranslateY = React.useRef(new react_native_1.Animated.Value(0)).current;
+     const overlay = React.useRef(new react_native_1.Animated.Value(0)).current;
+@@ -205,6 +212,7 @@ onOpen, onOpened, onClose, onClosed, onBackButtonPress, onPositionChange, onOver
+                 onOpened();
+             }
+             setModalPosition(newPosition);
++            syncPosition();
+             if (onPositionChange) {
+                 onPositionChange(newPosition);
+             }
+@@ -421,7 +429,7 @@ onOpen, onOpened, onClose, onClosed, onBackButtonPress, onPositionChange, onOver
+                 velocity: velocityY,
+                 toValue: destSnapPoint,
+                 useNativeDriver: USE_NATIVE_DRIVER,
+-            }).start();
++            }).start(syncPosition);
+             if (beginScrollYValue <= 0) {
+                 const modalPositionValue = destSnapPoint <= 0 ? 'top' : 'initial';
+                 if (panGestureAnimatedValue) {

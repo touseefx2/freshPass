@@ -8247,5 +8247,8 @@
   "freshyLessonMembership": "أنشئ عضوية",
   "freshyLessonProduct": "اعرض أول منتج",
   "freshyComingSoonTitle": "قريبًا",
-  "freshyComingSoonText": "فيديوهات Freshy التعليمية للمحترفين قادمة قريبًا."
+  "freshyComingSoonText": "فيديوهات Freshy التعليمية للمحترفين قادمة قريبًا.",
+  "pickerPreparing": "لحظة من فضلك…",
+  "photoPickerStuckTitle": "تعذّر فتح الصور",
+  "photoPickerStuckMessage": "أداة اختيار الصور متوقفة. يُرجى إغلاق FreshPass تمامًا ثم فتحه مرة أخرى."
 }
