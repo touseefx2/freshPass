@@ -121,6 +121,7 @@ import {
 } from "@/src/services/remoteConfigService";
 import WebViewModal from "@/src/components/webViewModal";
 import { getRememberedPromotion } from "@/src/utils/promotionDisplay";
+import { rtlMirror } from "@/src/constant/rtl";
 
 /*
  * Step-by-step booking (2026-10-16), same look as the reel / product flows.
@@ -3624,6 +3625,7 @@ export default function BookingNow() {
           >
             <Feather
               name="chevron-left"
+              style={rtlMirror()}
               size={moderateWidthScale(20)}
               color={theme.darkGreen}
             />
@@ -3637,6 +3639,7 @@ export default function BookingNow() {
           >
             <Feather
               name="chevron-right"
+              style={rtlMirror()}
               size={moderateWidthScale(20)}
               color={theme.darkGreen}
             />

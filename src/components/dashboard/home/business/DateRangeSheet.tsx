@@ -24,6 +24,7 @@ import {
   formatPeriodRange,
   type DashboardPeriod,
 } from "@/src/utils/dashboardPeriod";
+import { rtlMirror } from "@/src/constant/rtl";
 
 const DATE_FORMAT = "YYYY-MM-DD";
 const CELL = moderateWidthScale(42);
@@ -306,6 +307,7 @@ export default function DateRangeSheet({
                 >
                   <Feather
                     name="chevron-left"
+                    style={rtlMirror()}
                     size={iconScale(18)}
                     color={theme.darkGreen}
                   />
@@ -319,6 +321,7 @@ export default function DateRangeSheet({
                 >
                   <Feather
                     name="chevron-right"
+                    style={rtlMirror()}
                     size={iconScale(18)}
                     color={theme.darkGreen}
                   />

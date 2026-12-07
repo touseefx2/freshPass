@@ -29,6 +29,7 @@ import {
   formatClassTime,
 } from "@/src/utils/masterClassHelpers";
 import { salonNow } from "@/src/utils/salonTimezone";
+import { rtlMirror } from "@/src/constant/rtl";
 
 dayjs.extend(isoWeek);
 
@@ -677,7 +678,7 @@ export function MultiDateCalendar({
           accessibilityRole="button"
           accessibilityLabel={t("bkFlowPrevMonth")}
         >
-          <Ionicons name="chevron-back" size={iconScale(20)} color={theme.darkGreen} />
+          <Ionicons name="chevron-back" size={iconScale(20)} color={theme.darkGreen} style={rtlMirror()} />
         </TouchableOpacity>
         <Text style={s.monthText}>{month.format("MMMM YYYY")}</Text>
         <TouchableOpacity
@@ -689,7 +690,7 @@ export function MultiDateCalendar({
           accessibilityRole="button"
           accessibilityLabel={t("bkFlowNextMonth")}
         >
-          <Ionicons name="chevron-forward" size={iconScale(20)} color={theme.darkGreen} />
+          <Ionicons name="chevron-forward" size={iconScale(20)} color={theme.darkGreen} style={rtlMirror()} />
         </TouchableOpacity>
       </View>
 

@@ -43,6 +43,7 @@ import type {
   TransactionTypeFilter,
 } from "@/src/types/businessEarnings";
 import { createStyles } from "./styles";
+import { rtlMirror } from "@/src/constant/rtl";
 
 function asFilterValue<T extends string>(
   value: string | string[] | undefined,
@@ -245,6 +246,7 @@ export default function BusinessEarningsStaffScreen() {
             >
               <Ionicons
                 name="chevron-back"
+                style={rtlMirror()}
                 size={iconScale(20)}
                 color={theme.darkGreen}
               />
@@ -263,6 +265,7 @@ export default function BusinessEarningsStaffScreen() {
             >
               <Ionicons
                 name="chevron-forward"
+                style={rtlMirror()}
                 size={iconScale(20)}
                 color={theme.darkGreen}
               />

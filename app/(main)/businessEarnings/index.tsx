@@ -53,6 +53,7 @@ import type {
   StaffIdFilter,
 } from "@/src/types/businessEarnings";
 import { createStyles } from "./styles";
+import { rtlMirror } from "@/src/constant/rtl";
 
 function parseStaffIdParam(
   value: string | string[] | undefined,
@@ -376,6 +377,7 @@ export default function BusinessEarningsScreen() {
         >
           <Ionicons
             name="chevron-back"
+            style={rtlMirror()}
             size={iconScale(20)}
             color={theme.darkGreen}
           />
@@ -391,6 +393,7 @@ export default function BusinessEarningsScreen() {
         >
           <Ionicons
             name="chevron-forward"
+            style={rtlMirror()}
             size={iconScale(20)}
             color={theme.darkGreen}
           />

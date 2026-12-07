@@ -34,6 +34,7 @@ import {
 import { resolveApiImageUrl } from "@/src/utils/media";
 import { getDefaultAvatarImage } from "@/src/services/remoteConfigService";
 import { EveningIcon, MorningIcon, NightIcon } from "@/assets/icons";
+import { rtlMirror } from "@/src/constant/rtl";
 
 /** Rows and chips for the owner's "New appointment" steps. */
 
@@ -868,6 +869,7 @@ export function DateStrip({
         >
           <Feather
             name="chevron-left"
+            style={rtlMirror()}
             size={moderateWidthScale(20)}
             color={theme.darkGreen}
           />
@@ -884,6 +886,7 @@ export function DateStrip({
         >
           <Feather
             name="chevron-right"
+            style={rtlMirror()}
             size={moderateWidthScale(20)}
             color={theme.darkGreen}
           />
@@ -1355,6 +1358,7 @@ export function MonthCalendar({
         >
           <Feather
             name="chevron-left"
+            style={rtlMirror()}
             size={moderateWidthScale(20)}
             color={theme.darkGreen}
           />
@@ -1370,6 +1374,7 @@ export function MonthCalendar({
         >
           <Feather
             name="chevron-right"
+            style={rtlMirror()}
             size={moderateWidthScale(20)}
             color={theme.darkGreen}
           />

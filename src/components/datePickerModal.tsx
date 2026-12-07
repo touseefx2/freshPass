@@ -25,6 +25,7 @@ import weekOfYear from "dayjs/plugin/weekOfYear";
 import isoWeek from "dayjs/plugin/isoWeek";
 import { clearSelectedDate } from "@/src/state/slices/generalSlice";
 import { useTranslation } from "react-i18next";
+import { rtlMirror } from "@/src/constant/rtl";
 
 dayjs.extend(weekOfYear);
 dayjs.extend(isoWeek);
@@ -336,6 +337,7 @@ export default function DatePickerModal({
                   >
                     <Feather
                       name="chevron-left"
+                      style={rtlMirror()}
                       size={iconScale(16)}
                       color={theme.darkGreen}
                     />
@@ -350,6 +352,7 @@ export default function DatePickerModal({
                   >
                     <Feather
                       name="chevron-right"
+                      style={rtlMirror()}
                       size={iconScale(16)}
                       color={theme.darkGreen}
                     />

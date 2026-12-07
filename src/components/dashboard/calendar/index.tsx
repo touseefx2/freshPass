@@ -90,6 +90,7 @@ import {
   getDefaultAvatarImage,
 } from "@/src/services/remoteConfigService";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { rtlMirror } from "@/src/constant/rtl";
 
 dayjs.extend(weekOfYear);
 dayjs.extend(isoWeek);
@@ -3629,6 +3630,7 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
           >
             <Feather
               name="chevron-left"
+              style={rtlMirror()}
               size={iconScale(24)}
               color={theme.darkGreen}
             />
@@ -3644,6 +3646,7 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
           >
             <Feather
               name="chevron-right"
+              style={rtlMirror()}
               size={iconScale(24)}
               color={theme.darkGreen}
             />

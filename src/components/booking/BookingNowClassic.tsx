@@ -3027,6 +3027,7 @@ export default function BookingNow() {
             >
               <Feather
                 name="chevron-left"
+                style={rtlMirror()}
                 size={moderateWidthScale(17)}
                 color={theme.darkGreen}
               />
@@ -3039,6 +3040,7 @@ export default function BookingNow() {
             >
               <Feather
                 name="chevron-right"
+                style={rtlMirror()}
                 size={moderateWidthScale(17)}
                 color={theme.darkGreen}
               />

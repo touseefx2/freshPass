@@ -12,6 +12,7 @@ import FlowButton from "@/src/components/reelFlow/flowButton";
 import { useAppSelector } from "@/src/hooks/hooks";
 import { fetchOwnerBusinessHours } from "@/src/services/ownerBookingService";
 import { salonNow } from "@/src/utils/salonTimezone";
+import { rtlMirror } from "@/src/constant/rtl";
 
 // The server checks "today" on the salon clock. Ahead-of-salon phones (e.g.
 // Pakistan vs Detroit) would otherwise offer a day the server calls future.
@@ -144,7 +145,7 @@ export default function PastDateSheet({
           accessibilityLabel={t("bcuPrevMonth")}
           hitSlop={8}
         >
-          <Ionicons name="chevron-back" size={20} color={theme.darkGreen} />
+          <Ionicons name="chevron-back" size={20} color={theme.darkGreen} style={rtlMirror()} />
         </TouchableOpacity>
         <Text style={styles.monthText}>{month.format("MMMM YYYY")}</Text>
         <TouchableOpacity
@@ -155,7 +156,7 @@ export default function PastDateSheet({
           accessibilityLabel={t("bcuNextMonth")}
           hitSlop={8}
         >
-          <Ionicons name="chevron-forward" size={20} color={theme.darkGreen} />
+          <Ionicons name="chevron-forward" size={20} color={theme.darkGreen} style={rtlMirror()} />
         </TouchableOpacity>
       </View>
       <View style={styles.grid}>
