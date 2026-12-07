@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from "react";
 import {
+  ActivityIndicator,
   Alert,
   I18nManager,
   StyleSheet,
@@ -152,6 +153,8 @@ export function RlProductCard({ application }: { application: AffiliateApplicati
 export function RlVideoTile({
   reuse,
   proThumbUrl,
+  onDownloadProReel,
+  downloadingProReel = false,
   thumbUri,
   hasVideo,
   duration,
@@ -163,6 +166,9 @@ export function RlVideoTile({
 }: {
   reuse: boolean;
   proThumbUrl: string | null;
+  /** p35 "Download Reel": save the pro's video; hidden when there is no video_url */
+  onDownloadProReel?: () => void;
+  downloadingProReel?: boolean;
   thumbUri: string | null;
   hasVideo: boolean;
   duration: string | null;
@@ -206,6 +212,30 @@ export function RlVideoTile({
             </Text>
           </View>
         </View>
+        {onDownloadProReel ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onDownloadProReel}
+            disabled={downloadingProReel}
+            style={styles.changeButton}
+            accessibilityRole="button"
+            accessibilityLabel={t("afpDownloadReel")}
+            accessibilityState={{ disabled: downloadingProReel, busy: downloadingProReel }}
+          >
+            {downloadingProReel ? (
+              <ActivityIndicator size="small" color={theme.buttonBack} />
+            ) : (
+              <MaterialCommunityIcons
+                name="download"
+                size={iconScale(16)}
+                color={theme.buttonBack}
+              />
+            )}
+            <Text style={styles.changeText} numberOfLines={1}>
+              {t("afpDownloadReel")}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   }

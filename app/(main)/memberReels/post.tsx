@@ -77,6 +77,7 @@ import type {
 } from "@/src/types/affiliateProgram";
 import type { RankData } from "@/src/types/rank";
 import AffiliateCommerceGate from "@/src/components/affiliate/AffiliateCommerceGate";
+import { useDownloadMedia } from "@/src/hooks/useDownloadMedia";
 
 /** md §7.1: caption "Required, max 2200" */
 const CAPTION_MAX = 2200;
@@ -497,6 +498,9 @@ function PostMemberReelScreen() {
   }, [t, takeVideo]);
 
   const isReuse = kind === "product" && reuse;
+  // p35 "Download Reel": the pro's playable MP4 (backend sends video_url)
+  const { downloadMedia, downloadingUrl } = useDownloadMedia();
+  const proReelVideoUrl = resolveApiImageUrl(application?.reel?.video_url) || null;
   const visibleFields: Record<FieldKey, boolean> = {
     video: !isReuse,
     pro: kind === "look",
@@ -958,6 +962,14 @@ function PostMemberReelScreen() {
               <RlVideoTile
                 reuse={isReuse}
                 proThumbUrl={application?.reel?.thumbnail_url ?? null}
+                onDownloadProReel={
+                  proReelVideoUrl
+                    ? () => void downloadMedia(proReelVideoUrl, { isVideo: true })
+                    : undefined
+                }
+                downloadingProReel={
+                  proReelVideoUrl != null && downloadingUrl === proReelVideoUrl
+                }
                 thumbUri={thumbUri}
                 hasVideo={!!video}
                 duration={duration}

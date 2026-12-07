@@ -184,6 +184,8 @@ export function normalizeAffiliateReelPreview(
     id: toNum(r.id),
     caption: toText(r.caption),
     thumbnail_url: toText(r.thumbnail_url) ?? toText(video?.thumbnail_url),
+    video_url: toText(r.video_url) ?? toText(video?.playback_url),
+    duration_seconds: toNumOrNull(r.duration_seconds ?? video?.duration_seconds),
   };
 }
 

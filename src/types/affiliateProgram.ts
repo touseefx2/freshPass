@@ -80,6 +80,10 @@ export type AffiliateReelPreview = {
   id: number;
   caption: string | null;
   thumbnail_url: string | null;
+  /** Playable MP4 (same as feed `video.playback_url`), for Download Reel */
+  video_url: string | null;
+  /** null while the video is still processing */
+  duration_seconds: number | null;
 };
 
 export type AffiliateApplication = {

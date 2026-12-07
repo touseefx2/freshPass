@@ -670,11 +670,14 @@ export default function MyReelsScreen() {
     ]);
   };
   const ambassadorPoints = rank ? formatPoints(rank.thresholds.ambassador) : null;
-  // Featured once (accepted video or a tagged reel) but no public profile yet
+  // Featured once but no public profile yet: the server's `is_first_feature`
+  // (first video a pro posted); older videos send false, so an accepted
+  // video or a tagged reel still counts
   const showFeatureOffer =
     fanSetUp === false &&
     offerDismissed === false &&
-    (sent.some((s) => s.status === "accepted") || reels.length > 0);
+    (sent.some((s) => s.is_first_feature || s.status === "accepted") ||
+      reels.length > 0);
 
   const header = (
     <View style={styles.header}>
