@@ -18,8 +18,7 @@ import {
 } from "@/src/theme/dimensions";
 import AppImage from "@/src/components/AppImage";
 import ModalizeBottomSheet from "@/src/components/modalizeBottomSheet";
-import { SvgXml } from "react-native-svg";
-import { beardIconXml, makeupIconXml } from "@/src/components/tryOnStyleIcons";
+import { Image } from "expo-image";
 
 /** GET /api/categories/try-on item */
 export type TryOnCategory = {
@@ -34,41 +33,165 @@ export type TryOnGender = "male" | "female";
 
 /** Beard & mustache presets (backend slugs, hardcoded per backend guide) */
 export const BEARD_STYLES = [
-  { slug: "clean-shaven", labelKey: "beardCleanShaven" },
-  { slug: "mustache", labelKey: "beardMustache" },
-  { slug: "soul-patch", labelKey: "beardSoulPatch" },
-  { slug: "goatee", labelKey: "beardGoatee" },
-  { slug: "van-dyke", labelKey: "beardVanDyke" },
-  { slug: "light-stubble", labelKey: "beardLightStubble" },
-  { slug: "heavy-stubble", labelKey: "beardHeavyStubble" },
-  { slug: "light-beard", labelKey: "beardLightBeard" },
-  { slug: "full-beard", labelKey: "beardFullBeard" },
-  { slug: "beardstache", labelKey: "beardBeardstache" },
-  { slug: "faded-beard", labelKey: "beardFadedBeard" },
-  { slug: "short-boxed-beard", labelKey: "beardShortBoxed" },
-  { slug: "long-beard", labelKey: "beardLongBeard" },
+  {
+    slug: "clean-shaven",
+    labelKey: "beardCleanShaven",
+    image: require("@/assets/images/tryOnStyles/clean-shaven.webp"),
+  },
+  {
+    slug: "mustache",
+    labelKey: "beardMustache",
+    image: require("@/assets/images/tryOnStyles/mustache.webp"),
+  },
+  {
+    slug: "soul-patch",
+    labelKey: "beardSoulPatch",
+    image: require("@/assets/images/tryOnStyles/soul-patch.webp"),
+  },
+  {
+    slug: "goatee",
+    labelKey: "beardGoatee",
+    image: require("@/assets/images/tryOnStyles/goatee.webp"),
+  },
+  {
+    slug: "van-dyke",
+    labelKey: "beardVanDyke",
+    image: require("@/assets/images/tryOnStyles/van-dyke.webp"),
+  },
+  {
+    slug: "light-stubble",
+    labelKey: "beardLightStubble",
+    image: require("@/assets/images/tryOnStyles/light-stubble.webp"),
+  },
+  {
+    slug: "heavy-stubble",
+    labelKey: "beardHeavyStubble",
+    image: require("@/assets/images/tryOnStyles/heavy-stubble.webp"),
+  },
+  {
+    slug: "light-beard",
+    labelKey: "beardLightBeard",
+    image: require("@/assets/images/tryOnStyles/light-beard.webp"),
+  },
+  {
+    slug: "full-beard",
+    labelKey: "beardFullBeard",
+    image: require("@/assets/images/tryOnStyles/full-beard.webp"),
+  },
+  {
+    slug: "beardstache",
+    labelKey: "beardBeardstache",
+    image: require("@/assets/images/tryOnStyles/beardstache.webp"),
+  },
+  {
+    slug: "faded-beard",
+    labelKey: "beardFadedBeard",
+    image: require("@/assets/images/tryOnStyles/faded-beard.webp"),
+  },
+  {
+    slug: "short-boxed-beard",
+    labelKey: "beardShortBoxed",
+    image: require("@/assets/images/tryOnStyles/short-boxed-beard.webp"),
+  },
+  {
+    slug: "long-beard",
+    labelKey: "beardLongBeard",
+    image: require("@/assets/images/tryOnStyles/long-beard.webp"),
+  },
 ] as const;
 
 /** Makeup presets for Women (backend slugs, hardcoded per backend guide) */
 export const MAKEUP_STYLES = [
-  { slug: "clean-girl", labelKey: "makeupCleanGirl" },
-  { slug: "soft-glam", labelKey: "makeupSoftGlam" },
-  { slug: "bronze-smokey", labelKey: "makeupBronzeSmokey" },
-  { slug: "bold-red-lip", labelKey: "makeupBoldRedLip" },
-  { slug: "glass-skin", labelKey: "makeupGlassSkin" },
-  { slug: "fox-eye", labelKey: "makeupFoxEye" },
-  { slug: "90s-supermodel", labelKey: "makeup90sSupermodel" },
-  { slug: "full-glam", labelKey: "makeupFullGlam" },
-  { slug: "bridal", labelKey: "makeupBridal" },
-  { slug: "baby-pink", labelKey: "makeupBabyPink" },
-  { slug: "airbrushed", labelKey: "makeupAirbrushed" },
-  { slug: "doll-makeup", labelKey: "makeupDollMakeup" },
-  { slug: "grunge", labelKey: "makeupGrunge" },
-  { slug: "sunkissed-bronze", labelKey: "makeupSunkissedBronze" },
-  { slug: "strawberry-girl", labelKey: "makeupStrawberryGirl" },
-  { slug: "mob-wife", labelKey: "makeupMobWife" },
-  { slug: "party-night", labelKey: "makeupPartyNight" },
-  { slug: "mehndi-festive", labelKey: "makeupMehndiFestive" },
+  {
+    slug: "clean-girl",
+    labelKey: "makeupCleanGirl",
+    image: require("@/assets/images/tryOnStyles/clean-girl.webp"),
+  },
+  {
+    slug: "soft-glam",
+    labelKey: "makeupSoftGlam",
+    image: require("@/assets/images/tryOnStyles/soft-glam.webp"),
+  },
+  {
+    slug: "bronze-smokey",
+    labelKey: "makeupBronzeSmokey",
+    image: require("@/assets/images/tryOnStyles/bronze-smokey.webp"),
+  },
+  {
+    slug: "bold-red-lip",
+    labelKey: "makeupBoldRedLip",
+    image: require("@/assets/images/tryOnStyles/bold-red-lip.webp"),
+  },
+  {
+    slug: "glass-skin",
+    labelKey: "makeupGlassSkin",
+    image: require("@/assets/images/tryOnStyles/glass-skin.webp"),
+  },
+  {
+    slug: "fox-eye",
+    labelKey: "makeupFoxEye",
+    image: require("@/assets/images/tryOnStyles/fox-eye.webp"),
+  },
+  {
+    slug: "90s-supermodel",
+    labelKey: "makeup90sSupermodel",
+    image: require("@/assets/images/tryOnStyles/90s-supermodel.webp"),
+  },
+  {
+    slug: "full-glam",
+    labelKey: "makeupFullGlam",
+    image: require("@/assets/images/tryOnStyles/full-glam.webp"),
+  },
+  {
+    slug: "bridal",
+    labelKey: "makeupBridal",
+    image: require("@/assets/images/tryOnStyles/bridal.webp"),
+  },
+  {
+    slug: "baby-pink",
+    labelKey: "makeupBabyPink",
+    image: require("@/assets/images/tryOnStyles/baby-pink.webp"),
+  },
+  {
+    slug: "airbrushed",
+    labelKey: "makeupAirbrushed",
+    image: require("@/assets/images/tryOnStyles/airbrushed.webp"),
+  },
+  {
+    slug: "doll-makeup",
+    labelKey: "makeupDollMakeup",
+    image: require("@/assets/images/tryOnStyles/doll-makeup.webp"),
+  },
+  {
+    slug: "grunge",
+    labelKey: "makeupGrunge",
+    image: require("@/assets/images/tryOnStyles/grunge.webp"),
+  },
+  {
+    slug: "sunkissed-bronze",
+    labelKey: "makeupSunkissedBronze",
+    image: require("@/assets/images/tryOnStyles/sunkissed-bronze.webp"),
+  },
+  {
+    slug: "strawberry-girl",
+    labelKey: "makeupStrawberryGirl",
+    image: require("@/assets/images/tryOnStyles/strawberry-girl.webp"),
+  },
+  {
+    slug: "mob-wife",
+    labelKey: "makeupMobWife",
+    image: require("@/assets/images/tryOnStyles/mob-wife.webp"),
+  },
+  {
+    slug: "party-night",
+    labelKey: "makeupPartyNight",
+    image: require("@/assets/images/tryOnStyles/party-night.webp"),
+  },
+  {
+    slug: "mehndi-festive",
+    labelKey: "makeupMehndiFestive",
+    image: require("@/assets/images/tryOnStyles/mehndi-festive.webp"),
+  },
 ] as const;
 
 /**
@@ -349,7 +472,7 @@ const createStyles = (theme: Theme, tileWidth: number) =>
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
-    // Style sheet: white cards lifted with a soft shadow
+    // Style sheet: flat white photo cards (client sample 12-07)
     styleHint: {
       marginBottom: moderateHeightScale(14),
       fontSize: fontSize.size14,
@@ -367,11 +490,6 @@ const createStyles = (theme: Theme, tileWidth: number) =>
       width: tileWidth,
       borderRadius: moderateWidthScale(16),
       backgroundColor: theme.white,
-      shadowColor: "#000",
-      shadowOpacity: 0.16,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
     },
     // flexGrow: fill the card when a 2-line name makes the row taller
     styleCardInner: {
@@ -761,17 +879,11 @@ export default function TryOnCategoryPicker({
                     isSelected && styles.styleCardInnerSelected,
                   ]}
                 >
-                  <View style={styles.styleImage}>
-                    <SvgXml
-                      xml={
-                        extra === "makeup"
-                          ? makeupIconXml(b.slug)
-                          : beardIconXml(b.slug)
-                      }
-                      width="100%"
-                      height="100%"
-                    />
-                  </View>
+                  <Image
+                    source={b.image}
+                    style={styles.styleImage}
+                    contentFit="cover"
+                  />
                   <Text
                     style={[
                       styles.styleName,
