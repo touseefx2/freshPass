@@ -555,7 +555,7 @@ const generalSlice = createSlice({
     clearGeneral(state) {
       state.theme = initialState.theme;
       state.themeType = initialState.themeType;
-      state.language = initialState.language;
+      // language is kept on logout: it's the phone user's choice, not the account's
       // state.registerEmail = initialState.registerEmail;
       // state.savedPassword = initialState.savedPassword;
       state.actionLoader = initialState.actionLoader;

@@ -13,6 +13,7 @@ import Button from "@/src/components/button";
 import { setRole, UserRole } from "@/src/state/slices/generalSlice";
 import { handleNotificationPermission } from "@/src/services/notificationPermissionService";
 import { captureInviteForBusinessSignup } from "@/src/services/pendingInviteCode";
+import LanguageMenuButton from "@/src/components/LanguageMenuButton";
 
 export default function Role() {
   const { colors } = useTheme();
@@ -72,6 +73,7 @@ export default function Role() {
       <View style={styles.mainContent}>
         <View style={styles.logoContainer}>
           <LeafLogo />
+          <LanguageMenuButton />
         </View>
 
         <View style={styles.titleContainer}>

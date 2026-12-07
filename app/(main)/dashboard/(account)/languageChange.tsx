@@ -1,7 +1,5 @@
 import React, { useMemo } from "react";
-import Logger from "@/src/services/logger";
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,9 +16,7 @@ import {
 import StackHeader from "@/src/components/StackHeader";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { setLanguage } from "@/src/state/slices/generalSlice";
-import { isRTL, setupRTL } from "@/src/constant/functions";
-import * as Updates from "expo-updates";
+import { APP_LANGUAGES, requestAppLanguage } from "@/src/constant/appLanguages";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const createStyles = (theme: Theme) =>
@@ -81,14 +77,6 @@ const createStyles = (theme: Theme) =>
     },
   });
 
-const languages = [
-  { code: "en", nameKey: "langNameEnglish", nativeName: "English" },
-  { code: "fr", nameKey: "langNameFrench", nativeName: "Français" },
-  { code: "es", nameKey: "langNameSpanish", nativeName: "Español" },
-  { code: "de", nameKey: "langNameGerman", nativeName: "Deutsch" },
-  { code: "ja", nameKey: "langNameJapanese", nativeName: "日本語" },
-  { code: "ar", nameKey: "langNameArabic", nativeName: "العربية" },
-];
 
 export default function LanguageChangeScreen() {
   const { colors } = useTheme();
@@ -98,55 +86,8 @@ export default function LanguageChangeScreen() {
   const { t, i18n } = useTranslation();
   const currentLanguage = useAppSelector((state) => state.general.language);
 
-  const applyLanguageChange = async (langCode: string) => {
-    await i18n.changeLanguage(langCode);
-    dispatch(setLanguage(langCode));
-
-    // Setup RTL based on language
-    const needsReload = setupRTL(langCode);
-
-    // Reload app to apply RTL changes if needed
-    if (needsReload) {
-      try {
-        setTimeout(async () => {
-          await Updates.reloadAsync();
-        }, 50);
-      } catch (error) {
-        Logger.warn(
-          "Could not reload app. RTL change will apply on next restart:",
-          error,
-        );
-      }
-    }
-  };
-
-  const changeLang = async (langCode: string) => {
-    if (langCode === currentLanguage) return;
-
-    const targetIsRTL = isRTL(langCode);
-    const currentIsRTL = isRTL(currentLanguage);
-    const willChangeDirection = targetIsRTL !== currentIsRTL;
-
-    // If layout direction (RTL/LTR) will change, ask user to confirm restart
-    if (willChangeDirection) {
-      Alert.alert(t("restartRequired"), t("restartRequiredMessage"), [
-        {
-          text: t("cancel"),
-          style: "cancel",
-        },
-        {
-          text: t("restart"),
-          onPress: () => {
-            void applyLanguageChange(langCode);
-          },
-        },
-      ]);
-      return;
-    }
-
-    // No direction change – apply immediately without extra confirmation
-    await applyLanguageChange(langCode);
-  };
+  const changeLang = (langCode: string) =>
+    requestAppLanguage(langCode, currentLanguage, dispatch);
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -157,7 +98,7 @@ export default function LanguageChangeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.listContainer}>
-          {languages.map((language, index) => {
+          {APP_LANGUAGES.map((language, index) => {
             const isSelected = currentLanguage === language.code;
             return (
               <View key={language.code}>
@@ -184,7 +125,7 @@ export default function LanguageChangeScreen() {
                     />
                   )}
                 </TouchableOpacity>
-                {index !== languages.length - 1 && (
+                {index !== APP_LANGUAGES.length - 1 && (
                   <View style={styles.rowDivider} />
                 )}
               </View>

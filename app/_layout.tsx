@@ -124,10 +124,9 @@ export default function RootLayout() {
                 }
               }
 
-              // Always sync layout direction with the app language. The native
-              // RTL flag outlives logout (clearGeneral resets language to "en")
-              // and an RTL phone/app locale flips the layout by default, so a
-              // non-Arabic user could otherwise get a mirrored app.
+              // Always sync layout direction with the app language. An RTL
+              // phone/app locale flips the layout by default, so a non-Arabic
+              // user could otherwise get a mirrored app.
               try {
                 if (setupRTL(language)) {
                   await Updates.reloadAsync();

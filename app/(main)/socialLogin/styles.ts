@@ -93,6 +93,10 @@ export const createStyles = (theme: Theme) =>
       width: "100%",
       alignSelf: "center",
     },
+    languageButton: {
+      position: "absolute",
+      right: moderateWidthScale(16),
+    },
     backButton: {
       position: "absolute",
       left: moderateWidthScale(16),

@@ -17,6 +17,9 @@ export const createStyles = (theme: Theme) =>
     },
     logoContainer: {
       marginBottom: moderateHeightScale(5),
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
     },
     titleContainer: {
       alignItems: "flex-start",

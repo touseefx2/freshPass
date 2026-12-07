@@ -9,9 +9,12 @@ import {
   iconScale,
 } from "@/src/theme/dimensions";
 import { rtlMirror } from "@/src/constant/rtl";
+import LanguageMenuButton from "@/src/components/LanguageMenuButton";
 
 interface RegisterHeaderProps {
   onBack: () => void;
+  /** Globe language menu at the other end (screens before login) */
+  showLanguage?: boolean;
 }
 
 const createStyles = (theme: Theme) =>
@@ -19,7 +22,9 @@ const createStyles = (theme: Theme) =>
     container: {
       borderBottomWidth: 1,
       borderBottomColor: theme.borderLight,
-      alignItems: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       paddingVertical: moderateHeightScale(12),
       paddingHorizontal: moderateWidthScale(20),
     },
@@ -31,7 +36,10 @@ const createStyles = (theme: Theme) =>
     },
   });
 
-export default function RegisterHeader({ onBack }: RegisterHeaderProps) {
+export default function RegisterHeader({
+  onBack,
+  showLanguage = false,
+}: RegisterHeaderProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors as Theme), [colors]);
 
@@ -49,6 +57,7 @@ export default function RegisterHeader({ onBack }: RegisterHeaderProps) {
           color={(colors as Theme).darkGreen}
         />
       </Pressable>
+      {showLanguage ? <LanguageMenuButton /> : null}
     </View>
   );
 }

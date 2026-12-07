@@ -234,7 +234,7 @@ export default function Register() {
 
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.container}>
-          <RegisterHeader onBack={handleBack} />
+          <RegisterHeader onBack={handleBack} showLanguage />
 
           <View style={styles.mainContent}>
             <ScrollView
