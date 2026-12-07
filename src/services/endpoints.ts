@@ -1733,3 +1733,17 @@ export const tutorialEndpoints = {
   list: (audience: "pros" | "customers") =>
     `/api/tutorials?audience=${audience}`,
 };
+
+/** Freshy official profile: updates list + one update (public or user token). */
+export const freshyEndpoints = {
+  updates: (params: { page?: number; per_page?: number; type?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params.page != null) queryParams.append("page", String(params.page));
+    if (params.per_page != null)
+      queryParams.append("per_page", String(params.per_page));
+    if (params.type) queryParams.append("type", params.type);
+    const query = queryParams.toString();
+    return `/api/freshy/updates${query ? `?${query}` : ""}`;
+  },
+  update: (id: number | string) => `/api/freshy/updates/${id}`,
+};

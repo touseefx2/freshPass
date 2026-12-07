@@ -90,6 +90,7 @@ import {
 import { followBusiness, unfollowBusiness } from "@/src/services/followService";
 import ReelCommentsSheet from "@/src/components/reelCommentsSheet";
 import TextWithEmoji from "@/src/components/textWithEmoji";
+import VerifiedTick from "@/src/components/freshy/VerifiedTick";
 import ReelsSwipeGuide from "@/src/components/reelsSwipeGuide";
 import ReelsFeedSkeleton from "@/src/components/reelsFeedSkeleton";
 import ReelReportSheet, {
@@ -362,6 +363,45 @@ const createStyles = (theme: Theme) =>
       height: 2.5,
       borderRadius: 2,
       backgroundColor: theme.green,
+    },
+    freshyAvatarRing: {
+      width: moderateWidthScale(48),
+      height: moderateWidthScale(48),
+      borderRadius: moderateWidthScale(24),
+      borderWidth: moderateWidthScale(2),
+      borderColor: theme.freshyGold,
+      padding: moderateWidthScale(1.5),
+    },
+    freshyAvatar: {
+      width: "100%",
+      height: "100%",
+      borderRadius: moderateWidthScale(22),
+      backgroundColor: theme.freshyHeaderBottom,
+    },
+    freshyAvatarEmpty: { alignItems: "center", justifyContent: "center" },
+    freshyNameCol: { flexShrink: 1, marginLeft: moderateWidthScale(10) },
+    freshyNameRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(6),
+    },
+    freshyName: {
+      flexShrink: 1,
+      fontSize: fontSize.size18,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+      textShadowColor: `${theme.black}CC`,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 5,
+    },
+    freshySubtitle: {
+      marginTop: moderateHeightScale(1),
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.white,
+      textShadowColor: `${theme.black}CC`,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 5,
     },
     officialBadge: {
       width: moderateWidthScale(16),
@@ -1079,6 +1119,11 @@ function ReelFeedItemBase({
   const showAsOwner = isOwnReel && !isPreview;
   const showAsCustomer = !showAsOwner;
   const socialLocked = isPreview;
+  // Freshy (official FreshPass host, client 12-07): own overlay only for
+  // Freshy reels — brand header, Like + Comment, no follow / share / save /
+  // category, name opens her official profile. Every other reel is unchanged.
+  const freshyLook =
+    showAsCustomer && (!!reel.is_freshy || reel.business?.is_official === true);
   const { t } = useTranslation();
   const fullUrl = resolveApiImageUrl(reel.video?.playback_url) || "";
   const posterUrl = resolveApiImageUrl(reel.video?.thumbnail_url);
@@ -1730,7 +1775,7 @@ function ReelFeedItemBase({
           />
         </TouchableOpacity>
 
-        {showFeedTabs && onFeedTabChange && onChallengesPress ? (
+        {showFeedTabs && onFeedTabChange && onChallengesPress && !freshyLook ? (
           // Tabs replace the brand so all three fit between the corner icons
           <FeedTabsBar
             feedTab={feedTab}
@@ -1843,6 +1888,7 @@ function ReelFeedItemBase({
             {formatCount(reel.stats?.comments ?? 0)}
           </Text>
         </TouchableOpacity>
+        {!freshyLook ? (
         <TouchableOpacity style={styles.sideBtn} onPress={() => onShare(reel)}>
           <View style={styles.sideIconWrap}>
             <MaterialIcons
@@ -1855,7 +1901,8 @@ function ReelFeedItemBase({
             {formatCount(reel.stats?.shares ?? 0)}
           </Text>
         </TouchableOpacity>
-        {showAsCustomer ? (
+        ) : null}
+        {showAsCustomer && !freshyLook ? (
           <TouchableOpacity style={styles.sideBtn} onPress={() => onSave(reel)}>
             <View style={styles.sideIconWrap}>
               <MaterialIcons
@@ -1883,7 +1930,47 @@ function ReelFeedItemBase({
         <View style={styles.metaHeaderRow}>
           <View style={styles.metaHeaderLeft}>
             <View style={styles.businessRow}>
-              {showAsOwner ? (
+              {freshyLook ? (
+                <>
+                  <TouchableOpacity
+                    onPress={() => onProfile(reel)}
+                    style={styles.freshyAvatarRing}
+                    accessibilityRole="button"
+                    accessibilityLabel={reel.business?.title || "Freshy"}
+                  >
+                    {businessAvatarUri ? (
+                      <AppImage
+                        uri={businessAvatarUri}
+                        style={styles.freshyAvatar}
+                      />
+                    ) : (
+                      <View style={[styles.freshyAvatar, styles.freshyAvatarEmpty]}>
+                        <LeafLogo
+                          width={moderateWidthScale(26)}
+                          height={moderateWidthScale(26)}
+                          color1={theme.orangeBrown}
+                          color2={theme.white}
+                        />
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.freshyNameCol}
+                    onPress={() => onProfile(reel)}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                  >
+                    <View style={styles.freshyNameRow}>
+                      <Text style={styles.freshyName} numberOfLines={1}>
+                        {reel.business?.title || "Freshy"}
+                      </Text>
+                      <VerifiedTick size={moderateWidthScale(20)} />
+                    </View>
+                    <Text style={styles.freshySubtitle} numberOfLines={1}>
+                      {t("freshyOfficialFreshPass")}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : showAsOwner ? (
                 <>
                   {businessAvatarUri ? (
                     <AppImage
@@ -2025,7 +2112,7 @@ function ReelFeedItemBase({
               </TouchableOpacity>
             )}
 
-            {(cityState || !!categoryName) && (
+            {(cityState || !!categoryName) && !freshyLook && (
               <View style={styles.metaRow}>
                 {!!cityState && (
                   <View style={styles.metaItem}>
@@ -2279,7 +2366,7 @@ function ReelFeedItemBase({
           </View>
         ) : null}
 
-        {showAsCustomer ? (
+        {showAsCustomer && !freshyLook ? (
           <View style={styles.ctaRow}>
             {/* Freshy = admin news / ads: no look to try on */}
             {!reel.is_freshy ? (
@@ -2306,6 +2393,7 @@ function ReelFeedItemBase({
           </View>
         ) : null}
 
+        {!freshyLook ? (
         <View style={styles.pillsRow}>
           {!!reel.look_tag?.trim() && (
             <View style={styles.pill}>
@@ -2356,6 +2444,7 @@ function ReelFeedItemBase({
             </View>
           )}
         </View>
+        ) : null}
       </View>
 
       <View
@@ -3819,6 +3908,16 @@ export default function ReelsFeedScreen() {
 
   const openProfile = useCallback(
     (reel: FeedReel) => {
+      if (reel.is_freshy || reel.business?.is_official === true) {
+        // The profile loads by business id: without one there is nothing to open
+        const freshyId = reel.business?.id;
+        if (freshyId == null) return;
+        router.push({
+          pathname: "/(main)/freshyProfile" as any,
+          params: { business_id: String(freshyId) },
+        });
+        return;
+      }
       router.push({
         pathname: "/(main)/businessDetail",
         params: {
@@ -4069,6 +4168,8 @@ export default function ReelsFeedScreen() {
   ) : null;
 
   const showFeedTabs = !isPreviewMode && !isOwnerMode;
+  // Freshy section: brand header on its reels, so no tabs while loading / empty
+  const showFallbackTabs = showFeedTabs && !isFreshySection(categoryId);
   // One list per tab + category, so a tab switch starts at that tab's reel
   const feedListKey = `${feedTab}-${categoryId || "all"}`;
   const categoryScoped = feedTab === "for_you" && !!categoryId;
@@ -4083,7 +4184,7 @@ export default function ReelsFeedScreen() {
             barStyle="light-content"
           />
           <ReelsFeedSkeleton onBack={goBack} />
-          {showFeedTabs ? (
+          {showFallbackTabs ? (
             // Same row as on a reel, so the tabs don't jump in after loading
             <>
               <View
@@ -4160,7 +4261,7 @@ export default function ReelsFeedScreen() {
             color={theme.white}
           />
         </TouchableOpacity>
-        {showFeedTabs ? (
+        {showFallbackTabs ? (
           // Row starts after the back button, so both stay tappable
           <FeedTabsBar
             feedTab={feedTab}

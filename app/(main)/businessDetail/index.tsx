@@ -1,3 +1,4 @@
+import { isFreshyBusiness } from "@/src/services/freshyService";
 import React, {
   useMemo,
   useState,
@@ -1972,6 +1973,14 @@ export default function BusinessDetailScreen() {
       }>(businessEndpoints.businessDetails(params.business_id));
 
       if (response.success && response.data?.business) {
+        // Freshy is the FreshPass host, not a business: own profile screen
+        if (isFreshyBusiness(response.data.business)) {
+          router.replace({
+            pathname: "/(main)/freshyProfile" as any,
+            params: { business_id: String(params.business_id) },
+          });
+          return;
+        }
         setBusinessData(response.data.business);
         setDetailsVersion((v) => v + 1);
         const ownerWork =
