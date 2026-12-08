@@ -8016,7 +8016,7 @@
   "rankTrackApprovalText": "سيصلك إشعار عند الموافقة على وصول {{rank}}.",
   "rankTrackCompleted": "مكتمل",
   "rankTrackInProgress": "قيد التنفيذ",
-  "rankApplicationBellNote": "سيصلك إشعار في التطبيق بعد مراجعة طلبك.",
+  "rankApplicationBellNote": "سيصلك إشعار في التطبيق وبريد إلكتروني بعد مراجعة طلبك.",
   "rankInfoFullName": "الاسم الكامل",
   "rankInfoEmail": "البريد الإلكتروني",
   "rankInfoPhone": "رقم الهاتف",

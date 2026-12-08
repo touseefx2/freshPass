@@ -7767,7 +7767,7 @@
   "rankTrackApprovalText": "Vous serez notifié dès que votre accès {{rank}} sera approuvé.",
   "rankTrackCompleted": "Terminé",
   "rankTrackInProgress": "En cours",
-  "rankApplicationBellNote": "Vous recevrez une notification dans l'app dès que votre candidature sera examinée.",
+  "rankApplicationBellNote": "Vous recevrez une notification dans l'app et un e-mail dès que votre candidature sera examinée.",
   "rankInfoFullName": "Nom complet",
   "rankInfoEmail": "E-mail",
   "rankInfoPhone": "Numéro de téléphone",

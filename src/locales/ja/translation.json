@@ -7716,7 +7716,7 @@
   "rankTrackApprovalText": "{{rank}}が承認されると通知が届きます。",
   "rankTrackCompleted": "完了",
   "rankTrackInProgress": "進行中",
-  "rankApplicationBellNote": "審査が終わるとアプリに通知が届きます。",
+  "rankApplicationBellNote": "審査が終わるとアプリの通知とメールでお知らせします。",
   "rankInfoFullName": "氏名",
   "rankInfoEmail": "メール",
   "rankInfoPhone": "電話番号",

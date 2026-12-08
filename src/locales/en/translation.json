@@ -7719,7 +7719,7 @@
   "rankTrackApprovalText": "You'll be notified once your {{rank}} access is approved.",
   "rankTrackCompleted": "Completed",
   "rankTrackInProgress": "In Progress",
-  "rankApplicationBellNote": "You'll receive a notification in the app once your application is reviewed.",
+  "rankApplicationBellNote": "You'll receive a notification in the app and an email once your application is reviewed.",
   "rankInfoFullName": "Full Name",
   "rankInfoEmail": "Email",
   "rankInfoPhone": "Phone Number",

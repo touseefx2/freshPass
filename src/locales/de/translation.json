@@ -7719,7 +7719,7 @@
   "rankTrackApprovalText": "Du wirst benachrichtigt, sobald dein {{rank}}-Zugang freigegeben ist.",
   "rankTrackCompleted": "Erledigt",
   "rankTrackInProgress": "In Bearbeitung",
-  "rankApplicationBellNote": "Du bekommst eine Benachrichtigung in der App, sobald deine Bewerbung geprüft ist.",
+  "rankApplicationBellNote": "Du bekommst eine Benachrichtigung in der App und eine E-Mail, sobald deine Bewerbung geprüft ist.",
   "rankInfoFullName": "Vollständiger Name",
   "rankInfoEmail": "E-Mail",
   "rankInfoPhone": "Telefonnummer",
