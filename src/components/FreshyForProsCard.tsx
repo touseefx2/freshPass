@@ -22,12 +22,17 @@ import {
 /**
  * Pro Profile → "Freshy for Pros" (client sample, Dec 6): opens the Freshy
  * for Pros lessons screen. Same raised card as the My Profile card, slimmer.
+ * `audience="customers"` = "Freshy for Customers" on the customer Profile.
  */
 export default function FreshyForProsCard({
   style,
+  audience = "pros",
 }: {
   style?: StyleProp<ViewStyle>;
+  audience?: "pros" | "customers";
 }) {
+  const titleKey =
+    audience === "customers" ? "freshyForCustomersTitle" : "freshyForProsTitle";
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -40,12 +45,16 @@ export default function FreshyForProsCard({
     <TouchableOpacity
       activeOpacity={1}
       onPress={() =>
-        router.push("/(main)/freshyPros" as any)
+        router.push(
+          (audience === "customers"
+            ? "/(main)/freshyPros?audience=customers"
+            : "/(main)/freshyPros") as any,
+        )
       }
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${t("freshyForProsTitle")}, ${t("freshyForProsSubtitle")}`}
+      accessibilityLabel={`${t(titleKey)}, ${t("freshyForProsSubtitle")}`}
       style={[styles.pressable, style]}
     >
       <View style={[styles.shadowWrap, pressed && styles.shadowWrapPressed]}>
@@ -70,7 +79,7 @@ export default function FreshyForProsCard({
             </View>
             <View style={styles.textBlock}>
               <Text style={styles.title} numberOfLines={1}>
-                {t("freshyForProsTitle")}
+                {t(titleKey)}
               </Text>
               <Text style={styles.subtitle} numberOfLines={1}>
                 {t("freshyForProsSubtitle")}

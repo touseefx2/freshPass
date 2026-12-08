@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/src/hooks/hooks";
@@ -23,7 +24,11 @@ import EmptyState from "@/src/components/emptyState";
 import LocalVideoPreviewModal from "@/src/components/localVideoPreviewModal";
 import StackHeader from "@/src/components/StackHeader";
 import Logger from "@/src/services/logger";
-import { fetchTutorials, type Tutorial } from "@/src/services/tutorialService";
+import {
+  fetchTutorials,
+  type Tutorial,
+  type TutorialAudience,
+} from "@/src/services/tutorialService";
 
 type Icon = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type ThumbDetail = "profile" | "services" | "calendar" | "plain";
@@ -69,9 +74,14 @@ function formatDuration(seconds: number): string {
 /**
  * Freshy for Pros (client sample, Dec 6): how-to videos for pros, uploaded by
  * the admin. "Start here" and the topic chips both come from the server.
+ * `?audience=customers` = Freshy for Customers, same design (Dec 8).
  */
 export default function FreshyProsScreen() {
   const { t } = useTranslation();
+  const params = useLocalSearchParams<{ audience?: string }>();
+  const audience: TutorialAudience =
+    params.audience === "customers" ? "customers" : "pros";
+  const isCustomers = audience === "customers";
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -86,13 +96,13 @@ export default function FreshyProsScreen() {
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      setTutorials(await fetchTutorials("pros"));
+      setTutorials(await fetchTutorials(audience));
       setStatus("ready");
     } catch (error) {
       Logger.error("Failed to load Freshy tutorials:", error);
       setStatus("error");
     }
-  }, []);
+  }, [audience]);
 
   useEffect(() => {
     void load();
@@ -124,7 +134,9 @@ export default function FreshyProsScreen() {
 
   return (
     <View style={styles.container}>
-      <StackHeader title={t("freshyForProsTitle")} />
+      <StackHeader
+        title={t(isCustomers ? "freshyForCustomersTitle" : "freshyForProsTitle")}
+      />
       {status === "loading" ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={theme.darkGreen} />
@@ -140,7 +152,11 @@ export default function FreshyProsScreen() {
         <EmptyState
           icon="ondemand-video"
           title={t("freshyComingSoonTitle")}
-          subtitle={t("freshyComingSoonText")}
+          subtitle={t(
+            isCustomers
+              ? "freshyComingSoonTextCustomers"
+              : "freshyComingSoonText",
+          )}
         />
       ) : (
         <ScrollView

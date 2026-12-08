@@ -1356,6 +1356,8 @@ export default function AccountScreen() {
               theme={theme}
               styles={styles}
             />
+            {/* Freshy tutorial videos for customers (Dec 8) */}
+            <FreshyForProsCard audience="customers" />
           </View>
         ) : null}
 
