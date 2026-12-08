@@ -680,7 +680,12 @@ function Metric({
       <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
         {value}
       </Text>
-      <Text style={styles.metricLabel} numberOfLines={1}>
+      <Text
+        style={styles.metricLabel}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
         {label}
       </Text>
     </View>
@@ -721,7 +726,7 @@ function SaleNum({
 }) {
   return (
     <View style={styles.saleNum}>
-      <Text style={styles.saleNumLabel} numberOfLines={1}>
+      <Text style={styles.saleNumLabel} numberOfLines={2}>
         {label}
       </Text>
       <Text

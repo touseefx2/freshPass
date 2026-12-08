@@ -248,6 +248,7 @@ function normalizeEarnings(value: unknown): OrderEarnings | null {
   return {
     gross: toNumber(raw.gross),
     platformFee: toNumber(raw.platformFee),
+    affiliateCommission: toNumber(raw.affiliateCommission),
     stripeFee: toNullableNumber(raw.stripeFee),
     net: toNullableNumber(raw.net),
   };

@@ -163,7 +163,10 @@ export interface OrderReturnPolicy {
 /** Seller earnings. `stripeFee` / `net` are null until Stripe reports its fee ("Pending"). */
 export interface OrderEarnings {
   gross: number;
+  /** FreshPass fee only (the affiliate commission is separate) */
   platformFee: number;
+  /** Paid to the affiliate whose link sold it; 0 when none */
+  affiliateCommission: number;
   stripeFee: number | null;
   net: number | null;
 }

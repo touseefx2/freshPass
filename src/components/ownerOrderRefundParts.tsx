@@ -749,6 +749,14 @@ export function OrderEarningsSection({
               {formatSignedPrice(-Math.abs(earnings.platformFee))}
             </Text>
           </View>
+          {earnings.affiliateCommission > 0 ? (
+            <View style={styles.moneyRow}>
+              <Text style={styles.moneyLabel}>{t("mpSelAffiliateCommission")}</Text>
+              <Text style={styles.moneyValue}>
+                {formatSignedPrice(-Math.abs(earnings.affiliateCommission))}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.moneyRow}>
             <Text style={styles.moneyLabel}>{t("mpSelFeeStripe")}</Text>
             {earnings.stripeFee == null ? (
