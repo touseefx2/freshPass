@@ -55,7 +55,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.freshpass",
-      "versionCode": 134,
+      "versionCode": 135,
       "allowBackup": false,
       "config": {
         "googleMaps": {
