@@ -125,6 +125,7 @@ import { createShareLink } from "@/src/services/shareLinkService";
 import { rtlMirror } from "@/src/constant/rtl";
 import {
   loadChallengeFeed,
+  loadMoreChallengeReels,
   votingOpensDay,
   type ChallengeFeed,
 } from "@/src/services/challengeFeed";
@@ -2964,6 +2965,10 @@ export default function ReelsFeedScreen() {
     null,
   );
   const [votingEntryId, setVotingEntryId] = useState<number | null>(null);
+  const challengeFeedRef = useRef<ChallengeFeed | null>(null);
+  challengeFeedRef.current = challengeFeed;
+  /** One "load more" at a time on the Challenges tab */
+  const challengeMoreRef = useRef(false);
   // A cached tab comes back at its saved reel: the list remounts per tab
   // (key) and starts there (initialScrollIndex) when the key matches.
   const [restoreScroll, setRestoreScroll] = useState<{
@@ -3274,19 +3279,61 @@ export default function ReelsFeedScreen() {
           return;
         }
         if (feedTab === "challenges") {
-          if (append) return; // one list, no paging
+          // Reels load a screenful at a time (one GET per reel until the
+          // backend feed endpoint lands); the cursor only marks "more left"
+          const CHALLENGE_CURSOR = "challenges";
+          if (append) {
+            const feed = challengeFeedRef.current;
+            if (!feed || feed.pending.length === 0) return;
+            if (challengeMoreRef.current) return;
+            challengeMoreRef.current = true;
+            try {
+              const page = await loadMoreChallengeReels(feed.pending, coords);
+              // A tab switch / reload bumps the sequence: drop this batch
+              if (isStale()) return;
+              const more = page.pending.length > 0;
+              const cur = challengeFeedRef.current ?? feed;
+              const next: ChallengeFeed = {
+                ...cur,
+                reels: [...cur.reels, ...page.reels],
+                entries: { ...cur.entries, ...page.entries },
+                pending: page.pending,
+              };
+              challengeFeedRef.current = next;
+              setChallengeFeed((prev) =>
+                prev
+                  ? {
+                      ...next,
+                      // Votes cast while this batch loaded stay
+                      myVotes: prev.myVotes,
+                    }
+                  : prev,
+              );
+              setReels((prev) => [
+                ...prev,
+                ...page.reels.filter((r) => !prev.some((x) => x.id === r.id)),
+              ]);
+              setCursor(more ? CHALLENGE_CURSOR : null);
+              setHasMore(more);
+            } finally {
+              challengeMoreRef.current = false;
+            }
+            return;
+          }
           const feed = await loadChallengeFeed(coords);
           if (isStale()) return;
+          const more = feed.pending.length > 0;
+          challengeFeedRef.current = feed;
           setChallengeFeed(feed);
           setReels(feed.reels);
-          setCursor(null);
-          setHasMore(false);
+          setCursor(more ? CHALLENGE_CURSOR : null);
+          setHasMore(more);
           setRequiresLogin(false);
           setActiveId(feed.reels[0]?.id ?? null);
           tabCacheRef.current.challenges = {
             reels: feed.reels,
-            cursor: null,
-            hasMore: false,
+            cursor: more ? CHALLENGE_CURSOR : null,
+            hasMore: more,
             followingCount: 0,
             requiresLogin: false,
             activeId: feed.reels[0]?.id ?? null,
@@ -3677,8 +3724,6 @@ export default function ReelsFeedScreen() {
     return map;
   }, [challengeFeed, votingEntryId]);
 
-  const challengeFeedRef = useRef(challengeFeed);
-  challengeFeedRef.current = challengeFeed;
   const votingRef = useRef(false);
   const setMyVote = useCallback(
     (categoryId: number, entryId: number) => {

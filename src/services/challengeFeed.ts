@@ -33,6 +33,13 @@ export type ChallengeFeedEntry = {
 
 export type ChallengeFeedPhase = "vote" | "winners" | "empty";
 
+/** An entry whose reel is not loaded yet (loaded as the member swipes). */
+export type ChallengeFeedItem = {
+  entry: ChallengeEntry;
+  challengeCategoryId: number;
+  categoryName: string;
+};
+
 export type ChallengeFeed = {
   phase: ChallengeFeedPhase;
   challenge: Challenge | null;
@@ -42,6 +49,8 @@ export type ChallengeFeed = {
   /** challenge category id (string) → entry id the member voted for */
   myVotes: Record<string, number>;
   votingOpen: boolean;
+  /** Entries still to load, in swipe order (loadMoreChallengeReels) */
+  pending: ChallengeFeedItem[];
 };
 
 const EMPTY_FEED: ChallengeFeed = {
@@ -51,6 +60,7 @@ const EMPTY_FEED: ChallengeFeed = {
   entries: {},
   myVotes: {},
   votingOpen: false,
+  pending: [],
 };
 
 /** Doc p25: a category opens with at least 3 distinct professionals. */
@@ -58,6 +68,8 @@ const DEFAULT_MIN_ENTRIES = 3;
 const ENTRIES_PER_PAGE = 50;
 const MAX_ENTRY_PAGES = 4;
 const HYDRATE_CONCURRENCY = 6;
+/** Reels loaded per step: the first screenful, then more near the end */
+const HYDRATE_BATCH = 12;
 
 type Coords = { latitude?: number; longitude?: number } | undefined;
 
@@ -123,7 +135,7 @@ function interleave<T>(lists: T[][]): T[] {
 }
 
 async function hydrate(
-  items: { entry: ChallengeEntry; challengeCategoryId: number; categoryName: string }[],
+  items: ChallengeFeedItem[],
   coords: Coords,
 ): Promise<Pick<ChallengeFeed, "reels" | "entries">> {
   const loaded = await mapLimit(items, HYDRATE_CONCURRENCY, async (item) => {
@@ -150,6 +162,30 @@ async function hydrate(
     };
   });
   return { reels, entries };
+}
+
+export type ChallengeFeedPage = Pick<
+  ChallengeFeed,
+  "reels" | "entries" | "pending"
+>;
+
+/**
+ * Loads the next HYDRATE_BATCH reels of `pending` (one GET per reel).
+ * A batch where every reel failed (removed / hidden) moves on to the next,
+ * so the swipe never stops early.
+ */
+export async function loadMoreChallengeReels(
+  pending: ChallengeFeedItem[],
+  coords: Coords,
+): Promise<ChallengeFeedPage> {
+  let rest = pending;
+  while (rest.length > 0) {
+    const batch = rest.slice(0, HYDRATE_BATCH);
+    rest = rest.slice(HYDRATE_BATCH);
+    const page = await hydrate(batch, coords);
+    if (page.reels.length > 0) return { ...page, pending: rest };
+  }
+  return { reels: [], entries: {}, pending: [] };
 }
 
 function inSpotlight(challenge: Challenge): boolean {
@@ -199,7 +235,7 @@ export async function loadChallengeFeed(coords: Coords): Promise<ChallengeFeed> 
   const winners = await loadWinners(challenge, categories);
   if (winners.length > 0) {
     const names = new Map(categories.map((c) => [c.id, c.category.name]));
-    const { reels, entries } = await hydrate(
+    const { reels, entries, pending } = await loadMoreChallengeReels(
       winners.map((entry) => {
         const catId = entry.challenge_category_id ?? 0;
         return {
@@ -218,6 +254,7 @@ export async function loadChallengeFeed(coords: Coords): Promise<ChallengeFeed> 
         entries,
         myVotes: overview.my_votes,
         votingOpen: false,
+        pending,
       };
     }
   }
@@ -243,7 +280,7 @@ export async function loadChallengeFeed(coords: Coords): Promise<ChallengeFeed> 
     if (myVote != null) myVotes[String(category.id)] = myVote;
   });
 
-  const { reels, entries } = await hydrate(
+  const { reels, entries, pending } = await loadMoreChallengeReels(
     interleave(
       perCategory.map(({ category, entries: list }) =>
         list.map((entry) => ({
@@ -264,6 +301,7 @@ export async function loadChallengeFeed(coords: Coords): Promise<ChallengeFeed> 
     entries,
     myVotes,
     votingOpen: challenge.accepts_votes,
+    pending,
   };
 }
 
