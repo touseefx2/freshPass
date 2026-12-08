@@ -142,7 +142,7 @@ export default function RankApplyScreen() {
     setSubmitting(true);
     setErrors({});
     try {
-      await applyForRank({
+      const application = await applyForRank({
         rank,
         // Affiliate (p23) has no reason box; the server takes it as optional
         reason: isAffiliate ? "" : reason,
@@ -151,6 +151,15 @@ export default function RankApplyScreen() {
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       emitRankSignal("rankChanged");
+      // Approved at once (client 12-08: automatic activation): no review
+      // step, My Rank shows "You're now …" from fresh data
+      if (application?.status === "approved") {
+        router.dismissTo({
+          pathname: "/(main)/rank",
+          params: { celebrate: "1" },
+        } as any);
+        return;
+      }
       setSubmitted(true);
     } catch (err) {
       const fieldErrors: FieldErrors = {
