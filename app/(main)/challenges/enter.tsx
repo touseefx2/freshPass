@@ -39,11 +39,10 @@ import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import {
   clearChallengeUpload,
   enterChallengeWithReel,
+  fetchEligibleReels,
   getInvitationState,
-  resolveEntryCategory,
   startChallengeUpload,
 } from "@/src/services/challengeService";
-import { listMyReels } from "@/src/services/reelsService";
 import { getCachedMediaLimits } from "@/src/services/mediaLibraryService";
 import { handleMediaLibraryPermission } from "@/src/services/mediaPermissionService";
 import { getApiFieldError } from "@/src/services/afterVisitService";
@@ -105,9 +104,6 @@ export default function ChallengeEnterScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const { showBanner } = useNotificationContext();
-  const businessCategoryId = useAppSelector(
-    (s) => s.user.businessStatus?.business_category?.id ?? null,
-  );
 
   const { status, loading, error, reload, setStatus } = useProChallenge();
   const challenge = status?.challenge ?? null;
@@ -139,9 +135,9 @@ export default function ChallengeEnterScreen() {
       const all: OwnerReel[] = [];
       const seen = new Set<number>();
       for (let page = 1; page <= MAX_REEL_PAGES; page++) {
-        const { reels: pageReels, meta } = await listMyReels(
+        // Server list: only reels that can enter this week (2C guide §3)
+        const { reels: pageReels, hasMore } = await fetchEligibleReels(
           page,
-          "published",
           REELS_PER_PAGE,
         );
         if (request !== reelsRequestRef.current) return;
@@ -150,7 +146,7 @@ export default function ChallengeEnterScreen() {
           seen.add(reel.id);
           all.push(reel);
         });
-        if (!meta?.has_more || pageReels.length === 0) break;
+        if (!hasMore || pageReels.length === 0) break;
       }
       setReels(all);
     } catch (err) {
@@ -172,20 +168,16 @@ export default function ChallengeEnterScreen() {
   );
   useEffect(() => () => clearChallengeUpload(), []);
 
-  // Own published reels that fit a category running this week
+  // Own published reels that can enter this week (filtered by the server)
   const eligibleReels = useMemo(() => {
-    const categories = status?.categories ?? [];
     const list = reels.filter(
-      (reel) =>
-        (!reel.status || reel.status === "published") &&
-        resolveEntryCategory(reel.category?.id ?? null, categories, businessCategoryId) !=
-          null,
+      (reel) => !reel.status || reel.status === "published",
     );
     if (sort === "views") {
       return [...list].sort((a, b) => (b.stats?.views ?? 0) - (a.stats?.views ?? 0));
     }
     return list;
-  }, [businessCategoryId, reels, sort, status?.categories]);
+  }, [reels, sort]);
 
   // The picked reel must still be eligible
   useEffect(() => {
@@ -200,12 +192,18 @@ export default function ChallengeEnterScreen() {
   const doSubmit = useCallback(
     async (reel: OwnerReel) => {
       if (submittingRef.current) return;
+      // The challenge reloaded away (closed / gone): say so, don't fail silently
+      if (!challenge) {
+        setSubmitError(t("wcInviteExpiredText"));
+        void reload("quiet");
+        return;
+      }
       submittingRef.current = true;
       setSubmitting(true);
       setSubmitError(null);
       try {
-        // Re-checks the deadline / entry, resolves the category; emits "entered"
-        const entry = await enterChallengeWithReel(reel, businessCategoryId);
+        // Server re-checks the deadline / entry and takes the category from the reel
+        const entry = await enterChallengeWithReel(challenge.id, reel.id);
         setStatus((current) =>
           current ? { ...current, my_entry: entry } : current,
         );
@@ -222,7 +220,7 @@ export default function ChallengeEnterScreen() {
         setSubmitting(false);
       }
     },
-    [businessCategoryId, reload, setStatus, t],
+    [challenge, reload, setStatus, t],
   );
 
   const confirmSubmit = useCallback(() => {

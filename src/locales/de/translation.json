@@ -8117,5 +8117,7 @@
   "wcFeedEmptyTitle": "Gerade keine aktiven Challenges",
   "wcFeedEmptyText": "Schau bald wieder vorbei",
   "wcFeedExploreReels": "Reels entdecken",
-  "afpMkUnlockAtAffiliate": "Ab Affiliate-Rang freigeschaltet"
+  "afpMkUnlockAtAffiliate": "Ab Affiliate-Rang freigeschaltet",
+  "wcFeedNoWinners": "Diese Woche gibt es keine qualifizierten Gewinner",
+  "wcEntryStatusNeedsPros": "Wartet auf weitere Profis"
 }

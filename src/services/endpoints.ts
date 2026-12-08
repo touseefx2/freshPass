@@ -1618,9 +1618,15 @@ export const challengeEndpoints = {
     `/api/challenges/past?page=${page}&per_page=${perPage}`,
   /** Business owners only (403 without a business) */
   pro: `/api/challenges/pro`,
-  /** POST { challenge_category_id, reel_id } */
+  /** POST { reel_id } (challenge_category_id optional, from the reel) */
   submitEntry: (challengeId: number | string) =>
     `/api/challenges/${challengeId}/entries`,
+  /** Pro's own reels that can enter this week (2C guide §3) */
+  eligibleReels: (page = 1, perPage = 20) =>
+    `/api/challenges/pro/eligible-reels?page=${page}&per_page=${perPage}`,
+  /** Members: one mixed reel list for the Challenges tab (2C guide §6) */
+  feed: (page = 1, perPage = 10) =>
+    `/api/challenges/feed?page=${page}&per_page=${perPage}`,
 };
 
 /** Affiliate product promotion, affiliate side (Phase 7 Part A, Phase 9 §8). */

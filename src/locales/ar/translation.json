@@ -8418,5 +8418,7 @@
   "wcFeedVotesReceived_two": "{{votes}} صوتان",
   "wcFeedVotesReceived_few": "{{votes}} صوتًا",
   "wcFeedVotesReceived_many": "{{votes}} صوتًا",
-  "afpMkUnlockAtAffiliate": "يُفتح عند رتبة شريك تسويق"
+  "afpMkUnlockAtAffiliate": "يُفتح عند رتبة شريك تسويق",
+  "wcFeedNoWinners": "لا يوجد فائزون مؤهلون هذا الأسبوع",
+  "wcEntryStatusNeedsPros": "بانتظار المزيد من المحترفين"
 }

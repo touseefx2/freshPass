@@ -196,21 +196,29 @@ function EntryDetails({
   const reelId = entry.reel?.id ?? null;
   const submitted = formatChallengeTime(entry.submitted_at);
   const completed = challenge.status === "completed";
+  // Server status (2C guide §2) wins over what the app works out
+  const serverStatus = entry.status;
   const isWinner =
-    completed && categories.some((c) => c.winner?.id === entry.id);
-  const cancelled = ownCategory?.is_cancelled === true;
+    serverStatus === "won" ||
+    (completed && categories.some((c) => c.winner?.id === entry.id));
+  const cancelled =
+    serverStatus === "closed" || ownCategory?.is_cancelled === true;
 
   const entryStatus: EntryStatus = cancelled
     ? { label: t("wcEntryStatusCancelled"), tone: "neutral" }
     : isWinner
       ? { label: t("wcProWinnerBadge"), tone: "gold", icon: "trophy" }
-      : completed
+      : completed || serverStatus === "not_won"
         ? { label: t("wcEntryStatusClosed"), tone: "neutral" }
-        : challenge.accepts_votes || challenge.status === "voting"
-          ? { label: t("wcEntryStatusVoting"), tone: "gold" }
-          : challenge.accepts_entries
-            ? { label: t("wcEntryStatusSubmitted"), tone: "success" }
-            : { label: t("wcEntryStatusPending"), tone: "pending" };
+        : serverStatus === "pending"
+          ? { label: t("wcEntryStatusNeedsPros"), tone: "pending" }
+          : serverStatus === "eligible" ||
+              challenge.accepts_votes ||
+              challenge.status === "voting"
+            ? { label: t("wcEntryStatusVoting"), tone: "gold" }
+            : serverStatus === "submitted" || challenge.accepts_entries
+              ? { label: t("wcEntryStatusSubmitted"), tone: "success" }
+              : { label: t("wcEntryStatusPending"), tone: "pending" };
 
   // Where the entry stands; times are shown in the phone's local time
   const steps = [

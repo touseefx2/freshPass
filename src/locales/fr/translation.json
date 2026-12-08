@@ -8165,5 +8165,7 @@
   "wcFeedEmptyTitle": "Aucun défi actif pour le moment",
   "wcFeedEmptyText": "Revenez bientôt",
   "wcFeedExploreReels": "Explorer les reels",
-  "afpMkUnlockAtAffiliate": "Débloqué au rang Affilié"
+  "afpMkUnlockAtAffiliate": "Débloqué au rang Affilié",
+  "wcFeedNoWinners": "Aucun gagnant qualifié cette semaine",
+  "wcEntryStatusNeedsPros": "En attente d'autres pros"
 }

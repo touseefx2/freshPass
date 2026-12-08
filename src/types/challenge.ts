@@ -30,6 +30,8 @@ export type Challenge = {
   spotlight_ends_at: string | null;
   entries_count: number;
   votes_count: number;
+  /** Invitation reward line set by admins, e.g. "Win a featured spot..." */
+  reward_text: string | null;
 };
 
 /** The service category (Barber, Nails, ...) a challenge category runs for. */
@@ -66,6 +68,8 @@ export type ChallengeEntry = {
   /** Only sent on winners, spotlight, my_entry and a new entry */
   category: ChallengeServiceCategory | null;
   votes_count: number;
+  /** pending | submitted | eligible | closed | won | not_won (my_entry, new entry) */
+  status: string | null;
   submitted_at: string | null;
   business: ChallengeEntryBusiness | null;
   reel: ChallengeEntryReel | null;
@@ -126,10 +130,22 @@ export type ChallengeProStatus = {
   categories: ChallengeCategory[];
   /** This week's entry (with category) or null */
   my_entry: ChallengeEntry | null;
+  /** null = not eligible this week; undefined = older server without it */
+  invitation?: ChallengeInvitation | null;
+  /** Badge count from the server (null on an older server) */
+  pending_invitations_count: number | null;
+};
+
+export type ChallengeInvitation = {
+  id: number;
+  status: "pending" | "submitted" | "expired" | (string & {});
+  title: string | null;
+  expires_at: string | null;
+  sent_at: string | null;
 };
 
 export type SubmitChallengeEntryBody = {
-  /** The challenge category `id` (not the service category id) */
-  challenge_category_id: number;
+  /** Optional now: the server takes the category from the reel */
+  challenge_category_id?: number;
   reel_id: number;
 };

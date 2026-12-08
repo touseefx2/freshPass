@@ -1,47 +1,33 @@
 import dayjs from "dayjs";
-import Logger from "@/src/services/logger";
-import { getPublicReel } from "@/src/services/reelsService";
-import {
-  fetchCategoryEntries,
-  fetchChallengeWinners,
-  fetchCurrentChallenge,
-  fetchSpotlight,
-} from "@/src/services/challengeService";
-import type {
-  Challenge,
-  ChallengeCategory,
-  ChallengeEntry,
-} from "@/src/types/challenge";
+import { ApiService } from "@/src/services/api";
+import { challengeEndpoints } from "@/src/services/endpoints";
+import { normalizeChallenge } from "@/src/services/challengeService";
+import type { Challenge } from "@/src/types/challenge";
 import type { FeedReel } from "@/src/types/reels";
 
 /**
- * Customer Challenges tab in the reel feed (client Phase 2C pp 24–28):
- * competing reels of every open category mixed in one swipe list, or the
- * category winners during the spotlight. Built on the current challenge
- * APIs: entries are loaded per category, then each reel by id for the full
- * feed data (likes, follow, product...). A single feed endpoint from the
- * backend will replace this.
+ * Customer Challenges tab in the reel feed (client Phase 2C pp 24–28), from
+ * GET /api/challenges/feed (2C guide §6): one mixed, paged reel list whose
+ * order is fixed per member for the week. Vote button only when the server
+ * says `can_vote`.
  */
 
 export type ChallengeFeedEntry = {
   entryId: number;
   challengeCategoryId: number;
   categoryName: string;
-  /** Final verified votes; only shown on winners */
-  votesCount: number;
+  canVote: boolean;
+  /** Final votes; null except for winners */
+  votesCount: number | null;
 };
 
+/** "vote" covers entries_open (no button yet) and voting. */
 export type ChallengeFeedPhase = "vote" | "winners" | "empty";
-
-/** An entry whose reel is not loaded yet (loaded as the member swipes). */
-export type ChallengeFeedItem = {
-  entry: ChallengeEntry;
-  challengeCategoryId: number;
-  categoryName: string;
-};
 
 export type ChallengeFeed = {
   phase: ChallengeFeedPhase;
+  /** Server phase: entries_open | voting | winners | none */
+  serverPhase: string;
   challenge: Challenge | null;
   reels: FeedReel[];
   /** reel id → its challenge entry */
@@ -49,265 +35,121 @@ export type ChallengeFeed = {
   /** challenge category id (string) → entry id the member voted for */
   myVotes: Record<string, number>;
   votingOpen: boolean;
-  /** Entries still to load, in swipe order (loadMoreChallengeReels) */
-  pending: ChallengeFeedItem[];
+  votingOpensAt: string | null;
+  noQualifyingWinners: boolean;
+  /** Next page to load, or null at the end */
+  nextPage: number | null;
 };
-
-const EMPTY_FEED: ChallengeFeed = {
-  phase: "empty",
-  challenge: null,
-  reels: [],
-  entries: {},
-  myVotes: {},
-  votingOpen: false,
-  pending: [],
-};
-
-/** Doc p25: a category opens with at least 3 distinct professionals. */
-const DEFAULT_MIN_ENTRIES = 3;
-const ENTRIES_PER_PAGE = 50;
-const MAX_ENTRY_PAGES = 4;
-const HYDRATE_CONCURRENCY = 6;
-/** Reels loaded per step: the first screenful, then more near the end */
-const HYDRATE_BATCH = 12;
-
-type Coords = { latitude?: number; longitude?: number } | undefined;
-
-async function mapLimit<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, worker),
-  );
-  return out;
-}
-
-function isCategoryOpen(c: ChallengeCategory): boolean {
-  if (c.is_cancelled) return false;
-  const min = c.minimum_entries > 0 ? c.minimum_entries : DEFAULT_MIN_ENTRIES;
-  return c.entries_count >= min;
-}
-
-async function loadCategoryEntries(
-  category: ChallengeCategory,
-): Promise<{ entries: ChallengeEntry[]; myVote: number | null }> {
-  const entries: ChallengeEntry[] = [];
-  let myVote: number | null = null;
-  for (let page = 1; page <= MAX_ENTRY_PAGES; page += 1) {
-    const res = await fetchCategoryEntries(category.id, page, ENTRIES_PER_PAGE);
-    entries.push(...res.entries);
-    if (res.my_voted_entry_id != null) myVote = res.my_voted_entry_id;
-    if (res.pagination.current_page >= res.pagination.last_page) break;
-  }
-  if (entries.length >= MAX_ENTRY_PAGES * ENTRIES_PER_PAGE) {
-    Logger.warn(
-      `Challenge category ${category.id}: only the first ${entries.length} entries are shown`,
-    );
-  }
-  // Server order is most votes first; that would leak a ranking while the
-  // vote is live, so the feed goes by entry time instead
-  entries.sort((a, b) =>
-    String(a.submitted_at ?? "").localeCompare(String(b.submitted_at ?? "")),
-  );
-  return { entries, myVote };
-}
-
-/** Round robin so every category shows up early in the swipe. */
-function interleave<T>(lists: T[][]): T[] {
-  const out: T[] = [];
-  const longest = Math.max(0, ...lists.map((l) => l.length));
-  for (let i = 0; i < longest; i += 1) {
-    lists.forEach((l) => {
-      if (i < l.length) out.push(l[i]);
-    });
-  }
-  return out;
-}
-
-async function hydrate(
-  items: ChallengeFeedItem[],
-  coords: Coords,
-): Promise<Pick<ChallengeFeed, "reels" | "entries">> {
-  const loaded = await mapLimit(items, HYDRATE_CONCURRENCY, async (item) => {
-    const reelId = item.entry.reel?.id;
-    if (!reelId) return null;
-    try {
-      return { item, reel: await getPublicReel(reelId, coords) };
-    } catch (error) {
-      // Removed / hidden reel: leave it out of the swipe
-      Logger.error(`Challenge reel ${reelId} could not be loaded:`, error);
-      return null;
-    }
-  });
-  const reels: FeedReel[] = [];
-  const entries: Record<number, ChallengeFeedEntry> = {};
-  loaded.forEach((row) => {
-    if (!row || entries[row.reel.id]) return;
-    reels.push(row.reel);
-    entries[row.reel.id] = {
-      entryId: row.item.entry.id,
-      challengeCategoryId: row.item.challengeCategoryId,
-      categoryName: row.item.categoryName,
-      votesCount: row.item.entry.votes_count,
-    };
-  });
-  return { reels, entries };
-}
 
 export type ChallengeFeedPage = Pick<
   ChallengeFeed,
-  "reels" | "entries" | "pending"
+  "reels" | "entries" | "nextPage"
 >;
 
-/**
- * Loads the next HYDRATE_BATCH reels of `pending` (one GET per reel).
- * A batch where every reel failed (removed / hidden) moves on to the next,
- * so the swipe never stops early.
- */
-export async function loadMoreChallengeReels(
-  pending: ChallengeFeedItem[],
-  coords: Coords,
-): Promise<ChallengeFeedPage> {
-  let rest = pending;
-  while (rest.length > 0) {
-    const batch = rest.slice(0, HYDRATE_BATCH);
-    rest = rest.slice(HYDRATE_BATCH);
-    const page = await hydrate(batch, coords);
-    if (page.reels.length > 0) return { ...page, pending: rest };
-  }
-  return { reels: [], entries: {}, pending: [] };
-}
+const PER_PAGE = 10;
 
-function inSpotlight(challenge: Challenge): boolean {
-  if (challenge.status !== "completed") return false;
-  const now = dayjs();
-  if (challenge.winners_announce_at && now.isBefore(challenge.winners_announce_at)) {
-    return false;
-  }
-  return !challenge.spotlight_ends_at || now.isBefore(challenge.spotlight_ends_at);
-}
+type AnyRecord = Record<string, unknown>;
+const asRecord = (v: unknown): AnyRecord | null =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as AnyRecord) : null;
+const toNumOrNull = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const toText = (v: unknown): string | null =>
+  typeof v === "string" && v.trim() ? v : null;
+const toBool = (v: unknown): boolean =>
+  v === true || v === 1 || v === "1" || v === "true";
 
-async function loadWinners(
-  challenge: Challenge | null,
-  categories: ChallengeCategory[],
-): Promise<ChallengeEntry[]> {
-  try {
-    const spotlight = await fetchSpotlight();
-    if (spotlight.length > 0) return spotlight;
-  } catch (error) {
-    Logger.error("Challenge spotlight could not be loaded:", error);
-  }
-  if (!challenge || !inSpotlight(challenge)) return [];
-  const fromCategories = categories
-    .map((c): ChallengeEntry | null =>
-      c.winner
-        ? {
-            ...c.winner,
-            challenge_category_id: c.winner.challenge_category_id ?? c.id,
-            category: c.winner.category ?? c.category,
-          }
-        : null,
-    )
-    .filter((e): e is ChallengeEntry => e != null);
-  if (fromCategories.length > 0) return fromCategories;
-  try {
-    return (await fetchChallengeWinners(challenge.id)).winners;
-  } catch (error) {
-    Logger.error("Challenge winners could not be loaded:", error);
-    return [];
-  }
-}
-
-export async function loadChallengeFeed(coords: Coords): Promise<ChallengeFeed> {
-  const overview = await fetchCurrentChallenge();
-  const { challenge, categories } = overview;
-
-  const winners = await loadWinners(challenge, categories);
-  if (winners.length > 0) {
-    const names = new Map(categories.map((c) => [c.id, c.category.name]));
-    const { reels, entries, pending } = await loadMoreChallengeReels(
-      winners.map((entry) => {
-        const catId = entry.challenge_category_id ?? 0;
-        return {
-          entry,
-          challengeCategoryId: catId,
-          categoryName: entry.category?.name ?? names.get(catId) ?? "",
-        };
-      }),
-      coords,
-    );
-    if (reels.length > 0) {
-      return {
-        phase: "winners",
-        challenge,
-        reels,
-        entries,
-        myVotes: overview.my_votes,
-        votingOpen: false,
-        pending,
-      };
-    }
-  }
-
-  if (!challenge || challenge.status === "completed") return EMPTY_FEED;
-
-  const open = categories.filter(isCategoryOpen);
-  if (open.length === 0) return { ...EMPTY_FEED, challenge };
-
-  const perCategory = await Promise.all(
-    open.map(async (category) => {
-      try {
-        return { category, ...(await loadCategoryEntries(category)) };
-      } catch (error) {
-        Logger.error(`Challenge entries for ${category.id} failed:`, error);
-        return { category, entries: [] as ChallengeEntry[], myVote: null };
-      }
-    }),
-  );
-
-  const myVotes = { ...overview.my_votes };
-  perCategory.forEach(({ category, myVote }) => {
-    if (myVote != null) myVotes[String(category.id)] = myVote;
+/** `{ "44": 501 }`; PHP sends `[]` when empty. */
+function readMyVotes(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const r = asRecord(raw);
+  if (!r) return out;
+  Object.keys(r).forEach((key) => {
+    const entry = toNumOrNull(r[key]);
+    if (entry != null) out[key] = entry;
   });
+  return out;
+}
 
-  const { reels, entries, pending } = await loadMoreChallengeReels(
-    interleave(
-      perCategory.map(({ category, entries: list }) =>
-        list.map((entry) => ({
-          entry,
-          challengeCategoryId: category.id,
-          categoryName: category.category.name,
-        })),
-      ),
-    ),
-    coords,
+type RawFeed = {
+  root: AnyRecord;
+  page: ChallengeFeedPage;
+  /** Votes already cast, from the items' my_vote_state */
+  itemVotes: Record<string, number>;
+};
+
+async function fetchFeedPage(page: number): Promise<RawFeed> {
+  const response = await ApiService.get<unknown>(
+    challengeEndpoints.feed(page, PER_PAGE),
   );
-
-  if (reels.length === 0) return { ...EMPTY_FEED, challenge };
+  const outer = asRecord(response) ?? {};
+  // Top-level fields sit next to `data`, or inside one `data` wrapper
+  const inner = asRecord(outer.data);
+  const root = inner && Array.isArray(inner.data) ? inner : outer;
+  const items = Array.isArray(root.data) ? root.data : [];
+  const reels: FeedReel[] = [];
+  const entries: Record<number, ChallengeFeedEntry> = {};
+  const itemVotes: Record<string, number> = {};
+  items.forEach((raw) => {
+    const r = asRecord(raw);
+    const reelId = toNumOrNull(r?.id);
+    const entryId = toNumOrNull(r?.entry_id);
+    if (!r || reelId == null || entryId == null || entries[reelId]) return;
+    const catId = toNumOrNull(r.challenge_category_id) ?? 0;
+    reels.push(r as unknown as FeedReel);
+    entries[reelId] = {
+      entryId,
+      challengeCategoryId: catId,
+      categoryName: toText(r.challenge_category_name) ?? "",
+      canVote: toBool(r.can_vote),
+      votesCount: toNumOrNull(r.votes_count),
+    };
+    if (r.my_vote_state === "voted_this") itemVotes[String(catId)] = entryId;
+  });
+  const meta = asRecord(root.pagination) ?? asRecord(root.meta);
+  const current = toNumOrNull(meta?.current_page) ?? page;
+  const last = toNumOrNull(meta?.last_page);
+  const hasMore =
+    meta?.has_more != null ? toBool(meta.has_more) : last != null && current < last;
   return {
-    phase: "vote",
-    challenge,
-    reels,
-    entries,
-    myVotes,
-    votingOpen: challenge.accepts_votes,
-    pending,
+    root,
+    page: { reels, entries, nextPage: hasMore ? current + 1 : null },
+    itemVotes,
   };
 }
 
+export async function loadChallengeFeed(): Promise<ChallengeFeed> {
+  const { root, page, itemVotes } = await fetchFeedPage(1);
+  const serverPhase = toText(root.phase) ?? "none";
+  const phase: ChallengeFeedPhase =
+    page.reels.length === 0 || serverPhase === "none"
+      ? "empty"
+      : serverPhase === "winners"
+        ? "winners"
+        : "vote";
+  return {
+    ...page,
+    phase,
+    serverPhase,
+    challenge: normalizeChallenge(root.challenge),
+    myVotes: { ...itemVotes, ...readMyVotes(root.my_votes) },
+    votingOpen: serverPhase === "voting" && toBool(root.accepts_votes),
+    votingOpensAt: toText(root.voting_opens_at),
+    noQualifyingWinners: toBool(root.no_qualifying_winners),
+  };
+}
+
+export async function loadMoreChallengeReels(
+  nextPage: number,
+): Promise<ChallengeFeedPage> {
+  return (await fetchFeedPage(nextPage)).page;
+}
+
 /** "Voting opens Saturday" day name in the app language, or "" if unknown. */
-export function votingOpensDay(challenge: Challenge | null): string {
-  const at = challenge?.voting_opens_at;
+export function votingOpensDay(feed: ChallengeFeed | null): string {
+  const at = feed?.votingOpensAt ?? feed?.challenge?.voting_opens_at;
   if (!at) return "";
   const d = dayjs(at);
   return d.isValid() ? d.format("dddd") : "";

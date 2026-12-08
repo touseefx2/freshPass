@@ -8117,5 +8117,7 @@
   "wcFeedEmptyTitle": "No active challenges right now",
   "wcFeedEmptyText": "Check back soon",
   "wcFeedExploreReels": "Explore Reels",
-  "afpMkUnlockAtAffiliate": "Unlock at Affiliate rank"
+  "afpMkUnlockAtAffiliate": "Unlock at Affiliate rank",
+  "wcFeedNoWinners": "No qualifying winners this week",
+  "wcEntryStatusNeedsPros": "Waiting for more pros"
 }

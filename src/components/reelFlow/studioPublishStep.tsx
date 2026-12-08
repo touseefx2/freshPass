@@ -14,10 +14,8 @@ import { fetchReelServiceOptions } from "@/src/services/reelServicesOptions";
 import { fetchStaffBusinessCategory } from "@/src/services/staffBusinessService";
 import { createReel } from "@/src/services/reelsService";
 import {
-  enterChallengeWithReel,
   getChallengeUpload,
 } from "@/src/services/challengeService";
-import { getApiFieldError } from "@/src/services/afterVisitService";
 import {
   getCachedMediaLimits,
   uploadVideo,
@@ -560,6 +558,7 @@ export default function StudioPublishStep({
 
   const errorMessage = (error: any, fallbackKey: string) =>
     (isLinkedProductError(error) ? t("linkedProductUnavailable") : null) ||
+    error?.data?.errors?.enter_challenge_id?.[0] ||
     error?.data?.errors?.reel?.[0] ||
     error?.data?.errors?.caption?.[0] ||
     error?.data?.errors?.media_asset_id?.[0] ||
@@ -584,29 +583,13 @@ export default function StudioPublishStep({
       await waitForMediaReady(mediaId);
       setWaitingForReady(false);
       if (controller.signal.aborted) return;
-      const reel = await createReel(buildPayload(true, mediaId));
-      if (challengeId != null) {
-        // The reel is public either way; a failed entry is shown on the
-        // success screen with the server's reason
-        try {
-          await enterChallengeWithReel(
-            reel,
-            resolvedBusinessCategory?.id ?? null,
-          );
-          setChallengeResult({ entered: true });
-        } catch (entryError) {
-          Logger.warn("Challenge entry after publish failed:", entryError);
-          const body = (entryError as { data?: { message?: unknown } } | null)?.data;
-          const message =
-            getApiFieldError(entryError, "reel_id") ??
-            getApiFieldError(entryError, "challenge_category_id") ??
-            (typeof body?.message === "string" && body.message.trim()
-              ? body.message
-              : null) ??
-            ((entryError as Error)?.message || t("somethingWentWrong"));
-          setChallengeResult({ entered: false, message });
-        }
-      }
+      // Post & Enter Challenge: one call; if the entry can't be made the
+      // server saves no reel and answers 422 on enter_challenge_id
+      const reel = await createReel({
+        ...buildPayload(true, mediaId),
+        ...(challengeId != null ? { enter_challenge_id: challengeId } : {}),
+      });
+      if (challengeId != null) setChallengeResult({ entered: true });
       setPublishedReel(reel);
       onPublished();
       showBanner(t("success"), t("reelPublished"), "success", 2500);

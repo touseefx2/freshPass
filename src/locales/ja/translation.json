@@ -8113,5 +8113,7 @@
   "wcFeedEmptyTitle": "現在開催中のチャレンジはありません",
   "wcFeedEmptyText": "また後でチェックしてください",
   "wcFeedExploreReels": "リールを見る",
-  "afpMkUnlockAtAffiliate": "アフィリエイターランクで解放"
+  "afpMkUnlockAtAffiliate": "アフィリエイターランクで解放",
+  "wcFeedNoWinners": "今週は条件を満たす勝者はいません",
+  "wcEntryStatusNeedsPros": "他のプロの参加待ち"
 }

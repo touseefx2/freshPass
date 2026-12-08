@@ -300,6 +300,8 @@ export type CreateReelPayload = {
   product_id?: number | null;
   master_class_id?: number | null;
   publish?: boolean;
+  /** Post & Enter Challenge: publish + enter in one call (needs publish) */
+  enter_challenge_id?: number;
 };
 
 export type UpdateReelPayload = {

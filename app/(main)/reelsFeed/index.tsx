@@ -130,7 +130,6 @@ import {
   type ChallengeFeed,
 } from "@/src/services/challengeFeed";
 import {
-  fetchCurrentChallenge,
   voteForEntry,
 } from "@/src/services/challengeService";
 
@@ -3279,32 +3278,31 @@ export default function ReelsFeedScreen() {
           return;
         }
         if (feedTab === "challenges") {
-          // Reels load a screenful at a time (one GET per reel until the
-          // backend feed endpoint lands); the cursor only marks "more left"
+          // GET /api/challenges/feed, paged; the cursor only marks "more left"
           const CHALLENGE_CURSOR = "challenges";
           if (append) {
             const feed = challengeFeedRef.current;
-            if (!feed || feed.pending.length === 0) return;
+            if (!feed || feed.nextPage == null) return;
             if (challengeMoreRef.current) return;
             challengeMoreRef.current = true;
             try {
-              const page = await loadMoreChallengeReels(feed.pending, coords);
-              // A tab switch / reload bumps the sequence: drop this batch
+              const page = await loadMoreChallengeReels(feed.nextPage);
+              // A tab switch / reload bumps the sequence: drop this page
               if (isStale()) return;
-              const more = page.pending.length > 0;
+              const more = page.nextPage != null;
               const cur = challengeFeedRef.current ?? feed;
               const next: ChallengeFeed = {
                 ...cur,
                 reels: [...cur.reels, ...page.reels],
                 entries: { ...cur.entries, ...page.entries },
-                pending: page.pending,
+                nextPage: page.nextPage,
               };
               challengeFeedRef.current = next;
               setChallengeFeed((prev) =>
                 prev
                   ? {
                       ...next,
-                      // Votes cast while this batch loaded stay
+                      // Votes cast while this page loaded stay
                       myVotes: prev.myVotes,
                     }
                   : prev,
@@ -3320,9 +3318,9 @@ export default function ReelsFeedScreen() {
             }
             return;
           }
-          const feed = await loadChallengeFeed(coords);
+          const feed = await loadChallengeFeed();
           if (isStale()) return;
-          const more = feed.pending.length > 0;
+          const more = feed.nextPage != null;
           challengeFeedRef.current = feed;
           setChallengeFeed(feed);
           setReels(feed.reels);
@@ -3695,28 +3693,36 @@ export default function ReelsFeedScreen() {
   const challengeOverlays = useMemo(() => {
     const map = new Map<number, ReelChallengeOverlay>();
     if (!challengeFeed || challengeFeed.phase === "empty") return map;
-    const opensDay = votingOpensDay(challengeFeed.challenge);
+    const opensDay = votingOpensDay(challengeFeed);
     Object.entries(challengeFeed.entries).forEach(([reelId, entry]) => {
       if (challengeFeed.phase === "winners") {
         map.set(Number(reelId), {
           kind: "winner",
           categoryName: entry.categoryName,
-          votes: entry.votesCount,
+          votes: entry.votesCount ?? 0,
           hasMore: challengeFeed.reels.length > 1,
         });
         return;
       }
       const myVote = challengeFeed.myVotes[String(entry.challengeCategoryId)];
+      const voted = typeof myVote === "number";
+      // After voting closes (before winners) reels show no vote button
+      if (
+        !voted &&
+        !entry.canVote &&
+        challengeFeed.serverPhase !== "entries_open"
+      ) {
+        return;
+      }
       map.set(Number(reelId), {
         kind: "vote",
-        state:
-          typeof myVote === "number"
-            ? myVote === entry.entryId
-              ? "voted"
-              : "taken"
-            : challengeFeed.votingOpen
-              ? "can"
-              : "closed",
+        state: voted
+          ? myVote === entry.entryId
+            ? "voted"
+            : "taken"
+          : entry.canVote && challengeFeed.votingOpen
+            ? "can"
+            : "closed",
         busy: votingEntryId === entry.entryId,
         opensDay,
       });
@@ -3752,15 +3758,13 @@ export default function ReelsFeedScreen() {
         await voteForEntry(entry.entryId);
         setMyVote(entry.challengeCategoryId, entry.entryId);
       } catch (error: any) {
-        // A vote saved earlier (retry / other device) wins over the error
-        let saved: number | null = null;
-        try {
-          const overview = await fetchCurrentChallenge();
-          const v = overview.my_votes[String(entry.challengeCategoryId)];
-          saved = typeof v === "number" ? v : null;
-        } catch {
-          // keep the error below
-        }
+        // 409 = already voted in this category: data has the saved vote
+        const body = error?.data?.data ?? error?.data;
+        const savedId = Number(body?.challenge_entry_id);
+        const saved =
+          error?.status === 409 && Number.isFinite(savedId) && savedId > 0
+            ? savedId
+            : null;
         if (saved != null) {
           setMyVote(entry.challengeCategoryId, saved);
         } else {
@@ -4814,7 +4818,11 @@ export default function ReelsFeedScreen() {
               color={theme.goldenBuy}
               style={styles.wcEmptyIcon}
             />
-            <Text style={styles.wcEmptyTitle}>{t("wcFeedEmptyTitle")}</Text>
+            <Text style={styles.wcEmptyTitle}>
+              {challengeFeed?.noQualifyingWinners
+                ? t("wcFeedNoWinners")
+                : t("wcFeedEmptyTitle")}
+            </Text>
             <Text style={styles.emptySubtitle}>{t("wcFeedEmptyText")}</Text>
             <TouchableOpacity
               style={styles.wcExploreBtn}

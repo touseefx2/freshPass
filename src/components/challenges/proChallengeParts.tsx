@@ -427,7 +427,9 @@ export function InvitedCard({
       </Text>
       <View style={styles.rewardPill}>
         <MaterialCommunityIcons name="crown" size={iconScale(16)} color={theme.goldTextDark} />
-        <Text style={styles.rewardText}>{t("wcInvitedReward")}</Text>
+        <Text style={styles.rewardText}>
+          {challenge.reward_text ?? t("wcInvitedReward")}
+        </Text>
       </View>
       <TouchableOpacity
         activeOpacity={0.85}

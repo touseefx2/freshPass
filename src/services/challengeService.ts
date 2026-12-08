@@ -1,11 +1,13 @@
 import i18n from "i18next";
 import { ApiService } from "@/src/services/api";
 import { challengeEndpoints } from "@/src/services/endpoints";
+import type { OwnerReel } from "@/src/types/reels";
 import type {
   Challenge,
   ChallengeCategory,
   ChallengeEntriesPage,
   ChallengeEntry,
+  ChallengeInvitation,
   ChallengeOverview,
   ChallengePagination,
   ChallengeProStatus,
@@ -103,6 +105,7 @@ export function normalizeChallenge(raw: unknown): Challenge | null {
     spotlight_ends_at: toText(r.spotlight_ends_at),
     entries_count: toNum(r.entries_count),
     votes_count: toNum(r.votes_count),
+    reward_text: toText(r.reward_text),
   };
 }
 
@@ -130,6 +133,7 @@ export function normalizeChallengeEntry(raw: unknown): ChallengeEntry | null {
     challenge_category_id: toNumOrNull(r.challenge_category_id),
     category: normalizeServiceCategory(r.category),
     votes_count: toNum(r.votes_count),
+    status: toText(r.status),
     submitted_at: toText(r.submitted_at) ?? toText(r.created_at),
     business:
       business && business.id != null
@@ -346,6 +350,22 @@ export async function fetchProChallenge(): Promise<ChallengeProStatus> {
     challenge: normalizeChallenge(d.challenge),
     categories: categoryList(toList(d.categories)),
     my_entry: normalizeChallengeEntry(d.my_entry),
+    invitation: !("invitation" in d)
+      ? undefined
+      : normalizeInvitation(d.invitation),
+    pending_invitations_count: toNumOrNull(d.pending_invitations_count),
+  };
+}
+
+function normalizeInvitation(raw: unknown): ChallengeInvitation | null {
+  const r = asRecord(raw);
+  if (!r || r.id == null) return null;
+  return {
+    id: toNum(r.id),
+    status: toText(r.status) ?? "pending",
+    title: toText(r.title),
+    expires_at: toText(r.expires_at),
+    sent_at: toText(r.sent_at),
   };
 }
 
@@ -360,10 +380,9 @@ export async function submitChallengeEntry(
 ): Promise<ChallengeEntry> {
   const response = await ApiService.post<Envelope<unknown>>(
     challengeEndpoints.submitEntry(challengeId),
-    {
-      challenge_category_id: body.challenge_category_id,
-      reel_id: body.reel_id,
-    },
+    body.challenge_category_id != null
+      ? { challenge_category_id: body.challenge_category_id, reel_id: body.reel_id }
+      : { reel_id: body.reel_id },
   );
   if (response && response.success === false) {
     throw new Error(readMessage(response) ?? i18n.t("somethingWentWrong"));
@@ -398,6 +417,14 @@ export function getInvitationState(
   const challenge = status?.challenge;
   if (!status || !challenge) return "none";
   if (status.my_entry) return "submitted";
+  // Server invitation (2C guide §2); null = not eligible this week
+  if (status.invitation !== undefined) {
+    const inv = status.invitation;
+    if (!inv) return challenge.accepts_entries ? "not_eligible" : "expired";
+    if (inv.status === "submitted") return "submitted";
+    if (inv.status === "expired") return "expired";
+    return challenge.accepts_entries ? "pending" : "expired";
+  }
   if (!challenge.accepts_entries) return "expired";
   if (!status.eligible) return "not_eligible";
   return "pending";
@@ -407,6 +434,9 @@ export function getInvitationState(
 export function pendingInvitationCount(
   status: ChallengeProStatus | null,
 ): number {
+  if (status?.pending_invitations_count != null) {
+    return status.pending_invitations_count;
+  }
   return getInvitationState(status) === "pending" ? 1 : 0;
 }
 
@@ -433,37 +463,46 @@ export function resolveEntryCategory(
   return open.length === 1 ? open[0] : null;
 }
 
-/** Thrown when no running category fits the reel (shown as the message). */
-export class NoChallengeCategoryError extends Error {}
-
 /**
- * Enter a published reel: re-reads this week's challenge (deadline, entry,
- * eligibility may have changed), resolves the category, then submits.
+ * Enter a published reel. The server takes the category from the reel and
+ * re-checks deadline / entry / plan; its 422 message reaches the caller.
+ * A retry with the same reel returns the saved entry (200).
  */
 export async function enterChallengeWithReel(
-  reel: { id: number; category: { id: number } | null },
-  businessCategoryId: number | null | undefined,
+  challengeId: number,
+  reelId: number,
 ): Promise<ChallengeEntry> {
-  const status = await fetchProChallenge();
-  const challenge = status.challenge;
-  if (!challenge || !challenge.accepts_entries) {
-    throw new Error(i18n.t("wcInviteExpiredText"));
-  }
-  if (status.my_entry) {
-    throw new Error(i18n.t("wcAlreadyEntered"));
-  }
-  const category = resolveEntryCategory(
-    reel.category?.id ?? null,
-    status.categories,
-    businessCategoryId,
+  return submitChallengeEntry(challengeId, { reel_id: reelId });
+}
+
+export type EligibleReelsPage = {
+  reels: OwnerReel[];
+  acceptsEntries: boolean;
+  alreadyEntered: boolean;
+  hasMore: boolean;
+};
+
+/** GET /api/challenges/pro/eligible-reels: own reels that can enter, newest first. */
+export async function fetchEligibleReels(
+  page = 1,
+  perPage = 20,
+): Promise<EligibleReelsPage> {
+  const response = await ApiService.get<Envelope<unknown>>(
+    challengeEndpoints.eligibleReels(page, perPage),
   );
-  if (!category) {
-    throw new NoChallengeCategoryError(i18n.t("wcReelCategoryNotRunning"));
-  }
-  return submitChallengeEntry(challenge.id, {
-    challenge_category_id: category.id,
-    reel_id: reel.id,
-  });
+  const root = asRecord(response) ?? {};
+  // Fields may sit at the top level or inside `data`
+  const d = Array.isArray(root.data) ? root : readData(response);
+  const meta = asRecord(d.meta) ?? asRecord(root.meta);
+  const reels = toList(d.data, root.data).filter(
+    (r): r is OwnerReel => asRecord(r)?.id != null,
+  );
+  return {
+    reels,
+    acceptsEntries: d.accepts_entries == null ? true : toBool(d.accepts_entries),
+    alreadyEntered: toBool(d.already_entered),
+    hasMore: meta ? toBool(meta.has_more) : false,
+  };
 }
 
 // "Upload New Reel" (p22): the enter page marks the next Reel Studio publish
