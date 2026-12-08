@@ -644,6 +644,8 @@ export const purchaseAndVerifyBusinessPlanIosIap = async (params: {
   // backend can't match or move the plan, so never open Apple's sheet.
   const appAccountToken = await getAppleAccountToken();
   if (!appAccountToken) {
+    // Drop the cached empty answer so a retry fetches the token again
+    resetAppleAccountToken();
     throw new Error(i18n.t("iapSvcAccountLinkFailed"));
   }
   const purchase = await requestIosPurchase(productId, kind, appAccountToken);
