@@ -5,6 +5,7 @@ import {
   getAvailablePurchases,
   getPendingTransactionsIOS,
   initConnection,
+  isEligibleForIntroOfferIOS,
   purchaseErrorListener,
   purchaseUpdatedListener,
   requestPurchase,
@@ -259,6 +260,39 @@ export const fetchAppleStorePrices = async (
     };
   }
   return prices;
+};
+
+/**
+ * Apple gives the 14-day trial once per Apple ID per subscription group, no
+ * matter which FreshPass account is logged in, so our backend alone can't
+ * know. true/false = Apple's answer; null = unknown (check failed / no group).
+ */
+export const fetchAppleIntroOfferEligibility = async (
+  productIds: string[],
+): Promise<boolean | null> => {
+  const skus = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
+  if (Platform.OS !== "ios" || skus.length === 0) return null;
+
+  try {
+    await ensureIapConnection();
+    const products = (await fetchProducts({ skus, type: "subs" })) ?? [];
+    // All FreshPass plans share one group, so any product's group will do
+    const groupId = products
+      .map(
+        (product) =>
+          (product as { subscriptionGroupIdIOS?: string | null })
+            .subscriptionGroupIdIOS,
+      )
+      .find((id): id is string => Boolean(id));
+    if (!groupId) {
+      Logger.warn("Apple trial check: no subscription group id on products");
+      return null;
+    }
+    return await isEligibleForIntroOfferIOS(groupId);
+  } catch (error) {
+    Logger.warn("Apple trial check failed", error);
+    return null;
+  }
 };
 
 const getProductOrThrow = async (
@@ -606,7 +640,12 @@ export const purchaseAndVerifyBusinessPlanIosIap = async (params: {
   await ensureIapConnection();
   await getProductOrThrow(productId, kind);
 
+  // The token ties the Apple subscription to this account; without it the
+  // backend can't match or move the plan, so never open Apple's sheet.
   const appAccountToken = await getAppleAccountToken();
+  if (!appAccountToken) {
+    throw new Error(i18n.t("iapSvcAccountLinkFailed"));
+  }
   const purchase = await requestIosPurchase(productId, kind, appAccountToken);
 
   const transactionId = getPurchaseTransactionId(purchase);

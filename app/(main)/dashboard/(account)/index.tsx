@@ -26,12 +26,18 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { ApiService } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { userEndpoints } from "@/src/services/endpoints";
+import { showAppleManageSubscriptions } from "@/src/services/iapService";
+import {
+  fetchDeleteBillingInfo,
+  type DeleteBillingInfo,
+} from "@/src/utils/deleteAccountBilling";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import DashboardHeaderClient from "@/src/components/DashboardHeaderClient";
 import {
   setBusinessPlansModalVisible,
 } from "@/src/state/slices/generalSlice";
 import {
+  getAccountRole,
   isBusinessSubscriptionActive,
   isSoloSubscription,
   usesSoloProfileLayout,
@@ -806,43 +812,114 @@ export default function AccountScreen() {
     );
   };
 
+  /** Apple's own subscriptions sheet (iPhone only); errors only logged. */
+  const openAppleSubscriptions = async () => {
+    try {
+      await showAppleManageSubscriptions();
+    } catch (error) {
+      Logger.warn("Could not open Apple subscriptions", error);
+    }
+  };
+
+  const runDeleteAccount = async () => {
+    setDeleteLoading(true);
+    try {
+      const response = await ApiService.delete<{
+        success: boolean;
+        message: string;
+        data?: { apple_subscription_active?: boolean } | null;
+      }>(userEndpoints.deleteAccount);
+
+      if (!response.success) return;
+
+      showBanner(
+        t("success"),
+        t("accountDeletedSuccessfully"),
+        "success",
+        2500,
+      );
+
+      // Backup: server says an Apple plan still renews → remind once more
+      if (response.data?.apple_subscription_active === true) {
+        const signOut = () => void ApiService.logoutWithoutApi();
+        Alert.alert(
+          t("deleteAppleReminderTitle"),
+          t("deleteAppleReminderMessage"),
+          Platform.OS === "ios"
+            ? [
+                { text: t("ok"), onPress: signOut },
+                {
+                  text: t("deleteManageSubscription"),
+                  onPress: () => {
+                    void openAppleSubscriptions().finally(signOut);
+                  },
+                },
+              ]
+            : [{ text: t("ok"), onPress: signOut }],
+          { cancelable: false },
+        );
+        return;
+      }
+
+      await ApiService.logoutWithoutApi();
+    } catch (error: any) {
+      // 502 = Stripe couldn't cancel, nothing deleted; server message says so
+      showBanner(
+        t("error"),
+        error?.message || t("failedToDeleteAccount"),
+        "error",
+        2500,
+      );
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
+    if (deleteLoading) return;
+    setDeleteLoading(true);
+    let billing: DeleteBillingInfo;
+    try {
+      billing = await fetchDeleteBillingInfo(getAccountRole(user) === "business");
+    } catch (error) {
+      // Never leave the tap dead: show the popup with the generic Apple warning
+      Logger.warn("Delete account: billing check threw", error);
+      billing = { plan: null, hasMemberships: false, planUnknown: true };
+    } finally {
+      setDeleteLoading(false);
+    }
+
+    const lines = [t("areYouSureDelete")];
+    if (billing.plan === "apple") {
+      lines.push(t("deleteWarnApplePlan"));
+    } else if (billing.plan === "stripe") {
+      lines.push(t("deleteWarnStripePlan"));
+    } else if (billing.planUnknown) {
+      lines.push(t("deleteWarnApplePlanUnknown"));
+    }
+    if (billing.hasMemberships) {
+      lines.push(t("deleteWarnMemberships"));
+    }
+
+    const showAppleButton = billing.plan === "apple" && Platform.OS === "ios";
     Alert.alert(
       t("deleteAccountTitle"),
-      t("areYouSureDelete"),
+      lines.join("\n\n"),
       [
         { text: t("cancel"), style: "cancel" },
+        ...(showAppleButton
+          ? [
+              {
+                text: t("deleteManageSubscription"),
+                onPress: () => void openAppleSubscriptions(),
+              },
+            ]
+          : []),
         {
-          text: t("delete"),
-          style: "destructive",
-          onPress: async () => {
-            setDeleteLoading(true);
-            try {
-              const response = await ApiService.delete<{
-                success: boolean;
-                message: string;
-              }>(userEndpoints.deleteAccount);
-
-              if (response.success) {
-                showBanner(
-                  t("success"),
-                  t("accountDeletedSuccessfully"),
-                  "success",
-                  2500,
-                );
-                await ApiService.logoutWithoutApi();
-              }
-            } catch (error: any) {
-              showBanner(
-                t("error"),
-                error?.message || t("failedToDeleteAccount"),
-                "error",
-                2500,
-              );
-            } finally {
-              setDeleteLoading(false);
-            }
-          },
+          text:
+            billing.plan === "apple" ? t("deleteAnyway") : t("delete"),
+          style: "destructive" as const,
+          onPress: () => void runDeleteAccount(),
         },
       ],
       { cancelable: true },

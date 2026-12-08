@@ -92,6 +92,10 @@ interface SubscriptionVisits {
 
 interface SubscriptionData {
   id: number;
+  /** The business closed its account; booking with this membership is off */
+  businessIsDeleted?: boolean;
+  /** Server text for the customer, e.g. "This business has been deleted…" */
+  unavailableReason?: string | null;
   subscriptionPlanId: number;
   subscriptionPlan: string;
   subscriptionPlanPrice: string;
@@ -189,6 +193,9 @@ const createStyles = (theme: Theme) =>
     passCollapsed: {
       borderBottomLeftRadius: moderateWidthScale(19),
       borderBottomRightRadius: moderateWidthScale(19),
+    },
+    passUnavailable: {
+      opacity: 0.5,
     },
     passWatermark: {
       position: "absolute",
@@ -953,7 +960,9 @@ export default function subscriptionCustomer() {
       const pill = getCustomerSubscriptionPill(item);
       const displayPrice = getCustomerSubscriptionDisplayPrice(item);
       const dateDisplay = getCustomerSubscriptionDateDisplay(item);
-      const canBook = canBookCustomerSubscription(item);
+      // Business closed its account: grey the pass, no booking (server says why)
+      const businessGone = item.businessIsDeleted === true;
+      const canBook = canBookCustomerSubscription(item) && !businessGone;
       const canCancel = canCancelCustomerSubscription(item);
       const showCancelledBanner = pill.key === "cancelled" && canBook;
       const visits = resolveVisits(item);
@@ -1047,7 +1056,11 @@ export default function subscriptionCustomer() {
               locations={[0, 0.55, 1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={[styles.pass, !expanded && styles.passCollapsed]}
+              style={[
+                styles.pass,
+                !expanded && styles.passCollapsed,
+                businessGone && styles.passUnavailable,
+              ]}
             >
               <MaterialCommunityIcons
                 name="crown"
@@ -1251,6 +1264,24 @@ export default function subscriptionCustomer() {
                           </View>
                         );
                       })}
+                    </View>
+                  </View>
+                </Animated.View>
+              ) : null}
+
+              {businessGone ? (
+                <Animated.View entering={detailEnter(4)}>
+                  <View style={styles.cancelledBanner}>
+                    <Feather
+                      name="alert-circle"
+                      size={moderateWidthScale(20)}
+                      color={theme.selectCard}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cancelledSub}>
+                        {item.unavailableReason?.trim() ||
+                          t("subCustBusinessDeleted")}
+                      </Text>
                     </View>
                   </View>
                 </Animated.View>

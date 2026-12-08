@@ -264,6 +264,8 @@ type BookingStatus =
   | "no_show";
 
 interface BookingItem {
+  businessIsDeleted?: boolean;
+  staffIsDeleted?: boolean;
   id: string;
   serviceName: string;
   serviceDescription?: string | null;
@@ -389,6 +391,10 @@ interface BookingItem {
 interface ApiBookingResponse {
   id: number;
   businessId: number;
+  /** Business closed its account; business* fields still filled */
+  businessIsDeleted?: boolean;
+  /** Assigned pro left; staff* fields still filled */
+  staffIsDeleted?: boolean;
   owner?: {
     id: number;
     name: string;
@@ -951,6 +957,8 @@ export default function BookingDetailsById() {
       userProfilePic: apiData.userProfilePic ?? null,
       staffId: apiData.staffId ?? null,
       staffIsOwner: apiData.staffIsOwner === true,
+      businessIsDeleted: apiData.businessIsDeleted === true,
+      staffIsDeleted: apiData.staffIsDeleted === true,
       staffImage: apiData.staffImage ?? null,
       subscription_id: apiData.subscriptionId,
       service_ids: service_ids,
@@ -1169,6 +1177,11 @@ export default function BookingDetailsById() {
     });
   };
 
+  // Customer can't message a business that closed its account
+  const showChatAction = !(
+    userRole === "customer" && booking?.businessIsDeleted === true
+  );
+
   // Book Again shows only when the server says this visit can be rebooked.
   const [canBookAgain, setCanBookAgain] = useState(false);
   useEffect(() => {
@@ -1177,7 +1190,10 @@ export default function BookingDetailsById() {
       booking?.status === "cancelled" ||
       booking?.status === "expired" ||
       booking?.status === "no_show";
-    if (!booking?.id || userRole !== "customer" || !isPast) {
+    // Closed business: nothing to rebook. A departed pro still allows it —
+    // Book Again offers another professional (backend 12-08).
+    const businessGone = booking?.businessIsDeleted === true;
+    if (!booking?.id || userRole !== "customer" || !isPast || businessGone) {
       setCanBookAgain(false);
       return;
     }
@@ -1192,7 +1208,12 @@ export default function BookingDetailsById() {
     return () => {
       cancelled = true;
     };
-  }, [booking?.id, booking?.status, userRole]);
+  }, [
+    booking?.id,
+    booking?.status,
+    booking?.businessIsDeleted,
+    userRole,
+  ]);
 
   const paidTipBreakdown = useMemo(() => {
     if (!booking?.tip) return null;
@@ -2401,7 +2422,8 @@ export default function BookingDetailsById() {
             },
           ]}
         >
-          {/* Top actions: Pay Now + Chat */}
+          {/* Top actions: Pay Now + Chat (no chat with a closed business) */}
+          {canShowViewAndPay || showChatAction ? (
           <View style={styles.topActionsRow}>
             {canShowViewAndPay ? (
               <TouchableOpacity
@@ -2472,47 +2494,50 @@ export default function BookingDetailsById() {
                 </View>
               </TouchableOpacity>
             ) : null}
-            <TouchableOpacity
-              style={[styles.topActionCard, styles.topActionSecondary]}
-              activeOpacity={0.7}
-              onPress={handleContactPress}
-              accessibilityRole="button"
-            >
-              <ContactIcon
-                width={moderateWidthScale(22)}
-                height={moderateWidthScale(22)}
-                color={theme.darkGreen}
-              />
-              <View style={styles.topActionTextWrap}>
-                <Text
-                  style={[styles.topActionTitle, styles.topActionTitleSecondary]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                >
-                  {isCustomerView
-                    ? t("chatWithBusiness")
-                    : t("chatWithCustomer")}
-                </Text>
-                <Text
-                  style={[
-                    styles.topActionSubtitle,
-                    styles.topActionSubtitleSecondary,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {t("messageName", {
-                    name: isCustomerView ? businessName : staffClientDisplayName,
-                  })}
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={moderateWidthScale(16)}
-                color={theme.darkGreen}
-              />
-            </TouchableOpacity>
+            {showChatAction ? (
+              <TouchableOpacity
+                style={[styles.topActionCard, styles.topActionSecondary]}
+                activeOpacity={0.7}
+                onPress={handleContactPress}
+                accessibilityRole="button"
+              >
+                <ContactIcon
+                  width={moderateWidthScale(22)}
+                  height={moderateWidthScale(22)}
+                  color={theme.darkGreen}
+                />
+                <View style={styles.topActionTextWrap}>
+                  <Text
+                    style={[styles.topActionTitle, styles.topActionTitleSecondary]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {isCustomerView
+                      ? t("chatWithBusiness")
+                      : t("chatWithCustomer")}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.topActionSubtitle,
+                      styles.topActionSubtitleSecondary,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t("messageName", {
+                      name: isCustomerView ? businessName : staffClientDisplayName,
+                    })}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={moderateWidthScale(16)}
+                  color={theme.darkGreen}
+                />
+              </TouchableOpacity>
+            ) : null}
           </View>
+          ) : null}
 
           {/* Status + Booking ID */}
           <View

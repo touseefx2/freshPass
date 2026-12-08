@@ -34,6 +34,7 @@ import {
   fetchPaymentSheetParams,
 } from "@/src/services/stripeService";
 import {
+  fetchAppleIntroOfferEligibility,
   purchaseAndVerifyBusinessPlanIosIap,
   resolveIosBusinessPlanProductId,
   type AppleAddonProduct,
@@ -557,14 +558,29 @@ function BusinessPlansModalContent({
     Record<number, number[]>
   >({});
   const [hasUsedTrial, setHasUsedTrial] = useState(false);
+  /** Backend trial status answered (or failed) for this open */
+  const [trialStatusReady, setTrialStatusReady] = useState(false);
+  /**
+   * iPhone: Apple's own answer, per Apple ID. undefined = still checking,
+   * null = check failed → fall back to the backend answer.
+   */
+  const [appleTrialEligible, setAppleTrialEligible] = useState<
+    boolean | null | undefined
+  >(undefined);
   const [trialDays, setTrialDays] = useState("");
   const [activeTab, setActiveTab] = useState<PlanTab>("solo");
   const [selectedBusinessPlanId, setSelectedBusinessPlanId] = useState<
     number | null
   >(null);
   const isIos = Platform.OS === "ios";
-  /** Trial already used → show Subscribe instead of Start trial */
-  const showSubscribeInsteadOfTrial = hasUsedTrial;
+  /**
+   * Trial only when the backend AND (on iPhone) Apple both say yes; until both
+   * have answered, show Subscribe so we never promise a trial Apple refuses.
+   */
+  const showSubscribeInsteadOfTrial =
+    hasUsedTrial ||
+    !trialStatusReady ||
+    (isIos && (appleTrialEligible === false || appleTrialEligible === undefined));
   const dispatch = useAppDispatch();
   const [webViewUrl, setWebViewUrl] = useState("");
   const [webViewTitle, setWebViewTitle] = useState("");
@@ -750,6 +766,8 @@ function BusinessPlansModalContent({
     } catch {
       // Keep default (trial available) if status fetch fails
       setHasUsedTrial(false);
+    } finally {
+      setTrialStatusReady(true);
     }
   };
 
@@ -841,9 +859,44 @@ function BusinessPlansModalContent({
     return total.toFixed(2);
   };
 
+  /** Apple SKUs of every plan + add-on: any of them gives the group id */
+  const appleTrialProductIds = useMemo(
+    () =>
+      plans
+        .flatMap((plan) => [
+          plan.appleProductId ?? "",
+          ...(plan.appleAddonProducts ?? []).map((addon) => addon?.productId ?? ""),
+        ])
+        .filter(Boolean)
+        .sort()
+        .join(","),
+    [plans],
+  );
+
+  useEffect(() => {
+    if (!visible || !isIos) return;
+    if (!appleTrialProductIds) {
+      // No Apple SKUs (plans loading / not set up): can't ask Apple → backend decides
+      setAppleTrialEligible(null);
+      return;
+    }
+    // New SKUs: wait for Apple's answer before promising a trial
+    setAppleTrialEligible(undefined);
+    let cancelled = false;
+    void fetchAppleIntroOfferEligibility(appleTrialProductIds.split(",")).then(
+      (eligible) => {
+        if (!cancelled) setAppleTrialEligible(eligible);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, isIos, appleTrialProductIds]);
+
   useEffect(() => {
     if (visible) {
       setSelectedBusinessPlanId(null);
+      setTrialStatusReady(false);
       fetchPlans();
       fetchAdditionalServices();
       void fetchSelectedBusinessPlan();
