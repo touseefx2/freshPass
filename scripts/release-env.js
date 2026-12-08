@@ -111,6 +111,53 @@ function iosRuntimeVersion(expoPlist) {
   return r.status === 0 ? r.stdout.toString().trim() : null;
 }
 
+/** aapt2 from the newest Android SDK build-tools (null if not installed). */
+function findAapt2() {
+  const bt = path.join(os.homedir(), "Library/Android/sdk/build-tools");
+  const versions = fs.existsSync(bt) ? fs.readdirSync(bt).sort() : [];
+  const aapt2 = versions.length ? path.join(bt, versions[versions.length - 1], "aapt2") : null;
+  return aapt2 && fs.existsSync(aapt2) ? aapt2 : null;
+}
+
+/** Store version baked into the build: { name, code } (null values if not found). */
+function androidStoreVersion(file, isAab, manifestText) {
+  if (isAab) {
+    // Proto manifest: attribute name, then its value as a short string.
+    const code = manifestText.match(/versionCode[^0-9]{1,6}(\d+)/);
+    const name = manifestText.match(/versionName[^0-9]{1,6}(\d[\w.\-]*)/);
+    return { name: name ? name[1] : null, code: code ? code[1] : null };
+  }
+  const aapt2 = findAapt2();
+  if (!aapt2) return { name: null, code: null };
+  const out = (spawnSync(aapt2, ["dump", "badging", file], { maxBuffer: 64 * 1024 * 1024 }).stdout || "").toString();
+  const code = out.match(/versionCode='(\d+)'/);
+  const name = out.match(/versionName='([^']*)'/);
+  return { name: name ? name[1] : null, code: code ? code[1] : null };
+}
+
+/** iOS store version from the archived app's Info.plist: { name, code }. */
+function iosStoreVersion(appDir) {
+  const read = (key) => {
+    const r = spawnSync("plutil", ["-extract", key, "raw", path.join(appDir, "Info.plist")], { encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
+  return { name: read("CFBundleShortVersionString"), code: read("CFBundleVersion") };
+}
+
+/** Prints version name/code of the build, and warns when app.json has moved on since. */
+function printStoreVersion(v, platform) {
+  const codeLabel = platform === "ios" ? "build number" : "versionCode";
+  console.log(`   Version     ${v.name || "❓"}`);
+  console.log(`   Code        ${v.code || "❓"}  (${codeLabel})`);
+  try {
+    const expo = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8")).expo;
+    const jsonCode = String(platform === "ios" ? expo.ios?.buildNumber : expo.android?.versionCode);
+    if (v.name && v.code && (expo.version !== v.name || jsonCode !== v.code)) {
+      console.log(`   ⚠️  app.json now says ${expo.version} / ${jsonCode} — this build is older than app.json`);
+    }
+  } catch {}
+}
+
 function androidRuntimeVersion(file, isAab) {
   if (isAab) {
     const pb = (spawnSync("unzip", ["-p", file, "base/resources.pb"], { maxBuffer: 256 * 1024 * 1024 }).stdout || Buffer.alloc(0)).toString("latin1");
@@ -119,10 +166,8 @@ function androidRuntimeVersion(file, isAab) {
     return m ? m[1] : null;
   }
   // APK: compiled resources.arsc — ask aapt2 from the newest SDK build-tools
-  const bt = path.join(os.homedir(), "Library/Android/sdk/build-tools");
-  const versions = fs.existsSync(bt) ? fs.readdirSync(bt).sort() : [];
-  const aapt2 = versions.length ? path.join(bt, versions[versions.length - 1], "aapt2") : null;
-  if (!aapt2 || !fs.existsSync(aapt2)) return null;
+  const aapt2 = findAapt2();
+  if (!aapt2) return null;
   const out = (spawnSync(aapt2, ["dump", "resources", file], { maxBuffer: 256 * 1024 * 1024 }).stdout || "").toString();
   const i = out.indexOf("string/expo_runtime_version");
   const m = i >= 0 ? out.slice(i, i + 300).match(/"(\d+\.\d+\.\d+)"/) : null;
@@ -206,6 +251,7 @@ function verifyLatestIosArchive() {
   console.log(isDev ? "🧪 This archive is a DEV build" : "🟢 This archive is a LIVE (prod) build");
   console.log(`   API         ${api}`);
   console.log(`   OTA channel ${channel}`);
+  printStoreVersion(iosStoreVersion(latest.app), "ios");
   printOtaTarget(channel, iosRuntimeVersion(path.join(latest.app, "Expo.plist")));
 
   if (channel !== expectedChannel) {
@@ -280,6 +326,7 @@ function verifyAndroidFile(file) {
   console.log(isDev ? "🧪 This is a DEV build" : "🟢 This is a LIVE (prod) build");
   console.log(`   API         ${api}`);
   console.log(`   OTA channel ${channel}`);
+  printStoreVersion(androidStoreVersion(file, isAab, manifest), "android");
   printOtaTarget(channel, androidRuntimeVersion(file, isAab));
 
   if (channel !== expectedChannel) {
