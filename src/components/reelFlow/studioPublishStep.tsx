@@ -14,6 +14,11 @@ import { fetchReelServiceOptions } from "@/src/services/reelServicesOptions";
 import { fetchStaffBusinessCategory } from "@/src/services/staffBusinessService";
 import { createReel } from "@/src/services/reelsService";
 import {
+  enterChallengeWithReel,
+  getChallengeUpload,
+} from "@/src/services/challengeService";
+import { getApiFieldError } from "@/src/services/afterVisitService";
+import {
   getCachedMediaLimits,
   uploadVideo,
   waitForMediaReady,
@@ -334,6 +339,12 @@ export default function StudioPublishStep({
   const [waitingForReady, setWaitingForReady] = useState(false);
   const [mediaAssetId, setMediaAssetId] = useState<number | null>(null);
   const [publishedReel, setPublishedReel] = useState<OwnerReel | null>(null);
+  // Opened from the Weekly Challenge "Upload New Reel" path (p22): publish
+  // becomes "Post & Enter Challenge" and enters the new reel right after
+  const [challengeId] = useState<number | null>(() => getChallengeUpload());
+  const [challengeResult, setChallengeResult] = useState<
+    { entered: true } | { entered: false; message: string } | null
+  >(null);
   const [thumbUri, setThumbUri] = useState<string | null>(null);
   const [savingToGallery, setSavingToGallery] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -574,6 +585,28 @@ export default function StudioPublishStep({
       setWaitingForReady(false);
       if (controller.signal.aborted) return;
       const reel = await createReel(buildPayload(true, mediaId));
+      if (challengeId != null) {
+        // The reel is public either way; a failed entry is shown on the
+        // success screen with the server's reason
+        try {
+          await enterChallengeWithReel(
+            reel,
+            resolvedBusinessCategory?.id ?? null,
+          );
+          setChallengeResult({ entered: true });
+        } catch (entryError) {
+          Logger.warn("Challenge entry after publish failed:", entryError);
+          const body = (entryError as { data?: { message?: unknown } } | null)?.data;
+          const message =
+            getApiFieldError(entryError, "reel_id") ??
+            getApiFieldError(entryError, "challenge_category_id") ??
+            (typeof body?.message === "string" && body.message.trim()
+              ? body.message
+              : null) ??
+            ((entryError as Error)?.message || t("somethingWentWrong"));
+          setChallengeResult({ entered: false, message });
+        }
+      }
       setPublishedReel(reel);
       onPublished();
       showBanner(t("success"), t("reelPublished"), "success", 2500);
@@ -591,7 +624,16 @@ export default function StudioPublishStep({
       setWaitingForReady(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, ensureMediaAssetId, onPublished, showBanner, t, validate]);
+  }, [
+    busy,
+    challengeId,
+    ensureMediaAssetId,
+    onPublished,
+    resolvedBusinessCategory?.id,
+    showBanner,
+    t,
+    validate,
+  ]);
 
   const handleSaveDraft = useCallback(async () => {
     if (!validate() || busy) return;
@@ -680,11 +722,25 @@ export default function StudioPublishStep({
               />
             </View>
             <Text style={styles.successTitle} accessibilityRole="header">
-              {t("flowPublishedTitle")}
+              {challengeResult?.entered
+                ? t("wcPublishedEnteredTitle")
+                : t("flowPublishedTitle")}
             </Text>
-            <Text style={styles.successSub}>{t("flowPublishedSubtitle")}</Text>
+            <Text style={styles.successSub}>
+              {challengeResult?.entered
+                ? t("wcPublishedEnteredText")
+                : t("flowPublishedSubtitle")}
+            </Text>
           </View>
           {reelCard}
+          {challengeResult && !challengeResult.entered ? (
+            <InfoNote
+              tone="error"
+              icon="error-outline"
+              title={t("wcPublishedNotEnteredTitle")}
+              text={challengeResult.message}
+            />
+          ) : null}
           <View style={styles.successActions}>
             <FlowButton
               variant="outline"
@@ -907,18 +963,23 @@ export default function StudioPublishStep({
         <FlowFooter
           progress={progress}
           primary={{
-            label: t("flowPublishCta"),
+            label: challengeId != null ? t("wcPostAndEnter") : t("flowPublishCta"),
             onPress: () => void handlePublish(),
             loading: publishing,
             disabled: busy && !publishing,
-            icon: "publish",
+            icon: challengeId != null ? "emoji-events" : "publish",
           }}
-          tertiary={{
-            label: t("flowSaveAsDraft"),
-            onPress: () => void handleSaveDraft(),
-            loading: savingDraft,
-            disabled: busy && !savingDraft,
-          }}
+          // A draft can't enter the challenge
+          tertiary={
+            challengeId != null
+              ? null
+              : {
+                  label: t("flowSaveAsDraft"),
+                  onPress: () => void handleSaveDraft(),
+                  loading: savingDraft,
+                  disabled: busy && !savingDraft,
+                }
+          }
         />
       ) : null}
 

@@ -10,6 +10,7 @@ import {
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useChallengeInvitationBadge } from "@/src/components/challenges/proChallengeParts";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { useBusinessOrdersCount } from "@/src/hooks/useBusinessOrdersCount";
 import { useHiringPlanGate } from "@/src/hooks/useHiringPlanGate";
@@ -129,6 +130,10 @@ export function ManagementTileGrid({
   // Orders API is owner-only: staff have no Orders tile, so no call for them
   const ordersCount =
     useBusinessOrdersCount(tiles.some((tile) => tile.key === "orders")) ?? 0;
+  // Pending Weekly Challenge invitation (client p21): stays until entered / closed
+  const challengeCount = useChallengeInvitationBadge(
+    tiles.some((tile) => tile.key === "weeklyChallenge"),
+  );
 
   const gap = moderateWidthScale(8);
   // Fixed width (not space-between) so a short last row stays left aligned
@@ -140,7 +145,12 @@ export function ManagementTileGrid({
         const meta = TILE_META[tile.key];
         const title = tile.title ?? t(meta.titleKey);
         const featured = tile.key === "masterClasses" && !masterClassesOpened;
-        const badge = tile.key === "orders" ? ordersCount : 0;
+        const badge =
+          tile.key === "orders"
+            ? ordersCount
+            : tile.key === "weeklyChallenge"
+              ? challengeCount
+              : 0;
         const gold = meta.variant === "gold";
         const iconBg =
           meta.variant === "dark"

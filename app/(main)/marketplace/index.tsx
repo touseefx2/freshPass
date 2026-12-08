@@ -58,7 +58,7 @@ import { affiliateErrorMessage } from "@/src/components/affiliate/affiliateParts
 import {
   MkAffiliateProductCard,
   MkAffiliateToggleCard,
-  useMkAffiliateEligible,
+  useMkAffiliateAccess,
 } from "@/src/components/affiliate/mkParts";
 
 const PER_PAGE = 20;
@@ -298,9 +298,10 @@ export default function MarketplaceCatalogScreen() {
   );
 
   // ── Affiliate Products view (QA Fix 09) ────────────────────────────
-  // Approved Affiliates only (customer mode, can_promote_products, live
-  // commerce on). Switch is remembered for this screen visit only.
-  const affiliateEligible = useMkAffiliateEligible();
+  // Card shown to every customer; it only switches for approved Affiliates
+  // with live commerce (Phase 2C p32). Remembered for this screen visit only.
+  const affiliateAccess = useMkAffiliateAccess();
+  const affiliateEligible = affiliateAccess === "active";
   const [affiliateSwitch, setAffiliateSwitch] = useState(false);
   const affiliateOn = affiliateEligible && affiliateSwitch;
 
@@ -356,6 +357,15 @@ export default function MarketplaceCatalogScreen() {
   );
 
   // ── Actions ────────────────────────────────────────────────────────
+  // Locked switch: My Rank shows how to reach Affiliate (guests sign in)
+  const openAffiliateLock = useCallback(() => {
+    if (isGuest) {
+      dispatch(setGuestModeModalVisible(true));
+      return;
+    }
+    router.push("/(main)/rank" as any);
+  }, [dispatch, isGuest, router]);
+
   const openProduct = useCallback(
     (product: ShopProduct) => {
       router.push({
@@ -518,10 +528,12 @@ export default function MarketplaceCatalogScreen() {
         selected={affiliateOn ? null : filter}
         onSelect={selectFilter}
       />
-      {affiliateEligible ? (
+      {affiliateAccess !== "hidden" ? (
         <MkAffiliateToggleCard
           value={affiliateSwitch}
           onValueChange={setAffiliateSwitch}
+          access={affiliateAccess}
+          onLockedPress={openAffiliateLock}
         />
       ) : null}
     </View>

@@ -64,7 +64,8 @@ import type {
  * Soon on anything not open yet, Phase 9 §5).
  */
 const FEATURE_ROUTES: Partial<Record<FeatureKey, string>> = {
-  challenge: "/(main)/challenges",
+  // Competing reels in the feed (client Phase 2C p24)
+  challenge: "/(main)/reelsFeed?tab=challenges",
   shareReel: "/(main)/shareReel",
   shareLinks: "/(main)/shareLinks",
   postReel: "/(main)/memberReels/post",

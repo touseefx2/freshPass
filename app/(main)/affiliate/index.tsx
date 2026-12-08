@@ -417,7 +417,10 @@ export default function AffiliateDashboardScreen() {
                   : "/(main)/rank",
               )
             }
-            onChallenges={() => go("/(main)/challenges")}
+            // Competing reels in the feed (client Phase 2C p24)
+            onChallenges={() =>
+              go("/(main)/reelsFeed", { tab: "challenges" })
+            }
           />
         </ScrollView>
       </View>

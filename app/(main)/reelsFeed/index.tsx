@@ -123,6 +123,15 @@ import { businessEndpoints, userEndpoints } from "@/src/services/endpoints";
 import { setUserDetails } from "@/src/state/slices/userSlice";
 import { createShareLink } from "@/src/services/shareLinkService";
 import { rtlMirror } from "@/src/constant/rtl";
+import {
+  loadChallengeFeed,
+  votingOpensDay,
+  type ChallengeFeed,
+} from "@/src/services/challengeFeed";
+import {
+  fetchCurrentChallenge,
+  voteForEntry,
+} from "@/src/services/challengeService";
 
 const { width: SCREEN_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get("window");
 
@@ -364,6 +373,7 @@ const createStyles = (theme: Theme) =>
       borderRadius: 2,
       backgroundColor: theme.green,
     },
+    feedTabUnderlineGold: { backgroundColor: theme.goldenBuy },
     freshyAvatarRing: {
       width: moderateWidthScale(48),
       height: moderateWidthScale(48),
@@ -812,6 +822,149 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.white,
     },
+    // ── Challenges tab (client Phase 2C pp 24–28) ──
+    wcVoteWrap: {
+      width: "100%",
+      alignItems: "center",
+      gap: moderateHeightScale(6),
+      marginBottom: moderateHeightScale(4),
+    },
+    wcVoteBtn: {
+      width: "100%",
+      minHeight: moderateHeightScale(46),
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: moderateWidthScale(8),
+      paddingHorizontal: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(23),
+      borderWidth: 1.5,
+      borderColor: theme.goldenBuy,
+      backgroundColor: theme.goldenBuy,
+    },
+    wcVoteBtnVoted: { backgroundColor: `${theme.black}99` },
+    wcVoteBtnMuted: {
+      backgroundColor: `${theme.black}99`,
+      borderColor: theme.white50,
+    },
+    wcVoteText: {
+      flexShrink: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    wcVoteTextVoted: { color: theme.goldenBuy },
+    wcVoteTextMuted: { color: theme.white70 },
+    wcVoteHint: {
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      color: theme.white85,
+      textShadowColor: `${theme.black}CC`,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    wcWinnerShade: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 4,
+    },
+    wcWinnerHeader: {
+      position: "absolute",
+      left: moderateWidthScale(14),
+      right: moderateWidthScale(70),
+      alignItems: "flex-start",
+      gap: moderateHeightScale(6),
+      zIndex: 5,
+    },
+    wcWinnerBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(5),
+      paddingHorizontal: moderateWidthScale(10),
+      paddingVertical: moderateHeightScale(3),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.goldenBuy,
+      backgroundColor: `${theme.black}80`,
+    },
+    wcWinnerBadgeText: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      color: theme.goldenBuy,
+    },
+    wcWinnerTitle: {
+      fontSize: fontSize.size20,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+      textShadowColor: `${theme.black}E6`,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 6,
+    },
+    wcVotesPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(6),
+      paddingHorizontal: moderateWidthScale(12),
+      paddingVertical: moderateHeightScale(4),
+      borderRadius: moderateWidthScale(14),
+      backgroundColor: theme.goldenBuy,
+    },
+    wcVotesPillText: {
+      fontSize: fontSize.size13,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    wcSpotlightText: {
+      fontSize: fontSize.size12,
+      fontFamily: fonts.fontMedium,
+      fontStyle: "italic",
+      color: theme.goldenBuy,
+      textShadowColor: `${theme.black}CC`,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    wcWinnerPrimary: { backgroundColor: theme.darkGreen, flex: 1 },
+    wcWinnerSecondary: {
+      backgroundColor: theme.addOnCream,
+      borderColor: theme.addOnCream,
+    },
+    wcWinnerSecondaryText: {
+      fontSize: fontSize.size13,
+      color: theme.darkGreen,
+    },
+    wcSwipeHint: {
+      alignSelf: "center",
+      marginTop: -moderateHeightScale(4),
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      fontStyle: "italic",
+      color: theme.goldenBuy,
+    },
+    wcEmptyIcon: { marginBottom: moderateHeightScale(14) },
+    wcEmptyTitle: {
+      fontSize: fontSize.size20,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+      textAlign: "center",
+      marginBottom: moderateHeightScale(8),
+    },
+    wcExploreBtn: {
+      minWidth: moderateWidthScale(170),
+      minHeight: moderateHeightScale(44),
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: moderateWidthScale(24),
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1.5,
+      borderColor: theme.goldenBuy,
+    },
+    wcExploreText: {
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontBold,
+      color: theme.goldenBuy,
+    },
     pillsRow: {
       width: "100%",
       flexDirection: "row",
@@ -925,7 +1078,7 @@ function uniqueById<T extends { id: number }>(items: T[]): T[] {
   return items.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
 }
 
-type FeedTabKey = "for_you" | "following";
+type FeedTabKey = "for_you" | "following" | "challenges";
 
 const FEED_TAB_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 
@@ -934,7 +1087,7 @@ type FeedTabsBarProps = {
   /** Browsing a home/swipe category — For You looks inactive until cleared. */
   categoryScoped: boolean;
   onFeedTabChange: (tab: FeedTabKey) => void;
-  /** Challenges is a link (opens the Weekly Challenge), never an active tab. */
+  /** Customers: switches to the Challenges reels; business: opens the pro screen. */
   onChallengesPress: () => void;
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
@@ -954,6 +1107,7 @@ const FeedTabsBar = React.memo(function FeedTabsBar({
   const { t } = useTranslation();
   const forYouActive = feedTab === "for_you" && !categoryScoped;
   const followingActive = feedTab === "following";
+  const challengesActive = feedTab === "challenges";
   return (
     <View
       style={[styles.feedTabs, style]}
@@ -1004,7 +1158,8 @@ const FeedTabsBar = React.memo(function FeedTabsBar({
         onPress={onChallengesPress}
         hitSlop={FEED_TAB_HIT_SLOP}
         activeOpacity={0.7}
-        accessibilityRole="button"
+        accessibilityRole="tab"
+        accessibilityState={{ selected: challengesActive }}
         accessibilityLabel={t("wcChallengesTab")}
       >
         <MaterialIcons
@@ -1013,20 +1168,51 @@ const FeedTabsBar = React.memo(function FeedTabsBar({
           color={theme.goldenBuy}
         />
         <Text
-          style={styles.feedTabText}
+          style={[
+            styles.feedTabText,
+            challengesActive && styles.feedTabTextActive,
+          ]}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.75}
         >
           {t("wcChallengesTab")}
         </Text>
+        {challengesActive ? (
+          <View style={[styles.feedTabUnderline, styles.feedTabUnderlineGold]} />
+        ) : null}
       </TouchableOpacity>
     </View>
   );
 });
 
+/**
+ * Challenges tab overlay (client Phase 2C pp 24–28). Vote states:
+ * can = gold Vote button, voted = this reel got the member's vote,
+ * taken = voted for another reel in the same category, closed = voting not
+ * open yet. Winner = spotlight header, final votes, no vote button.
+ */
+type ReelChallengeOverlay =
+  | {
+      kind: "vote";
+      state: "can" | "voted" | "taken" | "closed";
+      busy: boolean;
+      /** "Saturday" for "Voting opens Saturday"; "" = day unknown */
+      opensDay: string;
+    }
+  | {
+      kind: "winner";
+      categoryName: string;
+      votes: number;
+      /** More winner reels to swipe to */
+      hasMore: boolean;
+    };
+
 type ReelItemProps = {
   reel: FeedReel;
+  /** Set only on the Challenges tab. */
+  challenge?: ReelChallengeOverlay | null;
+  onVote?: (reel: FeedReel) => void;
   /** Playing now (current page, feed focused, app active). */
   isActive: boolean;
   /** Current page even while playback is held (blurred / backgrounded / guide). */
@@ -1078,6 +1264,8 @@ type ReelItemProps = {
 
 function ReelFeedItemBase({
   reel,
+  challenge = null,
+  onVote,
   isActive,
   isCurrent = isActive,
   preload = false,
@@ -1839,6 +2027,59 @@ function ReelFeedItemBase({
         ) : null}
       </View>
 
+      {challenge?.kind === "winner" ? (
+        // Keeps the gold header readable on bright videos
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`${theme.black}CC`, `${theme.black}80`, `${theme.black}00`]}
+          locations={[0, 0.6, 1]}
+          style={[
+            styles.wcWinnerShade,
+            { height: topInset + moderateHeightScale(230) },
+          ]}
+        />
+      ) : null}
+
+      {challenge?.kind === "winner" ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.wcWinnerHeader,
+            { top: topInset + FEED_TABS_TOP + TOP_ICON_SIZE + moderateHeightScale(10) },
+          ]}
+        >
+          <View style={styles.wcWinnerBadge}>
+            <MaterialIcons
+              name="emoji-events"
+              size={moderateWidthScale(13)}
+              color={theme.goldenBuy}
+            />
+            <Text style={styles.wcWinnerBadgeText} numberOfLines={1}>
+              {t("wcFeedWinnerBadge")}
+            </Text>
+          </View>
+          {!!challenge.categoryName && (
+            <Text style={styles.wcWinnerTitle} numberOfLines={2}>
+              {challenge.categoryName}
+            </Text>
+          )}
+          <View style={styles.wcVotesPill}>
+            <MaterialIcons
+              name="emoji-events"
+              size={moderateWidthScale(14)}
+              color={theme.darkGreen}
+            />
+            <Text style={styles.wcVotesPillText} numberOfLines={1}>
+              {t("wcFeedVotesReceived", {
+                count: challenge.votes,
+                votes: challenge.votes.toLocaleString(),
+              })}
+            </Text>
+          </View>
+          <Text style={styles.wcSpotlightText}>{t("wcFeedSundaySpotlight")}</Text>
+        </View>
+      ) : null}
+
       <LinearGradient
         pointerEvents="none"
         colors={[
@@ -2113,7 +2354,7 @@ function ReelFeedItemBase({
               </TouchableOpacity>
             )}
 
-            {(cityState || !!categoryName) && !freshyLook && (
+            {(cityState || !!categoryName) && !freshyLook && !challenge && (
               <View style={styles.metaRow}>
                 {!!cityState && (
                   <View style={styles.metaItem}>
@@ -2186,7 +2427,11 @@ function ReelFeedItemBase({
               </View>
             ) : null}
 
-            {!!reel.caption && (
+            {challenge?.kind === "winner" ? (
+              <Text style={styles.caption} numberOfLines={2}>
+                {t("wcFeedCongrats")}
+              </Text>
+            ) : !!reel.caption && (
               <TextWithEmoji style={styles.caption} numberOfLines={3}>
                 {reel.caption}
               </TextWithEmoji>
@@ -2367,12 +2612,83 @@ function ReelFeedItemBase({
           </View>
         ) : null}
 
-        {showAsCustomer && !freshyLook ? (
+        {challenge?.kind === "vote" ? (
+          <View style={styles.wcVoteWrap}>
+            <TouchableOpacity
+              style={[
+                styles.wcVoteBtn,
+                challenge.state === "voted" && styles.wcVoteBtnVoted,
+                (challenge.state === "taken" || challenge.state === "closed") &&
+                  styles.wcVoteBtnMuted,
+              ]}
+              onPress={() => onVote?.(reel)}
+              disabled={challenge.state !== "can" || challenge.busy || !onVote}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: challenge.state !== "can" || challenge.busy,
+                busy: challenge.busy,
+              }}
+            >
+              {challenge.busy ? (
+                <ActivityIndicator size="small" color={theme.darkGreen} />
+              ) : (
+                <>
+                  <MaterialIcons
+                    name={
+                      challenge.state === "can"
+                        ? "emoji-events"
+                        : challenge.state === "voted"
+                          ? "check"
+                          : challenge.state === "closed"
+                            ? "schedule"
+                            : "how-to-vote"
+                    }
+                    size={moderateWidthScale(17)}
+                    color={
+                      challenge.state === "can"
+                        ? theme.darkGreen
+                        : challenge.state === "voted"
+                          ? theme.goldenBuy
+                          : theme.white70
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.wcVoteText,
+                      challenge.state === "voted" && styles.wcVoteTextVoted,
+                      (challenge.state === "taken" ||
+                        challenge.state === "closed") &&
+                        styles.wcVoteTextMuted,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {challenge.state === "can"
+                      ? t("wcFeedVote")
+                      : challenge.state === "voted"
+                        ? t("wcFeedYouVoted")
+                        : challenge.state === "taken"
+                          ? t("wcFeedAlreadyVoted")
+                          : challenge.opensDay
+                            ? t("wcFeedVotingOpensDay", { day: challenge.opensDay })
+                            : t("wcFeedVotingOpensSoon")}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <Text style={styles.wcVoteHint}>{t("wcFeedOneVotePerCategory")}</Text>
+          </View>
+        ) : showAsCustomer && !freshyLook ? (
           <View style={styles.ctaRow}>
             {/* Freshy = admin news / ads: no look to try on */}
             {!reel.is_freshy ? (
               <TouchableOpacity
-                style={styles.ctaPrimary}
+                style={[
+                  styles.ctaPrimary,
+                  challenge?.kind === "winner" && styles.wcWinnerPrimary,
+                ]}
                 onPress={() => onWantLook(reel)}
                 activeOpacity={0.85}
               >
@@ -2385,16 +2701,30 @@ function ReelFeedItemBase({
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
-              style={styles.ctaSecondary}
+              style={[
+                styles.ctaSecondary,
+                challenge?.kind === "winner" && styles.wcWinnerSecondary,
+              ]}
               onPress={() => onProfile(reel)}
               activeOpacity={0.85}
             >
-              <Text style={styles.ctaSecondaryText}>{t("viewProfile")}</Text>
+              <Text
+                style={[
+                  styles.ctaSecondaryText,
+                  challenge?.kind === "winner" && styles.wcWinnerSecondaryText,
+                ]}
+              >
+                {t("viewProfile")}
+              </Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
-        {!freshyLook ? (
+        {challenge?.kind === "winner" && challenge.hasMore ? (
+          <Text style={styles.wcSwipeHint}>{t("wcFeedSwipeWinners")}</Text>
+        ) : null}
+
+        {!freshyLook && !challenge ? (
         <View style={styles.pillsRow}>
           {!!reel.look_tag?.trim() && (
             <View style={styles.pill}>
@@ -2611,8 +2941,13 @@ export default function ReelsFeedScreen() {
   const isOwnerMode =
     params.mode === "owner" && (isBusiness || user.userRole === "staff");
   const shouldOpenComments = params.open_comments === "1";
-  const initialTab: "for_you" | "following" =
-    params.tab === "following" ? "following" : "for_you";
+  // Challenges is a customer tab; business opens the pro screen instead
+  const initialTab: FeedTabKey =
+    params.tab === "following"
+      ? "following"
+      : params.tab === "challenges" && !isBusiness && !isGuest
+        ? "challenges"
+        : "for_you";
 
   const [feedCategoryId, setFeedCategoryId] = useState<string | undefined>(
     params.category_id ? String(params.category_id) : undefined,
@@ -2623,7 +2958,12 @@ export default function ReelsFeedScreen() {
   const categoryId = feedCategoryId;
   const firstReelId = feedFirstReelId;
 
-  const [feedTab, setFeedTab] = useState<"for_you" | "following">(initialTab);
+  const [feedTab, setFeedTab] = useState<FeedTabKey>(initialTab);
+  /** Challenges tab data: vote / winner state per reel (null until loaded). */
+  const [challengeFeed, setChallengeFeed] = useState<ChallengeFeed | null>(
+    null,
+  );
+  const [votingEntryId, setVotingEntryId] = useState<number | null>(null);
   // A cached tab comes back at its saved reel: the list remounts per tab
   // (key) and starts there (initialScrollIndex) when the key matches.
   const [restoreScroll, setRestoreScroll] = useState<{
@@ -2692,6 +3032,15 @@ export default function ReelsFeedScreen() {
       activeId: number | null;
       loaded: boolean;
     };
+    challenges: {
+      reels: FeedReel[];
+      cursor: string | null;
+      hasMore: boolean;
+      followingCount: number;
+      requiresLogin: boolean;
+      activeId: number | null;
+      loaded: boolean;
+    };
   }>({
     for_you: {
       reels: [],
@@ -2703,6 +3052,15 @@ export default function ReelsFeedScreen() {
       loaded: false,
     },
     following: {
+      reels: [],
+      cursor: null,
+      hasMore: false,
+      followingCount: 0,
+      requiresLogin: false,
+      activeId: null,
+      loaded: false,
+    },
+    challenges: {
       reels: [],
       cursor: null,
       hasMore: false,
@@ -2913,6 +3271,27 @@ export default function ReelsFeedScreen() {
               null;
             setActiveId(startId);
           }
+          return;
+        }
+        if (feedTab === "challenges") {
+          if (append) return; // one list, no paging
+          const feed = await loadChallengeFeed(coords);
+          if (isStale()) return;
+          setChallengeFeed(feed);
+          setReels(feed.reels);
+          setCursor(null);
+          setHasMore(false);
+          setRequiresLogin(false);
+          setActiveId(feed.reels[0]?.id ?? null);
+          tabCacheRef.current.challenges = {
+            reels: feed.reels,
+            cursor: null,
+            hasMore: false,
+            followingCount: 0,
+            requiresLogin: false,
+            activeId: feed.reels[0]?.id ?? null,
+            loaded: true,
+          };
           return;
         }
         // Only For You asks for the opened reel, so a Following load (tab
@@ -3176,7 +3555,7 @@ export default function ReelsFeedScreen() {
       const clearingCategory = tab === "for_you" && !!categoryId;
       if (tab === feedTab && !clearingCategory) return;
 
-      if (clearingCategory || (tab === "following" && categoryId)) {
+      if (clearingCategory || (tab !== "for_you" && categoryId)) {
         flushCategoryDwell();
         beginCategoryVisit(undefined);
       }
@@ -3265,7 +3644,97 @@ export default function ReelsFeedScreen() {
     feedTabChangeRef.current(tab);
   }, []);
 
-  // Challenges tab is a link, not a feed: it opens the Weekly Challenge.
+  // ── Challenges tab: vote / winner overlay per reel ──
+  const challengeOverlays = useMemo(() => {
+    const map = new Map<number, ReelChallengeOverlay>();
+    if (!challengeFeed || challengeFeed.phase === "empty") return map;
+    const opensDay = votingOpensDay(challengeFeed.challenge);
+    Object.entries(challengeFeed.entries).forEach(([reelId, entry]) => {
+      if (challengeFeed.phase === "winners") {
+        map.set(Number(reelId), {
+          kind: "winner",
+          categoryName: entry.categoryName,
+          votes: entry.votesCount,
+          hasMore: challengeFeed.reels.length > 1,
+        });
+        return;
+      }
+      const myVote = challengeFeed.myVotes[String(entry.challengeCategoryId)];
+      map.set(Number(reelId), {
+        kind: "vote",
+        state:
+          typeof myVote === "number"
+            ? myVote === entry.entryId
+              ? "voted"
+              : "taken"
+            : challengeFeed.votingOpen
+              ? "can"
+              : "closed",
+        busy: votingEntryId === entry.entryId,
+        opensDay,
+      });
+    });
+    return map;
+  }, [challengeFeed, votingEntryId]);
+
+  const challengeFeedRef = useRef(challengeFeed);
+  challengeFeedRef.current = challengeFeed;
+  const votingRef = useRef(false);
+  const setMyVote = useCallback(
+    (categoryId: number, entryId: number) => {
+      setChallengeFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              myVotes: { ...prev.myVotes, [String(categoryId)]: entryId },
+            }
+          : prev,
+      );
+    },
+    [],
+  );
+  // One vote per category; the button only turns to You Voted after the
+  // server saves it (doc p25)
+  const handleChallengeVote = useCallback(
+    async (reel: FeedReel) => {
+      const feed = challengeFeedRef.current;
+      const entry = feed?.entries[reel.id];
+      if (!feed || !entry || votingRef.current) return;
+      if (feed.myVotes[String(entry.challengeCategoryId)] != null) return;
+      votingRef.current = true;
+      setVotingEntryId(entry.entryId);
+      try {
+        await voteForEntry(entry.entryId);
+        setMyVote(entry.challengeCategoryId, entry.entryId);
+      } catch (error: any) {
+        // A vote saved earlier (retry / other device) wins over the error
+        let saved: number | null = null;
+        try {
+          const overview = await fetchCurrentChallenge();
+          const v = overview.my_votes[String(entry.challengeCategoryId)];
+          saved = typeof v === "number" ? v : null;
+        } catch {
+          // keep the error below
+        }
+        if (saved != null) {
+          setMyVote(entry.challengeCategoryId, saved);
+        } else {
+          showBanner(
+            t("error"),
+            error?.message || t("somethingWentWrong"),
+            "error",
+            3000,
+          );
+        }
+      } finally {
+        votingRef.current = false;
+        setVotingEntryId(null);
+      }
+    },
+    [setMyVote, showBanner, t],
+  );
+
+  // Challenges tab: customers get the competing reels, business the pro screen.
   const challengesTapAtRef = useRef(0);
   const openChallenges = useCallback(() => {
     // Challenge APIs need a token (a guest call would 401)
@@ -3273,15 +3742,24 @@ export default function ReelsFeedScreen() {
       dispatch(setGuestModeModalVisible(true));
       return;
     }
+    // Customers watch and vote right here (client Phase 2C p24)
+    if (user.userRole !== "business") {
+      handleFeedTabChange("challenges");
+      return;
+    }
     const now = Date.now();
     if (now - challengesTapAtRef.current < 1000) return; // double tap
     challengesTapAtRef.current = now;
-    // Pros enter, customers vote (QA Fix 08): business mode opens the
-    // entry screen, everyone else the voting overview
-    router.push(
-      (user.userRole === "business" ? "/(main)/challenges/pro" : "/(main)/challenges") as any,
-    );
-  }, [dispatch, isGuest, router, user.accessToken, user.userRole]);
+    // Pros enter from the Weekly Challenge screen
+    router.push("/(main)/challenges/pro" as any);
+  }, [
+    dispatch,
+    handleFeedTabChange,
+    isGuest,
+    router,
+    user.accessToken,
+    user.userRole,
+  ]);
 
   const categoryPanGesture = useMemo(
     () =>
@@ -3568,25 +4046,29 @@ export default function ReelsFeedScreen() {
         applyFollowState(businessId, result.following, result.followers);
         // The other tab's saved list: Following reloads (its reels and empty
         // state depend on who you follow); For You gets the new follow state
-        if (feedTabRef.current === "for_you") {
+        if (feedTabRef.current !== "following") {
           tabCacheRef.current.following = emptyTabCache();
-        } else {
-          const saved = tabCacheRef.current.for_you;
-          saved.reels = saved.reels.map((r) =>
-            r.business?.id === businessId
-              ? {
-                  ...r,
-                  viewer: { ...r.viewer, following: result.following },
-                  business: {
-                    ...r.business,
-                    ...(result.followers != null
-                      ? { followers_count: result.followers }
-                      : {}),
-                  },
-                }
-              : r,
-          );
         }
+        // For You / Challenges keep their reels with the new follow state
+        (["for_you", "challenges"] as const)
+          .filter((key) => key !== feedTabRef.current)
+          .forEach((key) => {
+            const saved = tabCacheRef.current[key];
+            saved.reels = saved.reels.map((r) =>
+              r.business?.id === businessId
+                ? {
+                    ...r,
+                    viewer: { ...r.viewer, following: result.following },
+                    business: {
+                      ...r.business,
+                      ...(result.followers != null
+                        ? { followers_count: result.followers }
+                        : {}),
+                    },
+                  }
+                : r,
+            );
+          });
       } catch (error: any) {
         applyFollowState(businessId, prev, prevCount ?? null);
         const status = error?.response?.status ?? error?.status;
@@ -4278,7 +4760,29 @@ export default function ReelsFeedScreen() {
             ]}
           />
         ) : null}
-        <Text style={styles.emptyTitle}>{emptyMessage}</Text>
+        {feedTab === "challenges" ? (
+          // Client p27: compact empty state, Explore Reels back to For You
+          <>
+            <MaterialIcons
+              name="emoji-events"
+              size={moderateWidthScale(52)}
+              color={theme.goldenBuy}
+              style={styles.wcEmptyIcon}
+            />
+            <Text style={styles.wcEmptyTitle}>{t("wcFeedEmptyTitle")}</Text>
+            <Text style={styles.emptySubtitle}>{t("wcFeedEmptyText")}</Text>
+            <TouchableOpacity
+              style={styles.wcExploreBtn}
+              onPress={() => handleFeedTabChange("for_you")}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Text style={styles.wcExploreText}>{t("wcFeedExploreReels")}</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <Text style={styles.emptyTitle}>{emptyMessage}</Text>
+        )}
         {showSignIn ? (
           <TouchableOpacity
             style={styles.emptyCta}
@@ -4336,6 +4840,12 @@ export default function ReelsFeedScreen() {
             renderItem={({ item, index }) => (
               <ReelFeedItem
                 reel={item}
+                challenge={
+                  feedTab === "challenges"
+                    ? challengeOverlays.get(item.id) ?? null
+                    : null
+                }
+                onVote={handleChallengeVote}
                 isActive={item.id === activeId && playbackAllowed}
                 isCurrent={item.id === activeId}
                 // Next / previous reel loads paused so the swipe has no gap.

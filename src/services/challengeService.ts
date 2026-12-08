@@ -380,6 +380,109 @@ export async function submitChallengeEntry(
   return entry;
 }
 
+// ── Pro invitation (client Phase 2C pp 21/22/30) ──
+// The server has no invitation object yet: this week's invitation is read
+// from GET /api/challenges/pro. Open challenge + eligible + no entry =
+// pending; an entry = submitted; entries closed = expired.
+
+export type InvitationState =
+  | "none"
+  | "pending"
+  | "submitted"
+  | "expired"
+  | "not_eligible";
+
+export function getInvitationState(
+  status: ChallengeProStatus | null,
+): InvitationState {
+  const challenge = status?.challenge;
+  if (!status || !challenge) return "none";
+  if (status.my_entry) return "submitted";
+  if (!challenge.accepts_entries) return "expired";
+  if (!status.eligible) return "not_eligible";
+  return "pending";
+}
+
+/** Badge count for the Invitations tab and the Weekly Challenge tile. */
+export function pendingInvitationCount(
+  status: ChallengeProStatus | null,
+): number {
+  return getInvitationState(status) === "pending" ? 1 : 0;
+}
+
+/**
+ * The challenge category a reel enters, decided here so the pro never picks
+ * one (p22: "resolve category internally"). A reel posted to a category that
+ * runs this week enters it; a reel posted to all categories enters the
+ * business's own category, or the only one running. null = can't enter.
+ */
+export function resolveEntryCategory(
+  reelCategoryId: number | null | undefined,
+  categories: ChallengeCategory[],
+  businessCategoryId: number | null | undefined,
+): ChallengeCategory | null {
+  const open = categories.filter((c) => !c.is_cancelled);
+  if (open.length === 0) return null;
+  if (reelCategoryId != null) {
+    return open.find((c) => c.category.id === reelCategoryId) ?? null;
+  }
+  if (businessCategoryId != null) {
+    const own = open.find((c) => c.category.id === businessCategoryId);
+    if (own) return own;
+  }
+  return open.length === 1 ? open[0] : null;
+}
+
+/** Thrown when no running category fits the reel (shown as the message). */
+export class NoChallengeCategoryError extends Error {}
+
+/**
+ * Enter a published reel: re-reads this week's challenge (deadline, entry,
+ * eligibility may have changed), resolves the category, then submits.
+ */
+export async function enterChallengeWithReel(
+  reel: { id: number; category: { id: number } | null },
+  businessCategoryId: number | null | undefined,
+): Promise<ChallengeEntry> {
+  const status = await fetchProChallenge();
+  const challenge = status.challenge;
+  if (!challenge || !challenge.accepts_entries) {
+    throw new Error(i18n.t("wcInviteExpiredText"));
+  }
+  if (status.my_entry) {
+    throw new Error(i18n.t("wcAlreadyEntered"));
+  }
+  const category = resolveEntryCategory(
+    reel.category?.id ?? null,
+    status.categories,
+    businessCategoryId,
+  );
+  if (!category) {
+    throw new NoChallengeCategoryError(i18n.t("wcReelCategoryNotRunning"));
+  }
+  return submitChallengeEntry(challenge.id, {
+    challenge_category_id: category.id,
+    reel_id: reel.id,
+  });
+}
+
+// "Upload New Reel" (p22): the enter page marks the next Reel Studio publish
+// as "Post & Enter Challenge"; the studio's publish step reads it once. An
+// object, not a module `let` (React Compiler, see memory note).
+const challengeUpload: { challengeId: number | null } = { challengeId: null };
+
+export function startChallengeUpload(challengeId: number): void {
+  challengeUpload.challengeId = challengeId;
+}
+
+export function getChallengeUpload(): number | null {
+  return challengeUpload.challengeId;
+}
+
+export function clearChallengeUpload(): void {
+  challengeUpload.challengeId = null;
+}
+
 // ── Helpers (plain functions) ──
 
 /**

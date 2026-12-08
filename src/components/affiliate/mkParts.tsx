@@ -32,7 +32,18 @@ import type { RankData } from "@/src/types/rank";
  * (`affiliate_commerce_enabled`). Cached rank first, then GET /api/rank on
  * every focus so a new badge or a switched-off program shows up.
  */
-export function useMkAffiliateEligible(): boolean {
+/**
+ * Marketplace Affiliate Products switch (client Phase 2C pp 32–33): shown to
+ * every customer. active = approved Affiliate with live commerce (switch
+ * works); locked = Member / Ambassador / guest (OFF, "Unlock at Affiliate
+ * rank"); comingSoon = Affiliate while commerce is off; hidden = business.
+ */
+export type MkAffiliateAccess = "hidden" | "locked" | "comingSoon" | "active";
+
+export function useMkAffiliateAccess(): MkAffiliateAccess {
+  const isCustomerSide = useAppSelector(
+    (s) => s.user.isGuest || s.user.userRole === "customer",
+  );
   const canView = useAppSelector(
     (s) =>
       !s.user.isGuest && !!s.user.accessToken && s.user.userRole === "customer",
@@ -54,11 +65,9 @@ export function useMkAffiliateEligible(): boolean {
     }, [canView]),
   );
 
-  return (
-    canView &&
-    rank?.profile.can_promote_products === true &&
-    rank.affiliate_commerce_enabled === true
-  );
+  if (!isCustomerSide) return "hidden";
+  if (!canView || rank?.profile.can_promote_products !== true) return "locked";
+  return rank.affiliate_commerce_enabled === true ? "active" : "comingSoon";
 }
 
 const createStyles = (theme: Theme) =>
@@ -111,6 +120,13 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontMedium,
       color: theme.successGreen,
     },
+    lockPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(3),
+      backgroundColor: theme.tileGoldCream,
+    },
+    lockPillText: { color: theme.goldTextDark },
     toggleSubtitle: {
       fontSize: fontSize.size12,
       fontFamily: fonts.fontRegular,
@@ -215,24 +231,37 @@ function useMkStyles() {
 export function MkAffiliateToggleCard({
   value,
   onValueChange,
+  access = "active",
+  onLockedPress,
 }: {
   value: boolean;
   onValueChange: (next: boolean) => void;
+  access?: MkAffiliateAccess;
+  /** Locked / Coming Soon tap (opens My Rank or the sign-in prompt) */
+  onLockedPress?: () => void;
 }) {
   const { t } = useTranslation();
   const { theme, styles } = useMkStyles();
   const title = t("afpMkAffiliateProducts");
   const subtitle = t("afpMkToggleSubtitle");
+  const locked = access !== "active";
+  const on = !locked && value;
   return (
     // Whole card toggles (bigger target than the bare switch)
     <TouchableOpacity
       activeOpacity={0.85}
-      onPress={() => onValueChange(!value)}
+      onPress={() => (locked ? onLockedPress?.() : onValueChange(!value))}
       style={styles.toggleCard}
       accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
+      accessibilityState={{ checked: on, disabled: locked }}
       accessibilityLabel={title}
-      accessibilityHint={subtitle}
+      accessibilityHint={
+        locked
+          ? access === "comingSoon"
+            ? t("comingSoon")
+            : t("afpMkUnlockAtAffiliate")
+          : subtitle
+      }
     >
       <MaterialCommunityIcons
         name="crown"
@@ -243,16 +272,36 @@ export function MkAffiliateToggleCard({
       <View style={styles.toggleTextCol}>
         <View style={styles.toggleTitleRow}>
           <Text style={styles.toggleTitle}>{title}</Text>
-          <View style={styles.viewPill}>
-            <Text
-              style={styles.viewPillText}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-            >
-              {t("afpMkAffiliateView")}
-            </Text>
-          </View>
+          {locked ? (
+            <View style={[styles.viewPill, styles.lockPill]}>
+              <MaterialCommunityIcons
+                name="lock"
+                size={iconScale(11)}
+                color={theme.goldTextDark}
+              />
+              <Text
+                style={[styles.viewPillText, styles.lockPillText]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {access === "comingSoon"
+                  ? t("comingSoon")
+                  : t("afpMkUnlockAtAffiliate")}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.viewPill}>
+              <Text
+                style={styles.viewPillText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {t("afpMkAffiliateView")}
+              </Text>
+            </View>
+          )}
         </View>
         <Text style={styles.toggleSubtitle}>{subtitle}</Text>
       </View>
@@ -263,7 +312,8 @@ export function MkAffiliateToggleCard({
         accessibilityElementsHidden
       >
         <Switch
-          value={value}
+          disabled={locked}
+          value={on}
           onValueChange={onValueChange}
           trackColor={{ false: theme.lightGreen2, true: theme.successGreen }}
           thumbColor={theme.white}

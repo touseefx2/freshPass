@@ -1614,6 +1614,12 @@ export function navigateFromNotificationData(
           pathname: "/(main)/challenges/[id]",
           params: { id: String(challengeId) },
         } as any);
+      } else if (subType === "challenge_invitation") {
+        // Sunday invite → the "You're invited!" card (client p21)
+        router.push({
+          pathname: "/(main)/challenges/pro",
+          params: { tab: "invitations" },
+        } as any);
       } else {
         router.push("/(main)/challenges/pro" as any);
       }
