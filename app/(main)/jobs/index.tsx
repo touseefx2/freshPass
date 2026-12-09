@@ -45,11 +45,11 @@ import {
   EMPTY_JOB_FILTERS,
   JOB_DEFAULT_RADIUS,
   JobFiltersSheet,
-  JobLocationSheet,
   JobRadiusSheet,
   countJobFilters,
   type JobFilters,
 } from "@/src/components/jobs/findJobs/FindJobsSheets";
+import { JobLocationSheet } from "@/src/components/jobs/findJobs/JobLocationSheet";
 import MarketplaceEmptyState from "@/src/components/marketplace/MarketplaceEmptyState";
 import type { JobPost, JobSearchParams } from "@/src/types/jobs";
 import { hasMoreJobPages } from "@/src/utils/jobHelpers";
@@ -719,17 +719,16 @@ export default function FindJobsScreen() {
       />
       <JobLocationSheet
         visible={sheet === "location"}
-        currentLabel={place && !place.fromPhone ? place.label : null}
+        place={place}
         busy={location.busy}
-        onSearchCity={async (text) => {
-          const result = await location.searchCity(text);
-          if (result === "found") setSheet(null);
-          return result === "found";
+        onPickPlace={(next) => {
+          location.pickPlace(next);
+          setSheet(null);
         }}
         onUseCurrent={async () => {
-          const ok = await location.pickCurrentLocation();
-          if (ok) setSheet(null);
-          return ok;
+          const result = await location.pickCurrentLocation();
+          if (result.ok) setSheet(null);
+          return result;
         }}
         onAnyLocation={() => {
           location.clearLocation();

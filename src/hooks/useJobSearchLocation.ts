@@ -7,7 +7,7 @@ import Logger from "@/src/services/logger";
 /**
  * Find Jobs location (backend guide 12-09):
  * 1. On open, the phone's location when permission was already given.
- * 2. A typed city, turned into coordinates on the phone (geocodeAsync).
+ * 2. A typed place, picked from Google suggestions like Explore (user 12-09).
  * 3. Otherwise no location: the list shows every job, newest first.
  */
 
@@ -68,8 +68,6 @@ async function cityLabel(coords: {
   }
 }
 
-export type CityLookupResult = "found" | "not_found";
-
 export function useJobSearchLocation() {
   const { t } = useTranslation();
   const [place, setPlace] = useState<JobSearchPlace | null>(null);
@@ -117,49 +115,42 @@ export function useJobSearchLocation() {
     };
   }, [placeFromPhone]);
 
-  /** "Use my current location" in the sheet (asks for permission if needed). */
-  const pickCurrentLocation = useCallback(async (): Promise<boolean> => {
+  /**
+   * "Use my current location" in the sheet (asks for permission if needed).
+   * Not ok → `message` says why (location off, permission denied / blocked,
+   * or no position), from the shared permission flow when it has one.
+   */
+  const pickCurrentLocation = useCallback(async (): Promise<
+    { ok: true } | { ok: false; message: string }
+  > => {
     setBusy(true);
     try {
       const permission = await handleLocationPermission();
-      if (!permission.granted) return false;
+      if (!permission.granted) {
+        return {
+          ok: false,
+          message:
+            permission.errorMessage || t("findJobsLocationUnavailable"),
+        };
+      }
       const next = await placeFromPhone();
-      if (!next) return false;
+      if (!next) {
+        return { ok: false, message: t("findJobsLocationUnavailable") };
+      }
       if (mountedRef.current) setPlace(next);
-      return true;
+      return { ok: true };
+    } catch (error) {
+      Logger.warn("Find Jobs: current location failed", error);
+      return { ok: false, message: t("findJobsLocationUnavailable") };
     } finally {
       if (mountedRef.current) setBusy(false);
     }
-  }, [placeFromPhone]);
+  }, [placeFromPhone, t]);
 
-  /** 2. A typed city → coordinates on the phone. */
-  const searchCity = useCallback(
-    async (text: string): Promise<CityLookupResult> => {
-      const query = text.trim();
-      if (!query) return "not_found";
-      setBusy(true);
-      try {
-        const results = await withTimeout(
-          Location.geocodeAsync(query),
-          POSITION_TIMEOUT_MS,
-        );
-        const first = results?.[0];
-        if (!first) return "not_found";
-        if (mountedRef.current) {
-          setPlace({
-            latitude: first.latitude,
-            longitude: first.longitude,
-            label: query,
-            fromPhone: false,
-          });
-        }
-        return "found";
-      } catch (error) {
-        Logger.warn("Find Jobs: city lookup failed", error);
-        return "not_found";
-      } finally {
-        if (mountedRef.current) setBusy(false);
-      }
+  /** 2. A place picked from the Google suggestions (same as Explore). */
+  const pickPlace = useCallback(
+    (next: { latitude: number; longitude: number; label: string }) => {
+      setPlace({ ...next, fromPhone: false });
     },
     [],
   );
@@ -172,7 +163,7 @@ export function useJobSearchLocation() {
     resolving,
     busy,
     pickCurrentLocation,
-    searchCity,
+    pickPlace,
     clearLocation,
   };
 }
