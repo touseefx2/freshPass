@@ -166,6 +166,9 @@ export default function HomeScreen() {
   // period sections reload; 0 = status not loaded yet.
   const [businessHomeRefreshKey, setBusinessHomeRefreshKey] = useState(0);
   const isBusinessHome = userRole === "business";
+  // Popup asks to finish onboarding; nothing to load behind it yet
+  const businessOnboardingIncomplete =
+    isBusinessHome && businessStatus?.onboarding_completed === false;
   // Staff get the same period dashboard, scoped to their own work
   const isStaffHome = userRole === "staff";
   const [refreshing, setRefreshing] = useState(false);
@@ -176,6 +179,12 @@ export default function HomeScreen() {
       // Server says this account is in customer mode — Home swaps to the client
       // screen, so skip the business-only calls below.
       if (store.getState().user.active_mode === "customer") return false;
+      // Business not set up yet: the onboarding popup covers Home, and the
+      // business calls would only fail (403) or return the wrong data.
+      const { userRole: role, businessStatus: status } = store.getState().user;
+      if (role === "business" && status?.onboarding_completed === false) {
+        return false;
+      }
       return true;
     } catch (error: any) {
       if (isRequestCanceled(error)) return false;
@@ -604,24 +613,26 @@ export default function HomeScreen() {
         >
           <View ref={scrollContentRef}>
             {isBusinessHome ? (
-              <BusinessHomeContent
-                refreshKey={businessHomeRefreshKey}
-                awaitingOutcomeData={awaitingOutcomeData}
-                awaitingOutcomeLoading={awaitingOutcomeLoading}
-                awaitingOutcomeCount={awaitingOutcomeCount}
-                awaitingOutcomeError={awaitingOutcomeError}
-                onRefreshAwaitingOutcome={handleFetchAwaitingOutcome}
-                awaitingOutcomeRef={awaitingOutcomeRef}
-                paymentsRefreshKey={paymentsRefreshKey}
-                onError={(message) =>
-                  showBanner(
-                    t("apiFailed"),
-                    message || t("failedToFetchDashboardStats"),
-                    "error",
-                    2500,
+              businessOnboardingIncomplete ? null : (
+                <BusinessHomeContent
+                  refreshKey={businessHomeRefreshKey}
+                  awaitingOutcomeData={awaitingOutcomeData}
+                  awaitingOutcomeLoading={awaitingOutcomeLoading}
+                  awaitingOutcomeCount={awaitingOutcomeCount}
+                  awaitingOutcomeError={awaitingOutcomeError}
+                  onRefreshAwaitingOutcome={handleFetchAwaitingOutcome}
+                  awaitingOutcomeRef={awaitingOutcomeRef}
+                  paymentsRefreshKey={paymentsRefreshKey}
+                  onError={(message) =>
+                    showBanner(
+                      t("apiFailed"),
+                      message || t("failedToFetchDashboardStats"),
+                      "error",
+                      2500,
                   )
                 }
               />
+              )
             ) : isStaffHome ? (
               <>
                 <StaffHomeContent
