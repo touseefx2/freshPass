@@ -446,7 +446,11 @@ export async function getPublicReel(
     reelsEndpoints.getById(id, coords),
   );
   if (!response?.data) {
-    throw new Error(response?.message || i18n.t("reelsSvcReelNotFound"));
+    const notFound = new Error(
+      response?.message || i18n.t("reelsSvcReelNotFound"),
+    );
+    (notFound as any).status = 404;
+    throw notFound;
   }
   return response.data;
 }

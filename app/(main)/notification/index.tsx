@@ -89,6 +89,22 @@ type NotificationItem = {
   } | null;
 };
 
+/**
+ * Reel notifications carry category_name / all_categories / is_freshy in
+ * `data` (missing on older rows). Server category names are shown as-is.
+ */
+function getReelTags(data: NotificationItem["data"]): {
+  isFreshy: boolean;
+  category: string | null;
+  allCategories: boolean;
+} {
+  const isFreshy = data?.is_freshy === true;
+  const allCategories = data?.all_categories === true;
+  const name =
+    typeof data?.category_name === "string" ? data.category_name.trim() : "";
+  return { isFreshy, category: name || null, allCategories };
+}
+
 type NotificationSection = {
   title: string;
   data: NotificationItem[];
@@ -194,6 +210,44 @@ const createStyles = (theme: Theme) =>
       fontSize: fontSize.size11,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen5,
+      flexShrink: 0,
+    },
+    freshyIconContainer: {
+      borderWidth: 1.5,
+      borderColor: theme.goldBorder,
+    },
+    tagRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: moderateWidthScale(6),
+      marginTop: moderateHeightScale(8),
+    },
+    tag: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(4),
+      maxWidth: "100%",
+      paddingHorizontal: moderateWidthScale(8),
+      paddingVertical: moderateHeightScale(3),
+      borderRadius: moderateWidthScale(999),
+    },
+    freshyTag: {
+      backgroundColor: theme.goldBorder,
+    },
+    categoryTag: {
+      backgroundColor: theme.lightGreen13,
+    },
+    freshyTagText: {
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontBold,
+      color: theme.white,
+    },
+    categoryTagText: {
+      fontSize: fontSize.size11,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+      flexShrink: 1,
     },
     messageText: {
       fontSize: fontSize.size13,
@@ -921,61 +975,107 @@ export default function NotificationsScreen() {
               </View>
             );
           }}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.notificationRow}
-              onPress={() => {
-                navigateFromNotificationData(
-                  router,
-                  {
-                    ...(item.data ?? {}),
-                    type: item.type,
-                    sub_type: item.sub_type,
-                    model_id: item.model_id,
-                    sender: item.sender,
-                  },
-                  {
-                    skipNotificationScreen: true,
-                    fromInAppList: true,
-                  },
-                );
-                if (!item.isRead) {
-                  handleMarkAsRead(item.apiId, item.id);
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.iconRow}>
-                <View style={styles.leftTimelineDotContainer}>
-                  {!item.isRead && <View style={styles.timelineOuterDot} />}
+          renderItem={({ item }) => {
+            const reelTags = getReelTags(item.data);
+            const categoryLabel = reelTags.allCategories
+              ? t("all")
+              : reelTags.category;
+            return (
+              <TouchableOpacity
+                style={styles.notificationRow}
+                onPress={() => {
+                  navigateFromNotificationData(
+                    router,
+                    {
+                      ...(item.data ?? {}),
+                      type: item.type,
+                      sub_type: item.sub_type,
+                      model_id: item.model_id,
+                      sender: item.sender,
+                    },
+                    {
+                      skipNotificationScreen: true,
+                      fromInAppList: true,
+                    },
+                  );
+                  if (!item.isRead) {
+                    handleMarkAsRead(item.apiId, item.id);
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.iconRow}>
+                  <View style={styles.leftTimelineDotContainer}>
+                    {!item.isRead && <View style={styles.timelineOuterDot} />}
+                  </View>
+                  <View
+                    style={[
+                      styles.iconContainer,
+                      item.isRead
+                        ? styles.readIconContainer
+                        : styles.unreadIconContainer,
+                      reelTags.isFreshy && styles.freshyIconContainer,
+                    ]}
+                  >
+                    {reelTags.isFreshy ? (
+                      <MaterialCommunityIcons
+                        name="bullhorn-outline"
+                        size={22}
+                        color={theme.darkGreen}
+                      />
+                    ) : (
+                      renderIcon(item.icon)
+                    )}
+                  </View>
                 </View>
-                <View
-                  style={[
-                    styles.iconContainer,
-                    item.isRead
-                      ? styles.readIconContainer
-                      : styles.unreadIconContainer,
-                  ]}
-                >
-                  {renderIcon(item.icon)}
+                <View style={styles.contentContainer}>
+                  <View style={styles.rowHeader}>
+                    <Text style={styles.notificationTitle}>{item.title}</Text>
+                    <Text style={styles.timeText}>{item.timeLabel}</Text>
+                  </View>
+                  <Text style={styles.messageText}>
+                    {item.description}
+                    {item.highlight && (
+                      <Text style={styles.messageHighlight}>
+                        {item.highlight}
+                      </Text>
+                    )}
+                  </Text>
+                  {reelTags.isFreshy || categoryLabel ? (
+                    <View style={styles.tagRow}>
+                      {reelTags.isFreshy ? (
+                        <View style={[styles.tag, styles.freshyTag]}>
+                          <MaterialCommunityIcons
+                            name="check-decagram"
+                            size={12}
+                            color={theme.white}
+                          />
+                          <Text style={styles.freshyTagText}>
+                            {t("freshySection")}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {categoryLabel ? (
+                        <View style={[styles.tag, styles.categoryTag]}>
+                          <MaterialCommunityIcons
+                            name="tag-outline"
+                            size={12}
+                            color={theme.darkGreen}
+                          />
+                          <Text
+                            style={styles.categoryTagText}
+                            numberOfLines={1}
+                          >
+                            {categoryLabel}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
-              </View>
-              <View style={styles.contentContainer}>
-                <View style={styles.rowHeader}>
-                  <Text style={styles.notificationTitle}>{item.title}</Text>
-                  <Text style={styles.timeText}>{item.timeLabel}</Text>
-                </View>
-                <Text style={styles.messageText}>
-                  {item.description}
-                  {item.highlight && (
-                    <Text style={styles.messageHighlight}>
-                      {item.highlight}
-                    </Text>
-                  )}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
+              </TouchableOpacity>
+            );
+          }}
           ListFooterComponent={renderFooter}
           onScroll={handleScroll}
           scrollEventThrottle={16}

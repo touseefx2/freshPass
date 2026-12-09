@@ -34,6 +34,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { resetToDashboardHome } from "@/src/utils/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useTranslation } from "react-i18next";
@@ -2931,6 +2932,8 @@ export default function ReelsFeedScreen() {
   const params = useLocalSearchParams<{
     category_id?: string;
     first_reel_id?: string;
+    /** Opened from a notification tap: a missing reel says "Reel not found" */
+    from_notification?: string;
     mode?: string;
     open_comments?: string;
     tab?: string;
@@ -2941,6 +2944,7 @@ export default function ReelsFeedScreen() {
   const isOwnerMode =
     params.mode === "owner" && (isBusiness || user.userRole === "staff");
   const shouldOpenComments = params.open_comments === "1";
+  const fromNotification = params.from_notification === "1";
   // Challenges is a customer tab; business opens the pro screen instead
   const initialTab: FeedTabKey =
     params.tab === "following"
@@ -3369,13 +3373,24 @@ export default function ReelsFeedScreen() {
           const wantedId = Number(firstReelId);
           const found = fetchedReels.find((r) => r.id === wantedId);
           let picked: FeedReel | null = found ?? null;
+          let firstReelGone = false;
           if (!picked && (inFreshy || !categoryId)) {
             try {
               picked = await getPublicReel(firstReelId!, coords);
-            } catch (error) {
+            } catch (error: any) {
               Logger.error("Failed to load first reel:", error);
+              firstReelGone = error?.status === 404;
             }
             if (isStale()) return;
+          }
+          if (firstReelGone && fromNotification) {
+            // Deleted / unpublished / removed: say so instead of opening
+            // the general feed
+            showBanner(t("reelsSvcReelNotFound"), "", "error", 3000);
+            // Cold start from a push has nothing behind it → Home
+            if (router.canGoBack()) router.back();
+            else resetToDashboardHome();
+            return;
           }
           if (picked?.is_freshy && !inFreshy && !categoryId) {
             const freshy = await fetchFreshyFeed({
@@ -3457,9 +3472,11 @@ export default function ReelsFeedScreen() {
       ensureOwnerBusinessLocation,
       feedTab,
       firstReelId,
+      fromNotification,
       isOwnerMode,
       isPreviewMode,
       ownerBusinessId,
+      router,
       showBanner,
       t,
       user.business_name,

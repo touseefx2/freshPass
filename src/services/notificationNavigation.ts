@@ -270,9 +270,31 @@ function openReelPlayer(
     pathname: "/(main)/reelsFeed",
     params: {
       first_reel_id: String(reelId),
+      from_notification: "1",
       ...(options?.openComments ? { open_comments: "1" } : {}),
     },
   } as any);
+}
+
+/**
+ * GET /api/reels/{id} before opening a notified reel. Deleted, unpublished
+ * or admin-removed (404) → "Reel not found" and stay put; other failures
+ * (offline, timeout) still open it.
+ */
+async function openReelIfFound(
+  reelId: number,
+  open: () => void,
+): Promise<void> {
+  try {
+    await getPublicReel(reelId);
+  } catch (error: any) {
+    if (error?.status === 404) {
+      showToast(i18n.t("reelsSvcReelNotFound"), "", "error");
+      return;
+    }
+    Logger.log("Notified reel check failed, opening anyway:", reelId, error);
+  }
+  open();
 }
 
 function openBusinessProfile(
@@ -289,19 +311,6 @@ function openBusinessProfile(
   } as any);
 }
 
-/** Moderation alert → that reel; if an admin removed it (404), stay put. */
-async function openModeratedReel(
-  router: Router,
-  reelId: number,
-): Promise<void> {
-  try {
-    await getPublicReel(reelId);
-  } catch (error) {
-    Logger.log("Moderated reel not available, staying put:", reelId, error);
-    return;
-  }
-  openReelPlayer(router, reelId);
-}
 
 function openOwnerReelsList(
   router: Router,
@@ -813,7 +822,7 @@ export function navigateFromNotificationData(
       (subType === "moderation_warning" || subType === "posting_suspended") &&
       reelId != null
     ) {
-      void openModeratedReel(router, reelId);
+      void openReelIfFound(reelId, () => openReelPlayer(router, reelId));
     }
     // posting_restored / account_restored: nothing to open (row is marked read)
     return;
@@ -1374,7 +1383,7 @@ export function navigateFromNotificationData(
     const reelId = pickNumber(data, "reel_id");
 
     if (subType === "follow_new_reel" && reelId != null) {
-      openReelPlayer(router, reelId);
+      void openReelIfFound(reelId, () => openReelPlayer(router, reelId));
       Logger.log(
         "------>navigateFromNotificationData (follow_new_reel) -> reelsFeed",
         { reel_id: reelId },
@@ -1583,7 +1592,7 @@ export function navigateFromNotificationData(
       const reelId =
         subType === "shared_reel_accepted" ? pickNumber(data, "reel_id") : null;
       if (reelId != null) {
-        openReelPlayer(router, reelId);
+        void openReelIfFound(reelId, () => openReelPlayer(router, reelId));
       } else {
         router.push({
           pathname: "/(main)/myReels",
@@ -1722,7 +1731,9 @@ export function navigateFromNotificationData(
     if (subType === "business_reel_comment") {
       const reelId = pickNumber(data, "reel_id", "model_id");
       if (reelId != null) {
-        openReelPlayer(router, reelId, { openComments: true });
+        void openReelIfFound(reelId, () =>
+          openReelPlayer(router, reelId, { openComments: true }),
+        );
         Logger.log(
           "------>navigateFromNotificationData (business_reel_comment) -> reelsFeed + comments",
           { reel_id: reelId, comment_id: data.comment_id },
@@ -1749,10 +1760,12 @@ export function navigateFromNotificationData(
     if (subType === "business_reel_likes") {
       const reelId = pickNumber(data, "top_reel_id", "model_id");
       if (reelId != null) {
-        router.push({
-          pathname: "/(main)/reelStats" as any,
-          params: { id: String(reelId) },
-        });
+        void openReelIfFound(reelId, () =>
+          router.push({
+            pathname: "/(main)/reelStats" as any,
+            params: { id: String(reelId) },
+          }),
+        );
         Logger.log(
           "------>navigateFromNotificationData (business_reel_likes) -> reelStats",
           { reel_id: reelId },
