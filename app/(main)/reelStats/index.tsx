@@ -561,12 +561,17 @@ export default function ReelStatsScreen() {
       setStats(data);
     } catch (error: any) {
       Logger.error("Failed to load reel stats:", error);
-      showBanner(
-        t("error"),
-        error?.message || t("failedToLoadStats"),
-        "error",
-        3000,
-      );
+      // Deleted / unpublished reel (e.g. opened from a likes notification)
+      if (reelId && error?.status === 404) {
+        showBanner(t("reelsSvcReelNotFound"), "", "error", 3000);
+      } else {
+        showBanner(
+          t("error"),
+          error?.message || t("failedToLoadStats"),
+          "error",
+          3000,
+        );
+      }
     } finally {
       setLoading(false);
     }

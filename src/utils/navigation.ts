@@ -6,6 +6,7 @@ import { openPendingBusinessLink } from "@/src/services/pendingBusinessLink";
 import { openPendingInviteNotice } from "@/src/services/pendingInviteCode";
 import { openPendingOfferLink } from "@/src/services/pendingOfferLink";
 import { openPendingOpenLink } from "@/src/services/pendingOpenLink";
+import { openPendingReelLink } from "@/src/services/pendingReelLink";
 import { openPendingShareLink } from "@/src/services/pendingShareLink";
 
 /**
@@ -34,6 +35,8 @@ export function resetToDashboardHome() {
   openPendingBusinessLink();
   // A share link (getfreshpass.com/s/{code}) waiting for home
   openPendingShareLink();
+  // A reel link (getfreshpass.com/r/{id}) waiting for home
+  openPendingReelLink();
   // An affiliate link (getfreshpass.com/a/{code}) waiting for home / sign-in
   openPendingAffiliateLink();
 }

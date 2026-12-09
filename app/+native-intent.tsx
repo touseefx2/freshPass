@@ -11,6 +11,7 @@ import {
   isSiteReelLink,
   openPendingBusinessLink,
   parseBusinessSlug,
+  parseSiteReelId,
   safeSitePageUrl,
   setPendingBusinessSlug,
   setPendingSitePage,
@@ -44,6 +45,10 @@ import {
   setPendingOfferLink,
 } from "@/src/services/pendingOfferLink";
 import {
+  openPendingReelLink,
+  setPendingReelLink,
+} from "@/src/services/pendingReelLink";
+import {
   isOpenLink,
   openPendingOpenLink,
   parseOpenLink,
@@ -64,7 +69,7 @@ function isSubscriptionReturnLink(path: string): boolean {
  * ready (splash done, home mounted, signed in) and then open booking on top of home.
  * Invite a Pro links never open a screen: the code is held for business signup.
  * The billing-portal return link only opens its screen while the app is running.
- * Other links (reels, etc.) are unchanged.
+ * Reel links (/r/{id}) are held the same way, so back from the reel goes home.
  */
 export function redirectSystemPath({
   path,
@@ -173,8 +178,16 @@ export function redirectSystemPath({
     // getfreshpass.com/ itself → just open the app
     if (isSiteHomeLink(path)) return initial ? "/" : "";
 
-    // Reel share link (/r/{id}) → its own route, unchanged
-    if (isSiteReelLink(path)) return path;
+    // Reel share link (/r/{id}): held until home is up, then the reel opens
+    // on top of home (cold start used to open it alone, with a dead back)
+    if (isSiteReelLink(path)) {
+      const reelId = parseSiteReelId(path);
+      if (!reelId) return initial ? "/" : "";
+      setPendingReelLink(reelId);
+      if (initial) return "/";
+      if (isAppShellReady()) openPendingReelLink();
+      return "";
+    }
 
     // Any other getfreshpass.com page (Android / iOS send most site links
     // here now): shown in the app's WebView, since the browser would loop

@@ -74,9 +74,16 @@ export function isSiteHomeLink(url: string): boolean {
   return siteSegments(url)?.length === 0;
 }
 
-/** Reel share links (/r/{id}) have their own app route. */
+/** Reel share links (/r/{id}): held until home is up (pendingReelLink). */
 export function isSiteReelLink(url: string): boolean {
   return siteSegments(url)?.[0]?.toLowerCase() === "r";
+}
+
+/** Reel id from /r/{id}, or null when it is missing / not a number. */
+export function parseSiteReelId(url: string): string | null {
+  const segments = siteSegments(url);
+  const id = segments?.length === 2 ? segments[1] : "";
+  return /^\d+$/.test(id) ? id : null;
 }
 
 /** Slug from /{slug} or /businesses/{slug}, or null if it is not one. */

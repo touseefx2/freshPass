@@ -4320,7 +4320,9 @@ export default function ReelsFeedScreen() {
 
   const goBack = useCallback(() => {
     if (showSwipeGuide) return;
-    router.back();
+    // Opened with nothing behind it (e.g. a link) → Home, not a dead button
+    if (router.canGoBack()) router.back();
+    else resetToDashboardHome();
   }, [router, showSwipeGuide]);
 
   // Block Android hardware back + iOS swipe-back while guide is open
@@ -4799,7 +4801,7 @@ export default function ReelsFeedScreen() {
               elevation: 26,
             },
           ]}
-          onPress={() => router.back()}
+          onPress={goBack}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
           accessibilityRole="button"
           accessibilityLabel={t("back")}
