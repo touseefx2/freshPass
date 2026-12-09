@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import AppImage from "@/src/components/AppImage";
 import { useTheme } from "@/src/hooks/hooks";
@@ -28,16 +28,16 @@ import { JobStatusBadge } from "@/src/components/jobs/jobBadges";
  * bookmark and View Job.
  */
 
-const IMAGE = widthScale(84);
+const IMAGE = widthScale(72);
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     card: {
       flexDirection: "row",
-      gap: moderateWidthScale(14),
-      padding: moderateWidthScale(14),
+      gap: moderateWidthScale(12),
+      padding: moderateWidthScale(12),
       backgroundColor: theme.white,
-      borderRadius: moderateWidthScale(16),
+      borderRadius: moderateWidthScale(14),
       borderWidth: 1,
       borderColor: theme.borderLight,
       shadowColor: theme.darkGreen,
@@ -49,7 +49,7 @@ const createStyles = (theme: Theme) =>
     image: {
       width: IMAGE,
       height: IMAGE,
-      borderRadius: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(12),
       backgroundColor: theme.jobImageTile,
       overflow: "hidden",
     },
@@ -59,15 +59,15 @@ const createStyles = (theme: Theme) =>
       alignItems: "flex-start",
       gap: moderateWidthScale(6),
     },
-    topText: { flex: 1, minWidth: 0, gap: moderateHeightScale(2) },
+    topText: { flex: 1, minWidth: 0, gap: moderateHeightScale(1) },
     title: {
-      fontSize: fontSize.size18,
+      fontSize: fontSize.size16,
       fontFamily: fonts.fontExtraBold,
       color: theme.darkGreen,
-      lineHeight: fontSize.size18 * 1.25,
+      lineHeight: fontSize.size16 * 1.25,
     },
     business: {
-      fontSize: fontSize.size15,
+      fontSize: fontSize.size13,
       fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
@@ -78,15 +78,15 @@ const createStyles = (theme: Theme) =>
     },
     place: {
       flexShrink: 1,
-      fontSize: fontSize.size13,
+      fontSize: fontSize.size12,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
     bookmark: {
-      width: heightScale(44),
-      height: heightScale(44),
+      width: heightScale(40),
+      height: heightScale(40),
       marginTop: -moderateHeightScale(8),
-      marginRight: -moderateWidthScale(10),
+      marginRight: -moderateWidthScale(8),
       alignItems: "center",
       justifyContent: "center",
     },
@@ -94,45 +94,45 @@ const createStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "flex-end",
       gap: moderateWidthScale(8),
-      marginTop: moderateHeightScale(6),
+      marginTop: moderateHeightScale(4),
     },
     bottomText: {
       flex: 1,
       minWidth: 0,
       alignItems: "flex-start",
-      gap: moderateHeightScale(4),
+      gap: moderateHeightScale(3),
     },
     badge: {
-      paddingHorizontal: moderateWidthScale(10),
-      paddingVertical: moderateHeightScale(3),
+      paddingHorizontal: moderateWidthScale(9),
+      paddingVertical: moderateHeightScale(2),
       borderRadius: moderateWidthScale(999),
     },
     badgeText: {
-      fontSize: fontSize.size13,
+      fontSize: fontSize.size12,
       fontFamily: fonts.fontMedium,
       color: theme.darkGreen,
     },
     pay: {
-      fontSize: fontSize.size14,
+      fontSize: fontSize.size13,
       fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
     posted: {
-      fontSize: fontSize.size12,
+      fontSize: fontSize.size11,
       fontFamily: fonts.fontRegular,
       fontStyle: "italic",
       color: theme.lightGreen,
     },
     viewBtn: {
-      minHeight: heightScale(40),
-      paddingHorizontal: moderateWidthScale(16),
+      minHeight: heightScale(36),
+      paddingHorizontal: moderateWidthScale(14),
       borderRadius: moderateWidthScale(10),
       alignItems: "center",
       justifyContent: "center",
     },
     viewBtnText: {
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontBold,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
       color: theme.white,
     },
     viewBtnDisabled: {
@@ -192,7 +192,7 @@ function FindJobCard({ post, onView, onToggleSave, saving = false }: Props) {
               <View style={styles.placeRow}>
                 <MaterialCommunityIcons
                   name="map-marker-outline"
-                  size={moderateWidthScale(14)}
+                  size={moderateWidthScale(13)}
                   color={theme.lightGreen}
                 />
                 <Text style={styles.place} numberOfLines={1}>
@@ -214,9 +214,9 @@ function FindJobCard({ post, onView, onToggleSave, saving = false }: Props) {
             }
             accessibilityState={{ selected: saved, busy: saving }}
           >
-            <MaterialCommunityIcons
+            <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
-              size={moderateWidthScale(26)}
+              size={moderateWidthScale(22)}
               color={saved ? theme.jobGoldDeep : theme.darkGreen}
             />
           </TouchableOpacity>

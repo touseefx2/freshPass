@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -19,7 +18,7 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -28,7 +27,7 @@ import {
   moderateHeightScale,
   moderateWidthScale,
 } from "@/src/theme/dimensions";
-import { rtlMirror } from "@/src/constant/rtl";
+import StackHeader from "@/src/components/StackHeader";
 import { ApiService } from "@/src/services/api";
 import { businessEndpoints } from "@/src/services/endpoints";
 import {
@@ -80,55 +79,35 @@ const createStyles = (theme: Theme) =>
     container: { flex: 1, backgroundColor: theme.background },
     top: {
       paddingHorizontal: GUTTER,
-      gap: moderateHeightScale(12),
-      paddingBottom: moderateHeightScale(12),
-    },
-    titleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateWidthScale(4),
-      marginLeft: -moderateWidthScale(10),
-    },
-    backBtn: {
-      width: heightScale(44),
-      height: heightScale(44),
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    title: {
-      flex: 1,
-      fontSize: fontSize.size30,
-      fontFamily: fonts.fontExtraBold,
-      color: theme.darkGreen,
+      paddingTop: moderateHeightScale(12),
+      gap: moderateHeightScale(10),
+      paddingBottom: moderateHeightScale(10),
     },
     subtitle: {
-      // Lines up with the title, right of the back arrow
-      marginLeft: heightScale(44) - moderateWidthScale(6),
-      marginTop: -moderateHeightScale(12),
-      fontSize: fontSize.size16,
+      fontSize: fontSize.size14,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
     box: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(10),
-      minHeight: heightScale(50),
-      paddingHorizontal: moderateWidthScale(14),
+      gap: moderateWidthScale(8),
+      minHeight: heightScale(44),
+      paddingHorizontal: moderateWidthScale(12),
       borderRadius: moderateWidthScale(12),
       borderWidth: 1,
       borderColor: theme.borderNormal,
       backgroundColor: theme.white,
       shadowColor: theme.darkGreen,
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.05,
-      shadowRadius: 6,
+      shadowOpacity: 0.06,
+      shadowRadius: 5,
       elevation: 1,
     },
     searchInput: {
       flex: 1,
       paddingVertical: 0,
-      fontSize: fontSize.size16,
+      fontSize: fontSize.size15,
       fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
@@ -136,32 +115,32 @@ const createStyles = (theme: Theme) =>
     boxHalf: { flex: 1 },
     boxText: {
       flex: 1,
-      fontSize: fontSize.size15,
-      fontFamily: fonts.fontMedium,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
     boxPlaceholder: { color: theme.lightGreen },
     boxDisabled: { opacity: 0.5 },
-    chips: { gap: moderateWidthScale(8), paddingHorizontal: GUTTER },
-    chipsWrap: { marginHorizontal: -GUTTER },
+    // Sample: four equal chips across the row; long labels shrink, never clip
+    chips: { flexDirection: "row", gap: moderateWidthScale(6) },
     chip: {
-      minHeight: heightScale(42),
-      // All four fit on one line like the sample; longer languages scroll
-      paddingHorizontal: moderateWidthScale(13),
+      flex: 1,
+      minHeight: heightScale(38),
+      paddingHorizontal: moderateWidthScale(6),
       borderRadius: moderateWidthScale(999),
       borderWidth: 1,
       borderColor: theme.borderNormal,
-      backgroundColor: theme.white,
+      backgroundColor: theme.surfaceRaised,
       alignItems: "center",
       justifyContent: "center",
     },
     chipOn: { backgroundColor: theme.darkGreen, borderColor: theme.darkGreen },
     chipText: {
       fontSize: fontSize.size14,
-      fontFamily: fonts.fontMedium,
+      fontFamily: fonts.fontRegular,
       color: theme.darkGreen,
     },
-    chipTextOn: { color: theme.white, fontFamily: fonts.fontBold },
+    chipTextOn: { color: theme.white, fontFamily: fonts.fontMedium },
     actionsRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -170,24 +149,24 @@ const createStyles = (theme: Theme) =>
     filtersBtn: {
       flexDirection: "row",
       alignItems: "center",
-      gap: moderateWidthScale(8),
-      minHeight: heightScale(44),
-      paddingHorizontal: moderateWidthScale(16),
+      gap: moderateWidthScale(6),
+      minHeight: heightScale(38),
+      paddingHorizontal: moderateWidthScale(14),
       borderRadius: moderateWidthScale(10),
-      borderWidth: 1.5,
+      borderWidth: 1,
       borderColor: theme.jobGold,
-      backgroundColor: theme.white,
+      backgroundColor: "transparent",
     },
     filtersText: {
-      fontSize: fontSize.size16,
-      fontFamily: fonts.fontBold,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
       color: theme.jobGoldText,
     },
     filtersCount: {
-      minWidth: heightScale(20),
-      height: heightScale(20),
-      paddingHorizontal: moderateWidthScale(5),
-      borderRadius: heightScale(10),
+      minWidth: heightScale(18),
+      height: heightScale(18),
+      paddingHorizontal: moderateWidthScale(4),
+      borderRadius: heightScale(9),
       backgroundColor: theme.darkGreen,
       alignItems: "center",
       justifyContent: "center",
@@ -202,8 +181,8 @@ const createStyles = (theme: Theme) =>
       justifyContent: "center",
     },
     savedText: {
-      fontSize: fontSize.size16,
-      fontFamily: fonts.fontBold,
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
       color: theme.jobGoldText,
       textDecorationLine: "underline",
     },
@@ -214,22 +193,22 @@ const createStyles = (theme: Theme) =>
       gap: moderateWidthScale(8),
       paddingHorizontal: GUTTER,
       paddingTop: moderateHeightScale(6),
-      paddingBottom: moderateHeightScale(12),
+      paddingBottom: moderateHeightScale(10),
     },
     listTitle: {
       flex: 1,
-      fontSize: fontSize.size24,
+      fontSize: fontSize.size21,
       fontFamily: fonts.fontExtraBold,
       color: theme.darkGreen,
     },
     openings: {
-      fontSize: fontSize.size14,
+      fontSize: fontSize.size13,
       fontFamily: fonts.fontRegular,
       color: theme.lightGreen,
     },
     listContent: { flexGrow: 1 },
     cardWrap: { paddingHorizontal: GUTTER },
-    separator: { height: moderateHeightScale(14) },
+    separator: { height: moderateHeightScale(12) },
     loader: { paddingVertical: moderateHeightScale(40), alignItems: "center" },
     footer: { paddingVertical: moderateHeightScale(20), alignItems: "center" },
   });
@@ -532,35 +511,16 @@ export default function FindJobsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={styles.container}>
+      {/* Same green header as Marketplace (user 12-09) */}
+      <StackHeader title={t("findJobsTitle")} onBack={goBack} />
       <View style={styles.top}>
-        <View style={styles.titleRow}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={goBack}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={t("goBack")}
-          >
-            <MaterialIcons
-              name="arrow-back"
-              size={moderateWidthScale(26)}
-              color={theme.darkGreen}
-              style={rtlMirror()}
-            />
-          </TouchableOpacity>
-          <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
-            {t("findJobsTitle")}
-          </Text>
-        </View>
-        <Text style={styles.subtitle}>
-          {t("findJobsSubtitle")}
-        </Text>
+        <Text style={styles.subtitle}>{t("findJobsSubtitle")}</Text>
 
         <View style={styles.box}>
           <MaterialCommunityIcons
             name="magnify"
-            size={moderateWidthScale(24)}
+            size={moderateWidthScale(22)}
             color={theme.darkGreen}
           />
           <TextInput
@@ -603,7 +563,7 @@ export default function FindJobsScreen() {
           >
             <MaterialCommunityIcons
               name="map-marker-outline"
-              size={moderateWidthScale(22)}
+              size={moderateWidthScale(20)}
               color={theme.darkGreen}
             />
             {location.resolving ? (
@@ -632,18 +592,13 @@ export default function FindJobsScreen() {
             </Text>
             <MaterialCommunityIcons
               name="chevron-down"
-              size={moderateWidthScale(22)}
+              size={moderateWidthScale(20)}
               color={theme.darkGreen}
             />
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipsWrap}
-          contentContainerStyle={styles.chips}
-        >
+        <View style={styles.chips}>
           {TYPE_CHIPS.map((c) => {
             const selected = chip === c.key;
             return (
@@ -655,13 +610,18 @@ export default function FindJobsScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextOn]}>
+                <Text
+                  style={[styles.chipText, selected && styles.chipTextOn]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
                   {t(c.labelKey)}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
 
         <View style={styles.actionsRow}>
           <TouchableOpacity
@@ -677,7 +637,7 @@ export default function FindJobsScreen() {
           >
             <MaterialCommunityIcons
               name="tune-variant"
-              size={moderateWidthScale(20)}
+              size={moderateWidthScale(18)}
               color={theme.jobGoldText}
             />
             <Text style={styles.filtersText}>{t("findJobsFilters")}</Text>
