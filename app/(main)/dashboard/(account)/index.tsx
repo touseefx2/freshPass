@@ -37,7 +37,6 @@ import {
   setBusinessPlansModalVisible,
 } from "@/src/state/slices/generalSlice";
 import {
-  getAccountRole,
   isBusinessSubscriptionActive,
   isSoloSubscription,
   usesSoloProfileLayout,
@@ -880,7 +879,7 @@ export default function AccountScreen() {
     setDeleteLoading(true);
     let billing: DeleteBillingInfo;
     try {
-      billing = await fetchDeleteBillingInfo(getAccountRole(user) === "business");
+      billing = await fetchDeleteBillingInfo();
     } catch (error) {
       // Never leave the tap dead: show the popup with the generic Apple warning
       Logger.warn("Delete account: billing check threw", error);

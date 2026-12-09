@@ -23,7 +23,7 @@ type SubscriptionListResponse = {
  * Apple plans it can't cancel, so the owner must do it in iPhone Settings.
  */
 export type DeleteBillingInfo = {
-  /** Business plan that still renews; null = none (or not an owner) */
+  /** Business plan that still renews; null = none */
   plan: "apple" | "stripe" | null;
   /** Salon memberships the user holds that are still running */
   hasMemberships: boolean;
@@ -40,17 +40,19 @@ const isStillBilling = (row: BillingRow) =>
   !isStripeCancelled(row.stripeStatus) &&
   !subscriptionHasEnded(row);
 
-export const fetchDeleteBillingInfo = async (
-  isBusinessOwner: boolean,
-): Promise<DeleteBillingInfo> => {
+/**
+ * scope=account: backend ignores the current mode and returns only what this
+ * account pays for (owner in customer mode, plan bought before onboarding,
+ * own memberships — never the salon's members). Empty when there's no plan,
+ * so both calls run for every role.
+ */
+export const fetchDeleteBillingInfo = async (): Promise<DeleteBillingInfo> => {
   const [planResult, membershipResult] = await Promise.allSettled([
-    isBusinessOwner
-      ? ApiService.get<SubscriptionListResponse>(
-          businessEndpoints.subscriptions("active", "business"),
-        )
-      : Promise.resolve(null),
     ApiService.get<SubscriptionListResponse>(
-      `${businessEndpoints.subscriptions("active", "user")}&per_page=50`,
+      `${businessEndpoints.subscriptions("active", "business")}&scope=account`,
+    ),
+    ApiService.get<SubscriptionListResponse>(
+      `${businessEndpoints.subscriptions("active", "user")}&scope=account&per_page=50`,
     ),
   ]);
 
