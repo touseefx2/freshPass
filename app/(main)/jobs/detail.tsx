@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -8,7 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useTheme } from "@/src/hooks/hooks";
@@ -28,7 +34,11 @@ import { InfoNote } from "@/src/components/reelFlow/flowParts";
 import { JobFactChips } from "@/src/components/jobs/jobBadges";
 import { setGuestModeModalVisible } from "@/src/state/slices/generalSlice";
 import { useJobApplyAccess } from "@/src/hooks/useJobApplyAccess";
-import { fetchJobPost } from "@/src/services/jobService";
+import {
+  fetchJobPost,
+  subscribeToJobSavedChanges,
+} from "@/src/services/jobService";
+import { useJobSaveToggle } from "@/src/hooks/useJobSaveToggle";
 import type { JobPost } from "@/src/types/jobs";
 import {
   JOB_EXPERIENCE_LABEL_KEYS,
@@ -240,6 +250,20 @@ export default function JobDetailScreen() {
   const { access, canSwitch, switching, switchToCustomerMode } =
     useJobApplyAccess(post);
 
+  // Bookmark (Find Jobs guide 12-09): same state as the cards
+  const { toggleSave, savingIds } = useJobSaveToggle(
+    useCallback(() => setClosed(true), []),
+  );
+  useEffect(
+    () =>
+      subscribeToJobSavedChanges((postId, isSaved) => {
+        setPost((prev) =>
+          prev && prev.id === postId ? { ...prev, isSaved } : prev,
+        );
+      }),
+    [],
+  );
+
   const load = useCallback(
     async (mode: "initial" | "refresh" | "silent") => {
       if (!jobId) {
@@ -425,9 +449,29 @@ export default function JobDetailScreen() {
       : t("jobLicenseRequired")
     : t("jobNoLicenseNeeded");
 
+  const saved = post.isSaved === true;
+  const saving = !!savingIds[post.id];
+
   return (
     <View style={styles.container}>
-      <StackHeader title={t("jobDetailsTitle")} />
+      <StackHeader
+        title={t("jobDetailsTitle")}
+        rightIcon={
+          saving ? (
+            <ActivityIndicator size="small" color={theme.white} />
+          ) : (
+            <MaterialCommunityIcons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={moderateWidthScale(24)}
+              color={theme.white}
+            />
+          )
+        }
+        onRightPress={saving ? undefined : () => void toggleSave(post)}
+        rightAccessibilityLabel={
+          saved ? t("findJobsUnsaveJob") : t("findJobsSaveJob")
+        }
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

@@ -17,8 +17,13 @@ import {
   moderateHeightScale,
   moderateWidthScale,
 } from "@/src/theme/dimensions";
-import type { JobPost, JobPostStatus } from "@/src/types/jobs";
+import type {
+  JobApplicationStatus,
+  JobPost,
+  JobPostStatus,
+} from "@/src/types/jobs";
 import {
+  JOB_APPLICATION_STATUS_LABEL_KEYS,
   JOB_EMPLOYMENT_LABEL_KEYS,
   JOB_EXPERIENCE_LABEL_KEYS,
   JOB_SCHEDULE_LABEL_KEYS,
@@ -480,6 +485,78 @@ export function JobStatusBadge({
         {t(JOB_STATUS_LABEL_KEYS[status])}
       </Text>
     </View>
+  );
+}
+
+const APPLICATION_STATUS_ICONS: Record<JobApplicationStatus, IconName> = {
+  new: "fiber-new",
+  shortlisted: "star-outline",
+  hired: "verified",
+  not_selected: "do-not-disturb-on",
+};
+
+/**
+ * An application's status (owner sets it, guide 12-09), icon + text.
+ * `onPress` turns it into the owner's picker button (with a chevron).
+ */
+export function JobApplicationStatusBadge({
+  status,
+  onPress,
+  disabled,
+  style,
+}: {
+  status: JobApplicationStatus;
+  onPress?: () => void;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { t } = useTranslation();
+  const { theme, styles } = useJobBadgeStyles();
+  const [wrap, text, color] =
+    status === "hired"
+      ? [styles.statusOpen, styles.statusOpenText, theme.successGreen]
+      : status === "shortlisted"
+        ? [styles.statusWarn, styles.statusWarnText, theme.orangeBrownText]
+        : [styles.statusNeutral, styles.statusNeutralText, theme.darkGreen];
+  const label = t(JOB_APPLICATION_STATUS_LABEL_KEYS[status]);
+  const body = (
+    <>
+      <MaterialIcons
+        name={APPLICATION_STATUS_ICONS[status]}
+        size={moderateWidthScale(14)}
+        color={color}
+      />
+      <Text style={[styles.statusText, text]}>{label}</Text>
+      {onPress ? (
+        <MaterialIcons
+          name="expand-more"
+          size={moderateWidthScale(16)}
+          color={color}
+        />
+      ) : null}
+    </>
+  );
+  if (!onPress) {
+    return <View style={[styles.status, wrap, style]}>{body}</View>;
+  }
+  return (
+    <TouchableOpacity
+      style={[
+        styles.status,
+        wrap,
+        { minHeight: heightScale(32) },
+        disabled && { opacity: 0.5 },
+        style,
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.75}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+      accessibilityRole="button"
+      accessibilityLabel={t("jobAppStatusChange", { status: label })}
+    >
+      {body}
+    </TouchableOpacity>
   );
 }
 

@@ -25,6 +25,35 @@ export interface JobPostBusiness {
   slug: string | null;
   logoUrl: string | null;
   ownerId: number | null;
+  /** Find Jobs guide (12-09): sent wherever `business` is. */
+  city: string | null;
+  state: string | null;
+}
+
+/** Owner sets it on each application (Find Jobs guide 12-09). */
+export type JobApplicationStatus =
+  "new" | "shortlisted" | "hired" | "not_selected";
+
+/** Owner applicant list filter (`?status=`). */
+export type JobApplicationFilter = "all" | JobApplicationStatus;
+
+/** Find Jobs query (`GET /api/job-posts`). Location: both or neither. */
+export interface JobSearchParams {
+  search?: string;
+  latitude?: number;
+  longitude?: number;
+  radius_mi?: number;
+  schedule?: JobSchedule;
+  employment_type?: JobEmploymentType;
+  category_id?: number;
+  experience_level?: JobExperienceLevel;
+  /** Sent as 1 / 0 */
+  license_required?: boolean;
+  pay_period?: JobPayPeriod;
+  /** Needs `pay_period` */
+  min_pay?: number;
+  page?: number;
+  per_page?: number;
 }
 
 export interface JobPost {
@@ -33,7 +62,7 @@ export interface JobPost {
   /** Only on `GET /api/job-posts/{id}` and inside a customer's own applications. */
   business: JobPostBusiness | null;
   title: string;
-  category: { id: number; name: string } | null;
+  category: { id: number; name: string; imageUrl: string | null } | null;
   categoryId: number | null;
   schedule: JobSchedule;
   employmentType: JobEmploymentType | null;
@@ -57,6 +86,10 @@ export interface JobPost {
   removedAt: string | null;
   /** `GET /api/job-posts/{id}` with a signed-in user. */
   hasApplied: boolean;
+  /** Signed-in user on customer endpoints; null for guests / owner lists. */
+  isSaved: boolean | null;
+  /** Find Jobs only, when a location was sent. Miles, one decimal. */
+  distanceMi: number | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -84,6 +117,11 @@ export interface JobApplication {
   message: string | null;
   resume: JobApplicationResume | null;
   chatMessageId: number | null;
+  status: JobApplicationStatus;
+  /** Server's English text for the status. */
+  statusLabel: string | null;
+  /** Null while still `new` from the start. */
+  statusChangedAt: string | null;
   createdAt: string | null;
 }
 

@@ -20,7 +20,7 @@ import Svg, {
   Rect,
   Stop,
 } from "react-native-svg";
-import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import { useRouter } from "expo-router";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import {
   moderateHeightScale,
@@ -30,8 +30,7 @@ import {
 /**
  * "Your next opportunity starts here" home banner (client sample 12-07):
  * dark green card with soft olive waves, cream title, gold "Find Jobs" pill
- * and a gold briefcase + scissors drawing. The job marketplace isn't built
- * yet, so a tap only shows a "coming soon" top banner.
+ * and a gold briefcase + scissors drawing. A tap opens Find Jobs (12-09).
  */
 
 // Fixed brand card colors from the client sample (same in every theme)
@@ -161,19 +160,14 @@ type Props = {
 
 export default function FindJobsBanner({ style }: Props) {
   const { t } = useTranslation();
-  const { showBanner } = useNotificationContext();
+  const router = useRouter();
   const rtl = I18nManager.isRTL;
 
   const title = t("findJobsBannerTitle");
   const subtitle = t("findJobsBannerSubtitle");
 
   const onPress = () => {
-    showBanner(
-      t("findJobsComingSoonTitle"),
-      t("findJobsComingSoonMessage"),
-      "info",
-      3000,
-    );
+    router.push("/(main)/jobs" as any);
   };
 
   return (

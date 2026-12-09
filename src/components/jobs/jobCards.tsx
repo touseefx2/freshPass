@@ -27,7 +27,7 @@ import {
   formatJobFacts,
   formatJobPay,
 } from "@/src/utils/jobHelpers";
-import { JobStatusBadge } from "./jobBadges";
+import { JobApplicationStatusBadge, JobStatusBadge } from "./jobBadges";
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
@@ -44,6 +44,7 @@ const createStyles = (theme: Theme) =>
       shadowRadius: moderateWidthScale(10),
       elevation: 2,
     },
+    appStatus: { marginTop: moderateHeightScale(6) },
     // ── Customer row (profile Jobs section)
     row: {
       flexDirection: "row",
@@ -458,6 +459,11 @@ export function ApplicationCard({
         <Text style={styles.rowMeta}>
           {t("jobAppliedOn", { date: formatJobDate(application.createdAt) })}
         </Text>
+        {/* Owner's decision; the post badge on the right is the job itself */}
+        <JobApplicationStatusBadge
+          status={application.status}
+          style={styles.appStatus}
+        />
       </View>
       {post ? <JobStatusBadge status={post.status} /> : null}
     </View>
@@ -565,9 +571,14 @@ const openUrl = (url: string) => {
 export function ApplicantCard({
   application,
   onMessage,
+  onChangeStatus,
+  statusSaving = false,
 }: {
   application: JobApplication;
   onMessage: (() => void) | null;
+  /** Opens the owner's status picker (guide 12-09). */
+  onChangeStatus?: () => void;
+  statusSaving?: boolean;
 }) {
   const { t } = useTranslation();
   const { theme, styles } = useJobCardStyles();
@@ -593,6 +604,12 @@ export function ApplicantCard({
               when: formatJobAgo(application.createdAt, t),
             })}
           </Text>
+          <JobApplicationStatusBadge
+            status={application.status}
+            onPress={onChangeStatus}
+            disabled={statusSaving}
+            style={styles.appStatus}
+          />
         </View>
         {onMessage ? (
           <TouchableOpacity

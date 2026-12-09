@@ -4,11 +4,14 @@ import { jobEndpoints } from "./endpoints";
 import { markGoldDone } from "@/src/utils/goldFrames";
 import type {
   JobApplication,
+  JobApplicationFilter,
+  JobApplicationStatus,
   JobApplyForm,
   JobListMeta,
   JobPost,
   JobPostFilter,
   JobPostPayload,
+  JobSearchParams,
 } from "@/src/types/jobs";
 import {
   normalizeJobApplication,
@@ -63,7 +66,80 @@ function publishJobPostChange(change: JobPostChange): void {
   jobPostListeners.forEach((listener) => listener(change));
 }
 
+// ── Saved (bookmark) changes → open screens ─────────────────────────
+// Find Jobs, Saved Jobs and the job detail all show the bookmark; a tap on
+// one updates the others in place.
+
+type JobSavedListener = (postId: number, isSaved: boolean) => void;
+
+const jobSavedListeners = new Set<JobSavedListener>();
+
+export function subscribeToJobSavedChanges(
+  listener: JobSavedListener,
+): () => void {
+  jobSavedListeners.add(listener);
+  return () => {
+    jobSavedListeners.delete(listener);
+  };
+}
+
+function publishJobSaved(postId: number, isSaved: boolean): void {
+  jobSavedListeners.forEach((listener) => listener(postId, isSaved));
+}
+
 // ── Customer (user or public token) ─────────────────────────────────
+
+/**
+ * GET /api/job-posts — Find Jobs: open posts from every business. With a
+ * location: within `radius_mi`, nearest first, each with `distance_mi`.
+ */
+export async function fetchJobPosts(
+  params: JobSearchParams,
+): Promise<{ posts: JobPost[]; meta: JobListMeta | null }> {
+  const response = await ApiService.get<ApiEnvelope<Page>>(
+    jobEndpoints.list({ ...params }),
+  );
+  const { rows, meta } = readPage(
+    unwrap(response, i18n.t("jobSvcLoadJobsFailed")),
+  );
+  return { posts: rows.map(normalizeJobPost), meta };
+}
+
+/** GET /api/job-posts/saved — closed / expired posts stay with is_open false. */
+export async function fetchSavedJobPosts(
+  params: { page?: number; per_page?: number } = {},
+): Promise<{ posts: JobPost[]; meta: JobListMeta | null }> {
+  const response = await ApiService.get<ApiEnvelope<Page>>(
+    jobEndpoints.saved(params),
+  );
+  const { rows, meta } = readPage(
+    unwrap(response, i18n.t("findJobsSavedLoadFailed")),
+  );
+  return { posts: rows.map(normalizeJobPost), meta };
+}
+
+/** POST /api/job-posts/{id}/save — 404 when the post is no longer open. */
+export async function saveJobPost(id: number): Promise<void> {
+  const response = await ApiService.post<ApiEnvelope<unknown>>(
+    jobEndpoints.save(id),
+    {},
+  );
+  if (response && response.success === false) {
+    throw new Error(response.message || i18n.t("findJobsSaveFailed"));
+  }
+  publishJobSaved(id, true);
+}
+
+/** DELETE /api/job-posts/{id}/save — always 200, closed posts too. */
+export async function unsaveJobPost(id: number): Promise<void> {
+  const response = await ApiService.delete<ApiEnvelope<unknown>>(
+    jobEndpoints.save(id),
+  );
+  if (response && response.success === false) {
+    throw new Error(response.message || i18n.t("findJobsSaveFailed"));
+  }
+  publishJobSaved(id, false);
+}
 
 /** GET /api/businesses/{id}/job-posts — open posts only, newest first. */
 export async function fetchBusinessJobPosts(
@@ -190,15 +266,42 @@ export async function fetchMyJobPost(id: string | number): Promise<JobPost> {
 /** GET /api/job-posts/mine/{id}/applications — rows have `applicant`. */
 export async function fetchJobPostApplications(
   id: string | number,
-  params: { page?: number; per_page?: number } = {},
+  params: {
+    status?: JobApplicationFilter;
+    page?: number;
+    per_page?: number;
+  } = {},
 ): Promise<{ applications: JobApplication[]; meta: JobListMeta | null }> {
   const response = await ApiService.get<ApiEnvelope<Page>>(
-    jobEndpoints.applications(id, params),
+    jobEndpoints.applications(id, {
+      status:
+        params.status && params.status !== "all" ? params.status : undefined,
+      page: params.page,
+      per_page: params.per_page,
+    }),
   );
   const { rows, meta } = readPage(
     unwrap(response, i18n.t("jobSvcLoadApplicantsFailed")),
   );
   return { applications: rows.map(normalizeJobApplication), meta };
+}
+
+/**
+ * PATCH /api/job-posts/mine/{post}/applications/{application} — Shortlisted,
+ * Hired and Not selected notify the applicant; back to New sends nothing.
+ */
+export async function updateJobApplicationStatus(
+  postId: string | number,
+  applicationId: number,
+  status: JobApplicationStatus,
+): Promise<JobApplication> {
+  const response = await ApiService.patch<ApiEnvelope<unknown>>(
+    jobEndpoints.applicationStatus(postId, applicationId),
+    { status },
+  );
+  return normalizeJobApplication(
+    unwrap(response, i18n.t("jobAppStatusSaveFailed")),
+  );
 }
 
 /** POST /api/job-posts — live straight away; the business becomes `is_hiring`. */

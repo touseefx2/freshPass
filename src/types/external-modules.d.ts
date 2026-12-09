@@ -109,6 +109,10 @@ declare module "expo-location" {
   ): Promise<LocationObject | null>;
   export function hasServicesEnabledAsync(): Promise<boolean>;
   export function enableNetworkProviderAsync(): Promise<void>;
+  /** Address text → coordinates, on the phone (Find Jobs typed city). */
+  export function geocodeAsync(
+    address: string
+  ): Promise<(LocationObjectCoords & { accuracy?: number | null })[]>;
   export function reverseGeocodeAsync(
     location: LocationObjectCoords,
     options?: { useGoogleMaps?: boolean; timeout?: number }

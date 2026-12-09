@@ -1375,7 +1375,32 @@ const jobPageQuery = (params?: {
   return query ? `?${query}` : "";
 };
 
+/** Find Jobs query: only the values that are set; booleans as 1 / 0. */
+const jobSearchQuery = (params: Record<string, unknown>) => {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value == null || value === "") return;
+    q.append(
+      key,
+      typeof value === "boolean" ? (value ? "1" : "0") : String(value),
+    );
+  });
+  const query = q.toString();
+  return query ? `?${query}` : "";
+};
+
 export const jobEndpoints = {
+  /** Find Jobs: open posts from every business (guest token works). */
+  list: (params: Record<string, unknown>) =>
+    `/api/job-posts${jobSearchQuery(params)}`,
+  /** Signed-in user's saved posts, most recently saved first. */
+  saved: (params?: { page?: number; per_page?: number }) =>
+    `/api/job-posts/saved${jobPageQuery(params)}`,
+  /** POST = save, DELETE = unsave. */
+  save: (id: string | number) => `/api/job-posts/${id}/save`,
+  /** PATCH { status } — owner, business mode. */
+  applicationStatus: (postId: string | number, applicationId: string | number) =>
+    `/api/job-posts/mine/${postId}/applications/${applicationId}`,
   /** Open posts of one business, newest first. */
   businessPosts: (
     businessId: string | number,
@@ -1391,7 +1416,7 @@ export const jobEndpoints = {
   mineById: (id: string | number) => `/api/job-posts/mine/${id}`,
   applications: (
     id: string | number,
-    params?: { page?: number; per_page?: number },
+    params?: { status?: string; page?: number; per_page?: number },
   ) => `/api/job-posts/mine/${id}/applications${jobPageQuery(params)}`,
   create: `/api/job-posts`,
   update: (id: string | number) => `/api/job-posts/${id}`,

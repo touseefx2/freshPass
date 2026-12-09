@@ -2,6 +2,8 @@ import dayjs from "dayjs";
 import type { TFunction } from "i18next";
 import type {
   JobApplication,
+  JobApplicationFilter,
+  JobApplicationStatus,
   JobEmploymentType,
   JobExperienceLevel,
   JobListMeta,
@@ -77,6 +79,27 @@ export const JOB_POST_FILTERS: readonly JobPostFilter[] = [
   "removed",
 ];
 
+export const JOB_APPLICATION_STATUSES: readonly JobApplicationStatus[] = [
+  "new",
+  "shortlisted",
+  "hired",
+  "not_selected",
+];
+export const JOB_APPLICATION_FILTERS: readonly JobApplicationFilter[] = [
+  "all",
+  ...JOB_APPLICATION_STATUSES,
+];
+
+export const JOB_APPLICATION_STATUS_LABEL_KEYS: Record<
+  JobApplicationStatus,
+  string
+> = {
+  new: "jobAppStatusNew",
+  shortlisted: "jobAppStatusShortlisted",
+  hired: "jobAppStatusHired",
+  not_selected: "jobAppStatusNotSelected",
+};
+
 export const JOB_SCHEDULE_LABEL_KEYS: Record<JobSchedule, string> = {
   full_time: "jobScheduleFullTime",
   part_time: "jobSchedulePartTime",
@@ -128,6 +151,8 @@ function normalizeBusiness(value: unknown): JobPostBusiness | null {
     logoUrl:
       resolveApiImageUrl(toText(raw.logo_url)) ?? getDefaultBusinessLogo(),
     ownerId: toNumber(raw.owner_id),
+    city: toText(raw.city),
+    state: toText(raw.state),
   };
 }
 
@@ -144,7 +169,11 @@ export function normalizeJobPost(value: unknown): JobPost {
     title: toText(raw.title) ?? "",
     category:
       category && categoryId != null
-        ? { id: categoryId, name: toText(category.name) ?? "" }
+        ? {
+            id: categoryId,
+            name: toText(category.name) ?? "",
+            imageUrl: resolveApiImageUrl(toText(category.image_url)),
+          }
         : null,
     categoryId: toNumber(raw.category_id) ?? categoryId,
     schedule: pick(raw.schedule, JOB_SCHEDULES, "full_time"),
@@ -175,6 +204,8 @@ export function normalizeJobPost(value: unknown): JobPost {
     removedReason: toText(raw.removed_reason),
     removedAt: toText(raw.removed_at),
     hasApplied: toBool(raw.has_applied),
+    isSaved: raw.is_saved == null ? null : toBool(raw.is_saved),
+    distanceMi: toNumber(raw.distance_mi),
     createdAt: toText(raw.created_at),
     updatedAt: toText(raw.updated_at),
   };
@@ -214,6 +245,9 @@ export function normalizeJobApplication(value: unknown): JobApplication {
         }
       : null,
     chatMessageId: toNumber(raw.chat_message_id),
+    status: pick(raw.status, JOB_APPLICATION_STATUSES, "new"),
+    statusLabel: toText(raw.status_label),
+    statusChangedAt: toText(raw.status_changed_at),
     createdAt: toText(raw.created_at),
   };
 }
@@ -294,6 +328,33 @@ export function formatJobAgo(
   if (days === 1) return t("jobYesterday");
   if (days < 7) return t("jobDaysAgo", { count: days });
   return date.format("MMM D, YYYY");
+}
+
+/** Find Jobs card badge: Contract for contractors, else Full-time / Part-time. */
+export function getJobTypeLabel(post: JobPost, t: TFunction): string {
+  if (post.employmentType === "contractor") return t("findJobsChipContract");
+  return t(JOB_SCHEDULE_LABEL_KEYS[post.schedule]);
+}
+
+/** Card line: note, else the pay range, else "Compensation listed in details". */
+export function formatJobCompensation(post: JobPost, t: TFunction): string {
+  return (
+    post.compensationNote ??
+    formatJobPay(post, t) ??
+    t("findJobsCompensationInDetails")
+  );
+}
+
+/** "Tampa, FL • 2.4 mi" (distance left out when missing). */
+export function formatJobPlace(post: JobPost, t: TFunction): string {
+  const place = [post.business?.city, post.business?.state]
+    .filter(Boolean)
+    .join(", ");
+  const distance =
+    post.distanceMi != null
+      ? t("findJobsDistanceMi", { miles: post.distanceMi.toFixed(1) })
+      : null;
+  return [place || null, distance].filter(Boolean).join(" • ");
 }
 
 /** `expires_at` is a calendar date; the post is open through that day. */

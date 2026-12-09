@@ -10,8 +10,10 @@ import {
   Alert,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -23,6 +25,7 @@ import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import {
+  heightScale,
   moderateHeightScale,
   moderateWidthScale,
   widthScale,
@@ -35,6 +38,7 @@ import { InfoNote } from "@/src/components/reelFlow/flowParts";
 import { JobFactChips, JobStatusBadge } from "@/src/components/jobs/jobBadges";
 import { ApplicantCard } from "@/src/components/jobs/jobCards";
 import { ClosingDateSheet } from "@/src/components/jobs/closingDatePicker";
+import { ApplicationStatusSheet } from "@/src/components/jobs/applicationStatusSheet";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import { resetToDashboardHome } from "@/src/utils/navigation";
 import {
@@ -42,10 +46,18 @@ import {
   fetchJobPostApplications,
   fetchMyJobPost,
   subscribeToJobPostChanges,
+  updateJobApplicationStatus,
   updateJobPost,
 } from "@/src/services/jobService";
-import type { JobApplication, JobPost } from "@/src/types/jobs";
+import type {
+  JobApplication,
+  JobApplicationFilter,
+  JobApplicationStatus,
+  JobPost,
+} from "@/src/types/jobs";
 import {
+  JOB_APPLICATION_FILTERS,
+  JOB_APPLICATION_STATUS_LABEL_KEYS,
   JOB_DATE_FORMAT,
   JOB_DEFAULT_DAYS_AHEAD,
   JOB_MAX_DAYS_AHEAD,
@@ -174,6 +186,28 @@ const createStyles = (theme: Theme) =>
       color: theme.darkGreen,
       marginTop: moderateHeightScale(6),
     },
+    // Applicant status filter (guide 12-09)
+    filterRow: { gap: moderateWidthScale(8) },
+    filterChip: {
+      minHeight: heightScale(36),
+      paddingHorizontal: moderateWidthScale(14),
+      borderRadius: moderateWidthScale(999),
+      borderWidth: 1,
+      borderColor: theme.borderNormal,
+      backgroundColor: theme.white,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    filterChipOn: {
+      backgroundColor: theme.darkGreen,
+      borderColor: theme.darkGreen,
+    },
+    filterChipText: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    filterChipTextOn: { color: theme.white },
     footer: {
       marginTop: moderateHeightScale(10),
       gap: moderateHeightScale(10),
@@ -211,6 +245,14 @@ export default function JobPostDetailScreen() {
   const [applicantsPage, setApplicantsPage] = useState(1);
   const [applicantsMore, setApplicantsMore] = useState(false);
   const [applicantsTotal, setApplicantsTotal] = useState<number | null>(null);
+  // Total of every applicant (the "Applicants" stat), whatever the filter
+  const [allApplicantsTotal, setAllApplicantsTotal] = useState<number | null>(
+    null,
+  );
+  const [applicantFilter, setApplicantFilter] =
+    useState<JobApplicationFilter>("all");
+  const [statusTarget, setStatusTarget] = useState<JobApplication | null>(null);
+  const [statusSavingId, setStatusSavingId] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [busy, setBusy] = useState<"close" | "reopen" | "delete" | null>(null);
@@ -259,6 +301,7 @@ export default function JobPostDetailScreen() {
     setApplicantsLoading(true);
     try {
       const { applications, meta } = await fetchJobPostApplications(postId, {
+        status: applicantFilter,
         page: 1,
         per_page: PAGE_SIZE,
       });
@@ -266,15 +309,16 @@ export default function JobPostDetailScreen() {
       setApplicants(applications);
       setApplicantsPage(1);
       setApplicantsMore(hasMoreJobPages(meta));
-      setApplicantsTotal(
-        typeof meta?.total === "number" ? meta.total : applications.length,
-      );
+      const total =
+        typeof meta?.total === "number" ? meta.total : applications.length;
+      setApplicantsTotal(total);
+      if (applicantFilter === "all") setAllApplicantsTotal(total);
     } catch {
       // The post itself still shows; pull to refresh retries
     } finally {
       if (request === requestRef.current) setApplicantsLoading(false);
     }
-  }, [postId]);
+  }, [applicantFilter, postId]);
 
   const loadMoreApplicants = useCallback(async () => {
     if (!applicantsMore || applicantsLoading || loadingMore) return;
@@ -283,6 +327,7 @@ export default function JobPostDetailScreen() {
     try {
       const nextPage = applicantsPage + 1;
       const { applications, meta } = await fetchJobPostApplications(postId, {
+        status: applicantFilter,
         page: nextPage,
         per_page: PAGE_SIZE,
       });
@@ -298,12 +343,23 @@ export default function JobPostDetailScreen() {
     } finally {
       setLoadingMore(false);
     }
-  }, [applicantsLoading, applicantsMore, applicantsPage, loadingMore, postId]);
+  }, [
+    applicantFilter,
+    applicantsLoading,
+    applicantsMore,
+    applicantsPage,
+    loadingMore,
+    postId,
+  ]);
 
   useEffect(() => {
     void loadPost("initial");
+  }, [loadPost]);
+
+  // First load, and again whenever the status filter changes
+  useEffect(() => {
     void loadApplicants();
-  }, [loadApplicants, loadPost]);
+  }, [loadApplicants]);
 
   // Saved in the editor → show the new version here too
   useEffect(
@@ -466,6 +522,58 @@ export default function JobPostDetailScreen() {
     [router],
   );
 
+  /** Owner status picker → PATCH; the same status again sends nothing. */
+  const changeApplicationStatus = useCallback(
+    async (application: JobApplication, status: JobApplicationStatus) => {
+      setStatusTarget(null);
+      if (application.status === status || statusSavingId != null) return;
+      setStatusSavingId(application.id);
+      try {
+        const updated = await updateJobApplicationStatus(
+          postId,
+          application.id,
+          status,
+        );
+        // Keep the applicant / answers we already have if the reply is thinner
+        const merged: JobApplication = {
+          ...application,
+          status: updated.status,
+          statusLabel: updated.statusLabel,
+          statusChangedAt: updated.statusChangedAt,
+        };
+        const leavesFilter =
+          applicantFilter !== "all" && merged.status !== applicantFilter;
+        setApplicants((prev) =>
+          leavesFilter
+            ? prev.filter((a) => a.id !== application.id)
+            : prev.map((a) => (a.id === application.id ? merged : a)),
+        );
+        if (leavesFilter) {
+          setApplicantsTotal((n) => (n != null ? Math.max(0, n - 1) : n));
+        }
+        const name = application.applicant?.name || application.fullName;
+        showBannerRef.current(
+          t("jobAppStatusSavedTitle"),
+          merged.status === "new"
+            ? t("jobAppStatusSavedQuiet", {
+                status: t(JOB_APPLICATION_STATUS_LABEL_KEYS[merged.status]),
+              })
+            : t("jobAppStatusSavedTold", { name }),
+          "success",
+        );
+      } catch (err) {
+        showBannerRef.current(
+          t("jobAppStatusSaveFailed"),
+          getJobErrorMessage(err, t("somethingWentWrong")),
+          "error",
+        );
+      } finally {
+        setStatusSavingId(null);
+      }
+    },
+    [applicantFilter, postId, statusSavingId, t],
+  );
+
   // ── States ──────────────────────────────────────────────────────────
 
   if (loading && !post) {
@@ -507,7 +615,11 @@ export default function JobPostDetailScreen() {
   const isRemoved = post.status === "removed";
   const isOpen = post.status === "open";
   const pay = formatJobPay(post, t);
-  const count = applicantsTotal ?? post.applicationsCount ?? applicants.length;
+  const count =
+    allApplicantsTotal ?? post.applicationsCount ?? applicants.length;
+  const listCount = applicantsTotal ?? applicants.length;
+  // Filter shows once there is someone to sort (or a filter is on)
+  const showApplicantFilter = count > 0 || applicantFilter !== "all";
 
   const stat = (icon: IconName, label: string, value: string) => (
     <View style={styles.stat}>
@@ -636,8 +748,42 @@ export default function JobPostDetailScreen() {
       )}
 
       <Text style={styles.sectionTitle} accessibilityRole="header">
-        {t("jobApplicantsCountTitle", { count })}
+        {t("jobApplicantsCountTitle", {
+          count: applicantFilter === "all" ? count : listCount,
+        })}
       </Text>
+      {showApplicantFilter ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
+          {JOB_APPLICATION_FILTERS.map((f) => {
+            const selected = applicantFilter === f;
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[styles.filterChip, selected && styles.filterChipOn]}
+                onPress={() => setApplicantFilter(f)}
+                activeOpacity={0.75}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    selected && styles.filterChipTextOn,
+                  ]}
+                >
+                  {f === "all"
+                    ? t("jobFilterAll")
+                    : t(JOB_APPLICATION_STATUS_LABEL_KEYS[f])}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
     </View>
   );
 
@@ -677,6 +823,8 @@ export default function JobPostDetailScreen() {
           <ApplicantCard
             application={item}
             onMessage={item.applicant ? () => messageApplicant(item) : null}
+            onChangeStatus={() => setStatusTarget(item)}
+            statusSaving={statusSavingId != null}
           />
         )}
         ListHeaderComponent={header}
@@ -686,14 +834,24 @@ export default function JobPostDetailScreen() {
               <ActivityIndicator size="small" color={theme.darkGreen} />
             </View>
           ) : (
-            <EmptyState
-              compact
-              icon="person-search"
-              title={t("jobNoApplicantsTitle")}
-              subtitle={
-                isOpen ? t("jobNoApplicantsOpen") : t("jobNoApplicantsClosed")
-              }
-            />
+            applicantFilter !== "all" ? (
+              <EmptyState
+                compact
+                icon="person-search"
+                title={t("jobAppStatusFilterEmpty", {
+                  status: t(JOB_APPLICATION_STATUS_LABEL_KEYS[applicantFilter]),
+                })}
+              />
+            ) : (
+              <EmptyState
+                compact
+                icon="person-search"
+                title={t("jobNoApplicantsTitle")}
+                subtitle={
+                  isOpen ? t("jobNoApplicantsOpen") : t("jobNoApplicantsClosed")
+                }
+              />
+            )
           )
         }
         ListFooterComponent={footer}
@@ -726,6 +884,18 @@ export default function JobPostDetailScreen() {
           }}
         />
       ) : null}
+
+      <ApplicationStatusSheet
+        visible={statusTarget != null}
+        applicantName={
+          statusTarget?.applicant?.name || statusTarget?.fullName || ""
+        }
+        current={statusTarget?.status ?? null}
+        onSelect={(status) => {
+          if (statusTarget) void changeApplicationStatus(statusTarget, status);
+        }}
+        onClose={() => setStatusTarget(null)}
+      />
 
       <ClosingDateSheet
         visible={dateSheet != null}
