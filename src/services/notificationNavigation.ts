@@ -21,7 +21,8 @@ import {
   syncModeFromServer,
   type SwitchActiveModeError,
 } from "@/src/state/thunks/userModeThunks";
-import { resetToDashboardHome } from "@/src/utils/navigation";
+import { resetToDashboardHome, resetToRoute } from "@/src/utils/navigation";
+import { requestOpenCheckedInList } from "@/src/services/checkInService";
 import { fetchUserStatus } from "@/src/state/thunks/businessThunks";
 import { fetchProductById } from "@/src/services/productService";
 import { addProduct, updateProduct } from "@/src/state/slices/inventorySlice";
@@ -55,6 +56,7 @@ export type NotificationSubType =
   | "appointment_reminder"
   | "appointment_completed"
   | "appointment_outcome_needed"
+  | "walk_in_waiting"
   | "appointment_outcome_summary"
   | "appointment_no_show"
   | "appointment_outcome_corrected"
@@ -996,6 +998,19 @@ export function navigateFromNotificationData(
   }
 
   if (type === "appointment") {
+    // A walk-in waits for this pro → Calendar, Checked-in list on Specific
+    // Pro, refreshed (check-in guide §11).
+    if (
+      subType === "walk_in_waiting" ||
+      data.action === "open_checked_in_list"
+    ) {
+      requestOpenCheckedInList();
+      resetToRoute("/(main)/dashboard/(calendar)" as any);
+      Logger.log("------>navigateFromNotificationData -> checked-in list", {
+        appointmentId: data.model_id,
+      });
+      return;
+    }
     const modelId = pickNumber(data, "model_id", "appointment_id") ?? undefined;
     if (modelId != null) {
       // One completion alert → View & Pay (pay, tip, review in one place).

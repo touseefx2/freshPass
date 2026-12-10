@@ -78,7 +78,9 @@ type MenuItem = {
 const MENU_ITEMS: MenuItem[] = [
   {
     id: "newAppointment",
-    labelKey: "newAppointment",
+    // Client 12-10: "Appointment" opens Walk-In / Booked (check-in);
+    // future appointments are made from the Calendar.
+    labelKey: "appointment",
     icon: "calendar-plus",
     iconSet: "community",
   },
@@ -198,8 +200,15 @@ const createStyles = (theme: Theme) =>
     },
   });
 
-/** Staff: only what their Profile already offers */
+/** Staff: Appointment (check-in) plus what their Profile already offers */
 const STAFF_MENU_ITEMS: MenuItem[] = [
+  {
+    // Same Appointment row as the owner (check in walk-ins / bookings)
+    id: "newAppointment",
+    labelKey: "appointment",
+    icon: "calendar-plus",
+    iconSet: "community",
+  },
   {
     id: "availability",
     labelKey: "setAvailability",
@@ -492,7 +501,7 @@ export default function BusinessCreateMediaMenu({
           return;
         case "newAppointment":
           closeAll();
-          router.push("/(main)/dashboard/(calendar)");
+          router.push("/(main)/checkIn" as any);
           return;
         case "addEmployee":
           handleAddEmployee();

@@ -72,6 +72,11 @@ import {
   staffEndpoints,
 } from "@/src/services/endpoints";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import CheckInCalendarBar from "@/src/components/checkIn/CheckInCalendarBar";
+import {
+  hasOpenCheckedInRequest,
+  subscribeOpenCheckedInRequest,
+} from "@/src/services/checkInService";
 import { useDealsPlanGate } from "@/src/hooks/useDealsPlanGate";
 import {
   fetchOwnerBusinessHours,
@@ -250,6 +255,7 @@ const HIDDEN_CALENDAR_STATUSES = new Set([
   "expired",
   "pending",
 ]);
+const TIME_BLOCKING_STATUSES = new Set(["scheduled", "checked_in", "in_service"]);
 const DEFAULT_OVERLAY_ANCHOR = {
   top: moderateHeightScale(42),
   left: moderateWidthScale(12),
@@ -2012,7 +2018,11 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
             ? t("statusAwaitingOutcome")
             : appointment.status === "no_show"
               ? t("statusNoShow")
-              : appointment.status;
+              : appointment.status === "checked_in"
+                ? t("ciCheckedIn")
+                : appointment.status === "in_service"
+                  ? t("ciInService")
+                  : appointment.status;
 
       // Format client name (truncate if needed)
       const clientName =
@@ -2047,12 +2057,12 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
     return map;
   }, [appointments]);
 
-  // Break / closed-day checks only count visits still to come (`scheduled`),
-  // the same set the calendar loaded before it showed the whole day.
+  // Break / closed-day checks count visits still to come or under way:
+  // scheduled, checked in and in service (check-in guide §14).
   const bookedByDate = useMemo(() => {
     const map: Record<string, CalendarAppointment[]> = {};
     appointments.forEach((appointment) => {
-      if (appointment.originalAppointment.status !== "scheduled") return;
+      if (!TIME_BLOCKING_STATUSES.has(appointment.originalAppointment.status)) return;
       if (!map[appointment.date]) map[appointment.date] = [];
       map[appointment.date].push(appointment);
     });
@@ -2257,6 +2267,20 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
     setSelectedDate(date);
     setWeek(getWeekDays(date));
   };
+
+  // walk_in_waiting push: show today's day view, where the Checked-in list
+  // lives; the list opens itself on Specific Pro.
+  useEffect(() => {
+    if (fullscreen || !canManageLeaves) return;
+    const show = () => {
+      if (!hasOpenCheckedInRequest()) return;
+      setViewMode("day");
+      goToDate(salonNow(null, salonTz).today);
+    };
+    show();
+    return subscribeOpenCheckedInRequest(show);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreen, canManageLeaves, salonTz]);
 
   // Zone just arrived: if the salon's date differs from the phone's, the
   // calendar opened on the wrong "today".
@@ -2722,10 +2746,11 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
       Math.floor(rawMinutes / SLOT_INTERVAL_MINUTES) * SLOT_INTERVAL_MINUTES,
     );
 
-    // Owners can also book a customer in here (staff only take time off).
-    // A slot that already started gets the "time has passed" box, for both.
+    // Owner and staff can book a customer in here or take time off (staff
+    // book for themselves, client 12-10). A slot that already started gets
+    // the "time has passed" box, for both.
     const slotPassed = day.isSame(today, "day") && snapped <= nowMinutes;
-    if (isOwner || slotPassed) {
+    if (isOwner || userRole === "staff" || slotPassed) {
       setAnchorFromEvent(event);
       if (!day.isSame(selectedDate, "day")) {
         setSelectedDate(day);
@@ -3688,6 +3713,23 @@ export default function CalendarScreen({ fullscreen = false }: CalendarScreenPro
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Walk-in checked-in list (today only) */}
+        {viewMode === "day" &&
+        !fullscreen &&
+        canManageLeaves &&
+        selectedDate.isSame(today, "day") ? (
+          <CheckInCalendarBar
+            isOwner={isOwner}
+            onVisitTaken={() =>
+              fetchAppointments(
+                fetchFrom,
+                fetchTo,
+                userRole === "business" ? staffFilterId : "all",
+              )
+            }
+          />
+        ) : null}
 
         {/* Agenda */}
         <View style={styles.agendaContainer}>

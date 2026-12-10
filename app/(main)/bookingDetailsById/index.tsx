@@ -33,6 +33,8 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { moderateHeightScale, moderateWidthScale, iconScale } from "@/src/theme/dimensions";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import Button from "@/src/components/button";
+import { formatClock } from "@/src/components/checkIn/checkInParts";
+import { checkInBooking } from "@/src/services/checkInService";
 import CancelBookingBottomSheet from "@/src/components/CancelBookingBottomSheet";
 import OutcomeConfirmSheet from "@/src/components/OutcomeConfirmSheet";
 import RestoreVisitSheet from "@/src/components/RestoreVisitSheet";
@@ -261,7 +263,13 @@ type BookingStatus =
   | "cancelled"
   | "expired"
   | "awaiting_outcome"
-  | "no_show";
+  | "no_show"
+  /** Client 12-10 check-in: booked customer arrived / walk-in taken */
+  | "checked_in"
+  | "in_service"
+  /** Walk-in on the Checked-in list / walk-in who left before being taken */
+  | "waiting"
+  | "customer_left";
 
 interface BookingItem {
   businessIsDeleted?: boolean;
@@ -370,6 +378,14 @@ interface BookingItem {
   canMarkOutcome?: boolean;
   canCorrectOutcome?: boolean;
   canRestoreVisit?: boolean;
+  /** Check-in (client 12-10): server flag, arrival / take times, walk-in */
+  canCheckIn?: boolean;
+  checkedInAt?: string | null;
+  takenAt?: string | null;
+  completedAt?: string | null;
+  leftAt?: string | null;
+  isWalkIn?: boolean;
+  canMarkNoShow?: boolean;
   outcomeSummary?: OutcomeSummary | null;
   /** "I paid at the salon" claim and how the business answered it */
   inPersonPayment?: InPersonPayment | null;
@@ -514,6 +530,13 @@ interface ApiBookingResponse {
   canMarkOutcome?: boolean;
   canCorrectOutcome?: boolean;
   canRestoreVisit?: boolean;
+  canCheckIn?: boolean;
+  checkedInAt?: string | null;
+  takenAt?: string | null;
+  completedAt?: string | null;
+  leftAt?: string | null;
+  isWalkIn?: boolean;
+  canMarkNoShow?: boolean;
   outcomeSummary?: OutcomeSummary | null;
   inPersonPayment?: InPersonPayment | null;
   /** Checkout receipt (null before completion): paid / covered / unpaid + method */
@@ -726,6 +749,14 @@ export default function BookingDetailsById() {
         return "awaiting_outcome";
       case "no_show":
         return "no_show";
+      case "checked_in":
+        return "checked_in";
+      case "in_service":
+        return "in_service";
+      case "waiting":
+        return "waiting";
+      case "customer_left":
+        return "customer_left";
       default:
         return "active";
     }
@@ -984,6 +1015,13 @@ export default function BookingDetailsById() {
       canMarkOutcome: apiData.canMarkOutcome ?? false,
       canCorrectOutcome: apiData.canCorrectOutcome ?? false,
       canRestoreVisit: apiData.canRestoreVisit ?? false,
+      canCheckIn: apiData.canCheckIn,
+      checkedInAt: apiData.checkedInAt ?? null,
+      takenAt: apiData.takenAt ?? null,
+      completedAt: apiData.completedAt ?? null,
+      leftAt: apiData.leftAt ?? null,
+      isWalkIn: apiData.isWalkIn === true,
+      canMarkNoShow: apiData.canMarkNoShow,
       outcomeSummary: apiData.outcomeSummary ?? null,
       inPersonPayment: apiData.inPersonPayment ?? null,
       receipt: apiData.receipt ?? null,
@@ -1101,12 +1139,16 @@ export default function BookingDetailsById() {
       case "active":
         return styles.statusActive;
       case "complete":
+      case "checked_in":
+      case "in_service":
         return styles.statusComplete;
       case "awaiting_outcome":
+      case "waiting":
         return styles.statusAwaitingOutcome;
       case "cancelled":
       case "expired":
       case "no_show":
+      case "customer_left":
         return styles.statusCancelled;
       default:
         return styles.statusActive;
@@ -1120,12 +1162,16 @@ export default function BookingDetailsById() {
       case "active":
         return styles.statusTextActive;
       case "complete":
+      case "checked_in":
+      case "in_service":
         return styles.statusTextComplete;
       case "awaiting_outcome":
+      case "waiting":
         return styles.statusTextAwaitingOutcome;
       case "cancelled":
       case "expired":
       case "no_show":
+      case "customer_left":
         return styles.statusTextCancelled;
       default:
         return styles.statusTextActive;
@@ -1144,6 +1190,14 @@ export default function BookingDetailsById() {
         return t("statusAwaitingOutcome");
       case "no_show":
         return t("statusNoShow");
+      case "checked_in":
+        return t("ciCheckedIn");
+      case "in_service":
+        return t("ciInService");
+      case "waiting":
+        return t("ciWaiting");
+      case "customer_left":
+        return t("ciCustomerLeftStatus");
       case "cancelled":
         if (userRole === "staff" || userRole === "business") {
           return t("apptDetNameCanceled", { name: customerName || t("customer") });
@@ -1159,7 +1213,8 @@ export default function BookingDetailsById() {
   const isCancelled =
     booking?.status === "cancelled" ||
     booking?.status === "expired" ||
-    booking?.status === "no_show";
+    booking?.status === "no_show" ||
+    booking?.status === "customer_left";
   const isComplete = booking?.status === "complete";
   const isAwaitingOutcome = booking?.status === "awaiting_outcome";
   // Completed visits: payment, tip and review all live in View & Pay.
@@ -1444,7 +1499,10 @@ export default function BookingDetailsById() {
           : t("paidLabel")
     : inPersonStatus === "claimed"
       ? t("avBadgeAwaiting")
-      : booking?.status === "complete" && booking.owesPayment
+      : // Walk-ins have no card on file: "Unpaid" until paid (client rule
+        // 12-10); "Pay later" stays for bookings with a saved card.
+        (booking?.status === "complete" && booking.owesPayment) ||
+          booking?.isWalkIn
         ? t("ckBadgeUnpaid")
         : t("payLaterLabel");
 
@@ -1575,10 +1633,10 @@ export default function BookingDetailsById() {
 
   // Cancel: customer, owner, and assigned staff (MD §6.3). Hidden after
   // appointment start, and after outcome / cancel / complete.
+  // Server cancels only scheduled / pending: never checked in, in service,
+  // waiting or left (check-in guide §12).
   const canShowBottomCancel =
-    !isCancelled &&
-    !isComplete &&
-    !isAwaitingOutcome &&
+    (booking?.status === "ongoing" || booking?.status === "active") &&
     isBeforeAppointmentStart;
   // Reschedule: customer (hidden within 30 minutes of start) and business
   // owner (until start). Staff still cancel + rebook.
@@ -1590,6 +1648,17 @@ export default function BookingDetailsById() {
     !isComplete &&
     !isAwaitingOutcome &&
     booking?.status === "ongoing";
+  // Check In Client (client 12-10): today's booking that hasn't started its
+  // visit yet. The server's canCheckIn decides once it sends it.
+  const isTodayBooking = !!apptSlot && apptSlot.day === salonWall.day;
+  const canShowCheckIn =
+    booking?.canCheckIn ??
+    ((userRole === "business" || userRole === "staff") &&
+      booking?.status === "ongoing" &&
+      isTodayBooking);
+  // Checked in / in service: the client is here, never a no-show.
+  const isCheckedIn =
+    booking?.status === "checked_in" || booking?.status === "in_service";
   // Mark Completed / Mark No-Show only when backend allows (canMarkOutcome).
   const canShowOutcomeActions = !!booking?.canMarkOutcome;
   const canShowCorrectOutcome = !!booking?.canCorrectOutcome;
@@ -1597,7 +1666,10 @@ export default function BookingDetailsById() {
   const canShowBottomButtonRow =
     canShowBottomReschedule || canShowBottomCancel;
   const canShowBottomBar =
-    canShowOutcomeActions || canShowCorrectOutcome || canShowRestoreVisit;
+    canShowCheckIn ||
+    canShowOutcomeActions ||
+    canShowCorrectOutcome ||
+    canShowRestoreVisit;
 
   // No Stripe Connect yet: the salon takes payment and tips in person
   const canPayInApp = booking?.businessPaymentsEnabled !== false;
@@ -1622,7 +1694,32 @@ export default function BookingDetailsById() {
         return isCustomerView
           ? t("bookingStatusSubAwaitingCustomer")
           : t("bookingStatusSubAwaitingBusiness");
+      case "checked_in": {
+        const at = formatClock(booking?.checkedInAt, booking?.businessTimezone);
+        return at ? t("ciCheckedInAt", { time: at }) : null;
+      }
+      case "waiting": {
+        const at = formatClock(booking?.checkedInAt, booking?.businessTimezone);
+        return at ? t("ciCheckedInAt", { time: at }) : null;
+      }
+      case "customer_left": {
+        const at = formatClock(booking?.leftAt, booking?.businessTimezone);
+        return at ? t("ciLeftAt", { time: at }) : null;
+      }
+      case "in_service": {
+        const at = formatClock(booking?.takenAt, booking?.businessTimezone);
+        if (booking?.isWalkIn) {
+          return at ? t("ciWalkInTakenAt", { time: at }) : t("ciWalkIn");
+        }
+        return at ? t("ciTakenAt", { time: at }) : null;
+      }
       case "complete":
+        if (booking?.isWalkIn) {
+          const at = formatClock(booking?.completedAt, booking?.businessTimezone);
+          return at
+            ? t("ciWalkInCompletedAt", { time: at })
+            : t("bookingStatusSubComplete");
+        }
         return t("bookingStatusSubComplete");
       case "no_show":
         return t("bookingStatusSubNoShow");
@@ -1929,6 +2026,34 @@ export default function BookingDetailsById() {
   const handleCloseCancelModal = () => {
     setCancelModalVisible(false);
     setCancelFeeNotice(null);
+  };
+
+  // Booked → Checked In: same appointment, time and pro (client 12-10).
+  const checkingInRef = useRef(false);
+  const handleCheckIn = async () => {
+    if (!bookingId || checkingInRef.current) return;
+    checkingInRef.current = true;
+    dispatch(setActionLoader(true));
+    try {
+      await checkInBooking(bookingId);
+      showBanner(
+        t("ciCheckedIn"),
+        t("ciCheckedInDone", { name: booking?.user || t("customer") }),
+        "success",
+        2500,
+      );
+      await fetchBookingDetails();
+    } catch (error) {
+      showBanner(
+        t("apiFailed"),
+        (error as Error)?.message || t("ciCheckInError"),
+        "error",
+        3000,
+      );
+    } finally {
+      checkingInRef.current = false;
+      dispatch(setActionLoader(false));
+    }
   };
 
   // Update status (Completed / No-show) and the salon payment are step
@@ -3644,6 +3769,13 @@ export default function BookingDetailsById() {
               { paddingBottom: Math.max(insets.bottom, moderateHeightScale(14)) },
             ]}
           >
+            {canShowCheckIn && !canShowOutcomeActions ? (
+              <Button
+                title={t("ciCheckInClient")}
+                onPress={handleCheckIn}
+                containerStyle={styles.completeButton}
+              />
+            ) : null}
             {canShowOutcomeActions ? (
               <View style={styles.outcomeActionsRow}>
                 <TouchableOpacity
@@ -3655,15 +3787,17 @@ export default function BookingDetailsById() {
                     {t("ckCompleteCheckout")}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.outcomeActionButton, styles.outcomeNoShowButton]}
-                  activeOpacity={0.7}
-                  onPress={() => openOutcomeFlow("no_show")}
-                >
-                  <Text style={styles.outcomeNoShowButtonText}>
-                    {t("markNoShow")}
-                  </Text>
-                </TouchableOpacity>
+                {!(booking?.canMarkNoShow ?? !isCheckedIn) ? null : (
+                  <TouchableOpacity
+                    style={[styles.outcomeActionButton, styles.outcomeNoShowButton]}
+                    activeOpacity={0.7}
+                    onPress={() => openOutcomeFlow("no_show")}
+                  >
+                    <Text style={styles.outcomeNoShowButtonText}>
+                      {t("markNoShow")}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : null}
             {canShowCorrectOutcome ? (

@@ -41,7 +41,10 @@ type BookingStatus =
   | "without_scheduled"
   | "pending"
   | "awaiting_outcome"
-  | "no_show";
+  | "no_show"
+  /** Check-in: booked customer arrived / walk-in being served */
+  | "checked_in"
+  | "in_service";
 
 interface BookingItem {
   id: string;
@@ -376,6 +379,9 @@ export default function BookingScreen() {
         return styles.statusPending;
       case "awaiting_outcome":
         return styles.statusAwaitingOutcome;
+      case "checked_in":
+      case "in_service":
+        return styles.statusComplete;
       case "no_show":
         return styles.statusNoShow;
       default:
@@ -401,6 +407,9 @@ export default function BookingScreen() {
         return styles.statusTextPending;
       case "awaiting_outcome":
         return styles.statusTextAwaitingOutcome;
+      case "checked_in":
+      case "in_service":
+        return styles.statusTextComplete;
       case "no_show":
         return styles.statusTextNoShow;
       default:
@@ -428,6 +437,10 @@ export default function BookingScreen() {
         return t("statusAwaitingOutcome");
       case "no_show":
         return t("statusNoShow");
+      case "checked_in":
+        return t("ciCheckedIn");
+      case "in_service":
+        return t("ciInService");
       default:
         return t("active");
     }
@@ -452,6 +465,10 @@ export default function BookingScreen() {
         return "awaiting_outcome";
       case "no_show":
         return "no_show";
+      case "checked_in":
+        return "checked_in";
+      case "in_service":
+        return "in_service";
       default:
         // Return the status as-is if it matches one of our BookingStatus types
         if (

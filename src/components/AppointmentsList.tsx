@@ -80,6 +80,9 @@ export const parseStatusFilter = (
 const normalizeStatus = (status: string): Exclude<StatusFilter, "all"> | null => {
   switch (status) {
     case "scheduled":
+    // Arrived, not checked out yet: still under Upcoming (check-in guide §14)
+    case "checked_in":
+    case "in_service":
       return "upcoming";
     case "awaiting_outcome":
       return "needsAttention";
@@ -447,6 +450,8 @@ export default function AppointmentsList({
   };
 
   const statusLabel = (status: string) => {
+    if (status === "checked_in") return t("ciCheckedIn");
+    if (status === "in_service") return t("ciInService");
     switch (normalizeStatus(status)) {
       case "upcoming":
         return t("apptFilterUpcoming");

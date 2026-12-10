@@ -93,6 +93,8 @@ export function sortAppointmentsByTime<T extends HomeAppointment>(list: T[]): T[
 export const ACTIVE_APPOINTMENT_STATUSES = [
   "pending",
   "scheduled",
+  "checked_in",
+  "in_service",
   "awaiting_outcome",
 ];
 
@@ -134,6 +136,12 @@ export function statusChipMeta(
         bg: theme.apptGoldBg,
         fg: theme.apptGoldAccent,
       };
+    // Client 12-10 check-in: the customer is at the shop.
+    case "checked_in":
+    case "in_service": {
+      const label = status === "checked_in" ? t("ciCheckedIn") : t("ciInService");
+      return { label, a11y: label, bg: theme.tileMint, fg: theme.successGreen };
+    }
     case "completed":
       return {
         label: t("bhStatusCompleted"),

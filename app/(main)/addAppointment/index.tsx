@@ -69,12 +69,15 @@ import {
   type OwnerBookingService,
   type OwnerBookingStaff,
 } from "@/src/services/ownerBookingService";
+import { fetchOwnStaffId } from "@/src/services/checkInService";
+import { resolveStaffBusinessId } from "@/src/services/staffBusinessService";
 
 /**
  * Owner "New appointment", one step at a time:
  * customer (search or new) → services → barber → date & time → review →
  * booked. One-time service, paid at the shop (POST /api/appointments).
  * Opened from a calendar slot with the date, time and barber filled in.
+ * Staff (client 12-10) book only for themselves: no barber step.
  */
 type Step = "customer" | "services" | "barber" | "time" | "review" | "done";
 const STEPS: Step[] = ["customer", "services", "barber", "time", "review"];
@@ -201,7 +204,11 @@ export default function AddAppointmentScreen() {
   const { colors } = useTheme();
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const businessId = useAppSelector((state) => state.user.business_id);
+  const storeBusinessId = useAppSelector((state) => state.user.business_id);
+  const isStaff = useAppSelector((state) => state.user.userRole) === "staff";
+  // Staff may not have the business id in the store; resolved on load.
+  const [businessId, setBusinessId] = useState(storeBusinessId);
+  const steps = isStaff ? STEPS.filter((s) => s !== "barber") : STEPS;
   const params = useLocalSearchParams<{
     /** YYYY-MM-DD from the tapped slot */
     date?: string;
@@ -238,7 +245,7 @@ export default function AddAppointmentScreen() {
     !!prefillCustomer && prefillServiceIds.length > 0 && !!params.staff_id;
 
   const [step, setStep] = useState<Step>(isRebook ? "time" : "customer");
-  const stepIndex = STEPS.indexOf(step);
+  const stepIndex = steps.indexOf(step);
 
   // ── Form data ──────────────────────────────────────────────────────────
   const [staff, setStaff] = useState<OwnerBookingStaff[]>([]);
@@ -319,30 +326,41 @@ export default function AddAppointmentScreen() {
   }, [router]);
 
   const loadFormData = useCallback(async () => {
-    if (!businessId) {
-      setDataError(t("oaNoBusiness"));
-      setDataLoading(false);
-      return;
-    }
     setDataLoading(true);
     setDataError(null);
     try {
-      const [staffList, serviceList, scheduleData] = await Promise.all([
-        fetchOwnerBookingStaff(businessId),
-        fetchOwnerBookingServices(businessId),
+      const bizId = isStaff
+        ? await resolveStaffBusinessId(storeBusinessId)
+        : storeBusinessId;
+      if (!bizId) {
+        setDataError(t("oaNoBusiness"));
+        return;
+      }
+      setBusinessId(bizId);
+      const [staffList, serviceList, scheduleData, ownStaffId] = await Promise.all([
+        fetchOwnerBookingStaff(bizId),
+        fetchOwnerBookingServices(bizId),
         // Only greys closed days / labels the zone; booking works without it.
-        fetchOwnerBookingSchedule(businessId).catch(() => null),
+        fetchOwnerBookingSchedule(bizId).catch(() => null),
+        isStaff ? fetchOwnStaffId() : Promise.resolve(null),
       ]);
+      if (isStaff && ownStaffId == null) {
+        setDataError(t("ciNoStaffProfile"));
+        return;
+      }
       setStaff(staffList);
       setServices(serviceList);
       setSchedule(scheduleData);
-      // Keep the calendar's barber when bookable; one barber needs no choice.
+      // Staff: always themselves. Owner: keep the calendar's barber when
+      // bookable; one barber needs no choice.
       setStaffId((current) =>
-        current != null && staffList.some((s) => s.id === current)
-          ? current
-          : staffList.length === 1
-            ? staffList[0].id
-            : null,
+        isStaff
+          ? ownStaffId
+          : current != null && staffList.some((s) => s.id === current)
+            ? current
+            : staffList.length === 1
+              ? staffList[0].id
+              : null,
       );
       // Book Next Visit: drop services no longer offered; if nothing is left
       // (or the barber is gone) open that step instead of the time.
@@ -356,7 +374,7 @@ export default function AddAppointmentScreen() {
           staffList.some((s) => String(s.id) === params.staff_id) ||
           staffList.length === 1;
         if (!keep.length) setStep("services");
-        else if (!staffOk) setStep("barber");
+        else if (!staffOk && !isStaff) setStep("barber");
       }
     } catch (error) {
       setDataError((error as Error)?.message || t("oaLoadError"));
@@ -365,7 +383,7 @@ export default function AddAppointmentScreen() {
     }
     // The Book Next Visit prefill comes from route params, fixed for the screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId, t]);
+  }, [storeBusinessId, isStaff, t]);
 
   useEffect(() => {
     void loadFormData();
@@ -559,7 +577,7 @@ export default function AddAppointmentScreen() {
         return;
       }
       setServiceError(null);
-      goTo("barber");
+      goTo(isStaff ? "time" : "barber");
     } else if (step === "barber") {
       if (staffId == null) {
         setTimeError(t("oaPickBarber"));
@@ -580,7 +598,7 @@ export default function AddAppointmentScreen() {
 
   const previousStep = (): Step | null => {
     if (step === "done" || stepIndex <= 0) return null;
-    return STEPS[stepIndex - 1];
+    return steps[stepIndex - 1];
   };
 
   usePreventRemove(busy || previousStep() !== null, ({ data: event }) => {
@@ -644,7 +662,9 @@ export default function AddAppointmentScreen() {
         }
         setFreeTimesKey((key) => key + 1);
         setStep(
-          err.has("staff_id") && !err.has("appointment_time") ? "barber" : "time",
+          err.has("staff_id") && !err.has("appointment_time") && !isStaff
+            ? "barber"
+            : "time",
         );
       } else if (err.has("new_customer")) {
         setNewCustomerErrors({
@@ -942,7 +962,8 @@ export default function AddAppointmentScreen() {
             : null
         }
         primary={{
-          label: t("oaNextTime"),
+          // Staff skip the barber step (always themselves)
+          label: isStaff ? t("oaNextDateTime") : t("oaNextTime"),
           onPress: onNext,
           trailingIcon: "chevron-right",
         }}
@@ -1236,7 +1257,7 @@ export default function AddAppointmentScreen() {
         step={
           step === "done"
             ? null
-            : { current: stepIndex + 1, total: STEPS.length }
+            : { current: stepIndex + 1, total: steps.length }
         }
         onBack={onHeaderBack}
         backDisabled={busy}

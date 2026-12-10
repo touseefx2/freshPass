@@ -33,6 +33,9 @@ export interface DashboardAppointmentCounts {
   awaiting_outcome?: number;
   no_show?: number;
   cancelled?: number;
+  /** Arrived / walk-in taken; part of the server's `total` */
+  checked_in?: number;
+  in_service?: number;
 }
 
 const createStyles = (theme: Theme) =>
@@ -418,7 +421,7 @@ export function AppointmentCountTiles({
   const { t } = useTranslation();
 
   const value = (n?: number) => (counts == null ? "–" : String(n ?? 0));
-  // Older backends: no `total` — the five counts add up to it
+  // Older backends: no `total` — the counts add up to it
   const total =
     counts?.total ??
     (counts
@@ -426,7 +429,9 @@ export function AppointmentCountTiles({
         (counts.upcoming ?? 0) +
         (counts.awaiting_outcome ?? 0) +
         (counts.no_show ?? 0) +
-        (counts.cancelled ?? 0)
+        (counts.cancelled ?? 0) +
+        (counts.checked_in ?? 0) +
+        (counts.in_service ?? 0)
       : undefined);
 
   const tiles = [

@@ -466,6 +466,22 @@ export const appointmentsEndpoints = {
     return `/api/appointments${queryString ? `?${queryString}` : ""}`;
   },
   create: `/api/appointments`,
+  // ── Check-in / walk-in (backend guide 12-10) ──
+  /** Today's bookings that can still be checked in (salon's date). */
+  checkInBookings: (search?: string) =>
+    `/api/appointments/check-in/bookings${
+      search ? `?search=${encodeURIComponent(search)}` : ""
+    }`,
+  checkIn: (id: string | number) => `/api/appointments/${id}/check-in`,
+  walkIns: `/api/appointments/walk-ins`,
+  checkedInList: `/api/appointments/checked-in-list`,
+  takeClient: (id: string | number) => `/api/appointments/${id}/take`,
+  assignPro: (id: string | number) => `/api/appointments/${id}/assign`,
+  customerLeft: (id: string | number) =>
+    `/api/appointments/${id}/customer-left`,
+  /** Owner's Daily Close; no date = today at the salon. */
+  dailyClose: (date?: string) =>
+    `/api/appointments/daily-close${date ? `?date=${date}` : ""}`,
   /** Round-robin staff assignment when customer selects "Anyone". */
   assignAnyoneStaff: `/api/appointments/assign-anyone-staff`,
   getById: (bookingId: string | number) => `/api/appointments/${bookingId}`,
