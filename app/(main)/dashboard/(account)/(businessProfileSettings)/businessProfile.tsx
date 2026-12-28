@@ -276,6 +276,9 @@ export default function BusinessProfileScreen() {
   const businessCategoryName = useAppSelector(
     (state) => state.user.businessStatus?.business_category?.name,
   );
+  const businessCategoryId = useAppSelector(
+    (state) => state.user.businessStatus?.business_category?.id,
+  );
 
   const [loading, setLoading] = useState(true);
   const [profileData, setProfileData] = useState<BusinessProfileData | null>(
@@ -317,6 +320,9 @@ export default function BusinessProfileScreen() {
           logo_url: profileData.logo_url || "",
           country_code: profileData.country_code || "",
           phone: profileData.phone || "",
+          category_id:
+            businessCategoryId != null ? String(businessCategoryId) : "",
+          category_name: businessCategoryName || "",
         },
       });
     } else {

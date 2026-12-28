@@ -15,6 +15,9 @@ import {
   Pressable,
   Dimensions,
   TouchableWithoutFeedback,
+  Modal,
+  FlatList,
+  ActivityIndicator,
 } from "react-native";
 import AppImage from "@/src/components/AppImage";
 import { AntDesign } from "@expo/vector-icons";
@@ -62,6 +65,12 @@ import CountryPickerItem from "@/src/components/countryPickerItem";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useAppDispatch } from "@/src/hooks/hooks";
 import { openFullImageModal } from "@/src/state/slices/generalSlice";
+import { fetchUserStatus } from "@/src/state/thunks/businessThunks";
+
+interface CategoryOption {
+  id: number;
+  name: string;
+}
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -240,6 +249,81 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontMedium,
       color: theme.darkGreen,
     },
+    categoryField: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: moderateWidthScale(12),
+      borderWidth: 1,
+      borderColor: theme.lightGreen2,
+      backgroundColor: theme.white,
+      paddingHorizontal: moderateWidthScale(16),
+      paddingVertical: moderateHeightScale(14),
+      gap: moderateWidthScale(8),
+    },
+    categoryValue: {
+      flex: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+    },
+    categoryPlaceholder: {
+      flex: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen2,
+    },
+    categoryBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.6)",
+    },
+    categorySheet: {
+      backgroundColor: theme.background,
+      borderTopLeftRadius: moderateWidthScale(20),
+      borderTopRightRadius: moderateWidthScale(20),
+      paddingHorizontal: moderateWidthScale(20),
+      paddingTop: moderateHeightScale(16),
+      maxHeight: Dimensions.get("window").height * 0.7,
+    },
+    categorySheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: moderateHeightScale(12),
+    },
+    categorySheetTitle: {
+      fontSize: fontSize.size16,
+      fontFamily: fonts.fontBold,
+      color: theme.darkGreen,
+    },
+    categoryOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: moderateHeightScale(14),
+      borderBottomWidth: 1,
+      borderBottomColor: theme.borderLight,
+    },
+    categoryOptionText: {
+      flex: 1,
+      fontSize: fontSize.size15,
+      fontFamily: fonts.fontRegular,
+      color: theme.darkGreen,
+    },
+    categoryOptionTextSelected: {
+      fontFamily: fonts.fontMedium,
+    },
+    categoryEmptyState: {
+      alignItems: "center",
+      gap: moderateHeightScale(12),
+      paddingVertical: moderateHeightScale(24),
+    },
+    categoryRetryText: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontMedium,
+      color: theme.darkGreen,
+      textDecorationLine: "underline",
+    },
   });
 
 const FALLBACK_PHONE_PLACEHOLDERS: Record<string, string> = {
@@ -376,7 +460,57 @@ export default function EditBusinessProfileScreen() {
     logo_url?: string;
     country_code?: string;
     phone?: string;
+    category_id?: string;
+    category_name?: string;
   }>();
+
+  // Category: only sent to the server when the owner picks a different one.
+  const originalCategoryId = params.category_id
+    ? Number(params.category_id)
+    : null;
+  const [categoryId, setCategoryId] = useState<number | null>(
+    originalCategoryId,
+  );
+  const [categoryName, setCategoryName] = useState(params.category_name || "");
+  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState<CategoryOption[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
+  const [categoriesError, setCategoriesError] = useState(false);
+
+  const loadCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    setCategoriesError(false);
+    try {
+      const response = await ApiService.get<{
+        success: boolean;
+        message: string;
+        data: CategoryOption[];
+      }>(businessEndpoints.categories);
+      if (response.success && response.data) {
+        setCategoryOptions(response.data);
+      } else {
+        setCategoriesError(true);
+      }
+    } catch (error) {
+      Logger.error("Failed to fetch categories:", error);
+      setCategoriesError(true);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
+  const openCategoryPicker = () => {
+    setCategoryPickerVisible(true);
+    if (categoryOptions.length === 0) {
+      loadCategories();
+    }
+  };
+
+  const handleSelectCategory = (item: CategoryOption) => {
+    setCategoryId(item.id);
+    setCategoryName(item.name);
+    setCategoryPickerVisible(false);
+  };
 
   const getInitialLogoUri = () => {
     return resolveApiImageUrl(params.logo_url) ?? "";
@@ -718,6 +852,13 @@ export default function EditBusinessProfileScreen() {
       formData.append("slogan", slogan.trim());
       // }
 
+      // Category: send only when the owner picked a different one
+      const categoryChanged =
+        categoryId != null && categoryId !== originalCategoryId;
+      if (categoryChanged) {
+        formData.append("category_id", String(categoryId));
+      }
+
       // Add phone number and country code
       if (phoneNumber && phoneIsValid) {
         // Remove any spaces from phone number
@@ -772,6 +913,11 @@ export default function EditBusinessProfileScreen() {
           "success",
           3000,
         );
+
+        if (categoryChanged) {
+          // Refresh the stored business category so the profile label updates
+          void dispatch(fetchUserStatus({ showError: false }));
+        }
 
         router.back();
       } else {
@@ -875,6 +1021,29 @@ export default function EditBusinessProfileScreen() {
           )}
         </View>
 
+        <View style={styles.inputContainer}>
+          <Text style={styles.inputLabel}>{t("category")}</Text>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={openCategoryPicker}
+            style={styles.categoryField}
+          >
+            <Text
+              style={
+                categoryName ? styles.categoryValue : styles.categoryPlaceholder
+              }
+              numberOfLines={1}
+            >
+              {categoryName || t("selectCategory")}
+            </Text>
+            <AntDesign
+              name="caret-down"
+              size={moderateWidthScale(12)}
+              color={theme.darkGreen}
+            />
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.phoneField}>
           <TouchableWithoutFeedback
             accessible={false}
@@ -970,6 +1139,81 @@ export default function EditBusinessProfileScreen() {
           loading={isUpdating}
         />
       </View>
+
+      <Modal
+        visible={categoryPickerVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCategoryPickerVisible(false)}
+      >
+        <Pressable
+          style={styles.categoryBackdrop}
+          onPress={() => setCategoryPickerVisible(false)}
+        />
+        <View
+          style={[
+            styles.categorySheet,
+            { paddingBottom: insets.bottom + moderateHeightScale(16) },
+          ]}
+        >
+          <View style={styles.categorySheetHeader}>
+            <Text style={styles.categorySheetTitle}>{t("category")}</Text>
+            <Pressable
+              onPress={() => setCategoryPickerVisible(false)}
+              hitSlop={moderateWidthScale(10)}
+            >
+              <CloseIcon color={theme.darkGreen} />
+            </Pressable>
+          </View>
+
+          {categoriesLoading ? (
+            <ActivityIndicator
+              color={theme.darkGreen}
+              style={{ marginVertical: moderateHeightScale(24) }}
+            />
+          ) : categoriesError ? (
+            <View style={styles.categoryEmptyState}>
+              <Text style={styles.errorText}>
+                {t("apiFailedFetchCategories")}
+              </Text>
+              <Pressable onPress={loadCategories} hitSlop={8}>
+                <Text style={styles.categoryRetryText}>{t("retry")}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <FlatList
+              data={categoryOptions}
+              keyExtractor={(item) => String(item.id)}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const isSelected = item.id === categoryId;
+                return (
+                  <Pressable
+                    onPress={() => handleSelectCategory(item)}
+                    style={styles.categoryOption}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryOptionText,
+                        isSelected && styles.categoryOptionTextSelected,
+                      ]}
+                    >
+                      {item.name}
+                    </Text>
+                    {isSelected && (
+                      <AntDesign
+                        name="check"
+                        size={moderateWidthScale(16)}
+                        color={theme.darkGreen}
+                      />
+                    )}
+                  </Pressable>
+                );
+              }}
+            />
+          )}
+        </View>
+      </Modal>
 
       <ImagePickerModal
         visible={showImagePickerModal}
