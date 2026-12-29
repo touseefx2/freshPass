@@ -1212,6 +1212,13 @@ export const feedbackEndpoints = {
 };
 
 /**
+ * Ask users to rate FreshPass in the App Store / Google Play (server decides who and when)
+ */
+export const appReviewPromptEndpoints = {
+  prompt: `/api/app-review-prompt`,
+};
+
+/**
  * FreshPass Support (in-app requests)
  */
 export const supportEndpoints = {

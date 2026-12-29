@@ -1,4 +1,5 @@
 import Logger from "@/src/services/logger";
+import { noteLaunchUrlForAppReview } from "@/src/services/appReviewPromptService";
 import {
   isAppShellReady,
   isBookingLink,
@@ -79,6 +80,8 @@ export function redirectSystemPath({
   initial: boolean;
 }): string {
   try {
+    if (initial) noteLaunchUrlForAppReview(path);
+
     // Back from the card page. Warm: Expo Router reuses Manage Subscription
     // (already on top) and it refetches on foreground. Cold start: run the
     // splash like any launch instead of opening the screen before sign-in.

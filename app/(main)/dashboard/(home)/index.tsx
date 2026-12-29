@@ -1,7 +1,11 @@
 import React, { useEffect } from "react";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { useAppSelector } from "@/src/hooks/hooks";
 import { handleNotificationPermission } from "@/src/services/notificationPermissionService";
+import {
+  APP_REVIEW_PROMPT_DELAY_MS,
+  maybeAskForAppReview,
+} from "@/src/services/appReviewPromptService";
 import { MAIN_ROUTES } from "@/src/constant/routes";
 import { resetToRoute } from "@/src/utils/navigation";
 import HomeScreen from "@/src/components/dashboard/home";
@@ -9,6 +13,7 @@ import HomeClientScreen from "@/src/components/dashboard/homeClient";
 
 export default function Home() {
   const router = useRouter();
+  const navigation = useNavigation();
   const userRole = useAppSelector((state) => state.user.userRole);
   const isGuest = useAppSelector((state) => state.user.isGuest);
   const accessToken = useAppSelector((state) => state.user.accessToken);
@@ -32,6 +37,20 @@ export default function Home() {
       getNotificationPermission();
     }
   }, []);
+
+  // Rate FreshPass popup: customers only (owners / staff in customer mode too),
+  // and only while home is the screen on top
+  useEffect(() => {
+    if (userRole !== "customer" || isGuest || !accessToken) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void maybeAskForAppReview(() => active && navigation.isFocused());
+    }, APP_REVIEW_PROMPT_DELAY_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [userRole, isGuest, accessToken, navigation]);
 
   const getNotificationPermission = async () => {
     const granted = await handleNotificationPermission();

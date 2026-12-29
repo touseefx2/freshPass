@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 import type { Router } from "expo-router";
 import { InteractionManager } from "react-native";
 import Logger from "@/src/services/logger";
+import { skipAppReviewForThisLaunch } from "@/src/services/appReviewPromptService";
 import {
   isStaffRemovedNotification,
   navigateFromPushNotification,
@@ -20,6 +21,7 @@ export function setPendingNotificationData(
 ): void {
   if (!data?.type) return;
   pendingData = data;
+  skipAppReviewForThisLaunch();
   Logger.log("------>setPendingNotificationData", data);
 }
 
