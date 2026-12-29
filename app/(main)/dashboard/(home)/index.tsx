@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { AppState } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { useAppSelector } from "@/src/hooks/hooks";
 import { handleNotificationPermission } from "@/src/services/notificationPermissionService";
@@ -39,18 +40,34 @@ export default function Home() {
   }, []);
 
   // Rate FreshPass popup: customers only (owners / staff in customer mode too),
-  // and only while home is the screen on top
+  // and only while home is the screen on top. Waits for our Enable Location
+  // popup, the mode switch menu and any phone permission dialog to close, then
+  // the delay starts again
+  const otherPopupOpen = useAppSelector(
+    (state) =>
+      state.general.locationPromptVisible ||
+      state.general.modeSwitchModalVisible,
+  );
   useEffect(() => {
     if (userRole !== "customer" || isGuest || !accessToken) return;
+    if (otherPopupOpen) return;
     let active = true;
-    const timer = setTimeout(() => {
-      void maybeAskForAppReview(() => active && navigation.isFocused());
-    }, APP_REVIEW_PROMPT_DELAY_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startOrStop = (appState: string) => {
+      clearTimeout(timer);
+      if (appState !== "active") return;
+      timer = setTimeout(() => {
+        void maybeAskForAppReview(() => active && navigation.isFocused());
+      }, APP_REVIEW_PROMPT_DELAY_MS);
+    };
+    startOrStop(AppState.currentState);
+    const sub = AppState.addEventListener("change", startOrStop);
     return () => {
       active = false;
       clearTimeout(timer);
+      sub.remove();
     };
-  }, [userRole, isGuest, accessToken, navigation]);
+  }, [userRole, isGuest, accessToken, otherPopupOpen, navigation]);
 
   const getNotificationPermission = async () => {
     const granted = await handleNotificationPermission();

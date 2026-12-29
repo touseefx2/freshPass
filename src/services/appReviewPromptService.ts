@@ -30,7 +30,7 @@ export function noteLaunchUrlForAppReview(url: string | null | undefined): void 
 }
 
 /**
- * Call once the customer home has loaded; runs once per app start.
+ * Call once the customer home has loaded; one answer per app start.
  * `canShow` is checked again right before the popup, in case the user moved on
  * (booking, checkout, business mode) while the server was answering.
  */
@@ -50,7 +50,12 @@ export async function maybeAskForAppReview(
     if (!(await StoreReview.isAvailableAsync())) return;
 
     const response = await ApiService.get<any>(appReviewPromptEndpoints.prompt);
-    if (response?.data?.should_show !== true || !canShowNow()) return;
+    if (response?.data?.should_show !== true) return;
+    if (!canShowNow()) {
+      // Another popup opened meanwhile: home asks again once it closes
+      launch.checked = false;
+      return;
+    }
 
     await StoreReview.requestReview();
     await ApiService.post(appReviewPromptEndpoints.prompt, {
