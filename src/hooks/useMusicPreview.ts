@@ -143,5 +143,17 @@ export function useMusicPreview() {
     await start(previous);
   }, [stopPreview, t]);
 
-  return { ...state, toggle, stopPreview };
+  /** Jump in the song that's loaded now; it keeps playing (or stays paused). */
+  const seek = useCallback(async (ms: number) => {
+    const s = current.current;
+    if (!s || s.loading) return;
+    try {
+      const status = await s.sound.setPositionAsync(ms);
+      if (current.current !== s || !status.isLoaded) return;
+      setState((prev) => ({ ...prev,
+        ratio: status.durationMillis ? status.positionMillis / status.durationMillis : 0 }));
+    } catch {} // A newer jump took over
+  }, []);
+
+  return { ...state, toggle, seek, stopPreview };
 }

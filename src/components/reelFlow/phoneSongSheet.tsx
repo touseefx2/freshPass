@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -162,7 +162,8 @@ function SheetBody({
   const [startMs, setStartMs] = useState(
     Math.round((song?.startSeconds ?? 0) * 1000),
   );
-  const { playing, loading, ratio, toggle, stopPreview } = useMusicPreview();
+  const { playing, loading, ratio, toggle, seek, stopPreview } =
+    useMusicPreview();
 
   const durationMs = song?.durationMs ?? 0;
   const partMs = Math.min(
@@ -171,12 +172,39 @@ function SheetBody({
   );
   // A song shorter than the reel has nothing to choose: it starts at 0:00
   const picksStart = startForSeconds != null && durationMs > partMs;
-  const partPlayedMs = ratio * durationMs - startMs;
+  // What is heard: the chosen part, or the whole song when there's no choice
+  const playFromMs = picksStart ? startMs : 0;
+  const playMs = picksStart ? partMs : durationMs;
+  const partPlayedMs = ratio * durationMs - playFromMs;
 
-  // Only the chosen part is heard
+  // The picked song plays by itself, once per opening
+  const autoPlayedRef = useRef(false);
   useEffect(() => {
-    if (picksStart && playing && partPlayedMs >= partMs) void stopPreview();
-  }, [partMs, partPlayedMs, picksStart, playing, stopPreview]);
+    if (!song || autoPlayedRef.current) return;
+    autoPlayedRef.current = true;
+    void toggle(song.uri, song.uri, song.uri, true, playFromMs);
+  }, [playFromMs, song, toggle]);
+
+  // Again and again until the user pauses. A little early: a part at the very
+  // end of the song must not finish it
+  useEffect(() => {
+    if (playing && playMs > 1000 && partPlayedMs >= playMs - 300) {
+      void seek(playFromMs);
+    }
+  }, [partPlayedMs, playFromMs, playMs, playing, seek]);
+
+  /** Box moved: a playing song goes on from the new start by itself. */
+  const moveStart = async (ms: number) => {
+    setStartMs(ms);
+    if (playing) {
+      void seek(ms);
+      return;
+    }
+    // Paused: the next play starts at the new place. Still loading: load there
+    const wasLoading = loading;
+    await stopPreview();
+    if (wasLoading && song) void toggle(song.uri, song.uri, song.uri, true, ms);
+  };
 
   return (
     <View
@@ -216,7 +244,7 @@ function SheetBody({
               activeOpacity={0.8}
               style={styles.playButton}
               onPress={() =>
-                void toggle(song.uri, song.uri, song.uri, true, startMs)
+                void toggle(song.uri, song.uri, song.uri, true, playFromMs)
               }
               disabled={loading}
               accessibilityRole="button"
@@ -248,8 +276,8 @@ function SheetBody({
             startMs={startMs}
             endMs={startMs + partMs}
             playheadMs={playing ? partPlayedMs : null}
-            onDragStart={() => void stopPreview()}
-            onChange={(start) => setStartMs(start)}
+            onDragStart={() => {}}
+            onChange={(start) => void moveStart(start)}
           />
         ) : null}
 
