@@ -21,7 +21,7 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import { fontSize, fonts } from "@/src/theme/fonts";
-import { COPYRIGHT_SENTENCE } from "@/src/utils/phoneMusic";
+import { COPYRIGHT_SENTENCE, formatSongTime } from "@/src/utils/phoneMusic";
 
 export type PickedPhoneSong = {
   uri: string;
@@ -37,6 +37,8 @@ type Props = {
   song: PickedPhoneSong | null;
   /** Reel length → "where it starts" is shown; undefined = not chosen here */
   startForSeconds?: number;
+  /** A song shorter than the reel repeats (else the rest has no music) */
+  shortSongRepeats?: boolean;
   onClose: () => void;
   /** Only called with the box ticked */
   onConfirm: (startSeconds: number) => void;
@@ -114,6 +116,11 @@ const createStyles = (theme: Theme) =>
       fontFamily: fonts.fontBold,
       color: theme.darkGreen,
     },
+    shortNote: {
+      fontSize: fontSize.size14,
+      fontFamily: fonts.fontRegular,
+      color: theme.lightGreen,
+    },
     confirmRow: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -150,6 +157,7 @@ const createStyles = (theme: Theme) =>
 function SheetBody({
   song,
   startForSeconds,
+  shortSongRepeats,
   onClose,
   onConfirm,
 }: Omit<Props, "visible">) {
@@ -172,6 +180,8 @@ function SheetBody({
   );
   // A song shorter than the reel has nothing to choose: it starts at 0:00
   const picksStart = startForSeconds != null && durationMs > partMs;
+  const missingSeconds =
+    durationMs > 0 ? (startForSeconds ?? 0) - durationMs / 1000 : 0;
   // What is heard: the chosen part, or the whole song when there's no choice
   const playFromMs = picksStart ? startMs : 0;
   const playMs = picksStart ? partMs : durationMs;
@@ -279,6 +289,20 @@ function SheetBody({
             onDragStart={() => {}}
             onChange={(start) => void moveStart(start)}
           />
+        ) : null}
+
+        {/* Too short for the video: what happens after it ends */}
+        {song && missingSeconds >= 1 ? (
+          <Text style={styles.shortNote}>
+            {shortSongRepeats
+              ? t("musicShortRepeats", {
+                  length: formatSongTime(durationMs / 1000),
+                })
+              : t("musicStopsInfo", {
+                  time: formatSongTime(durationMs / 1000),
+                  rest: formatSongTime(missingSeconds),
+                })}
+          </Text>
         ) : null}
 
         <TouchableOpacity

@@ -28,6 +28,8 @@ type Options = {
   check: "upload" | "any" | "aiTool";
   /** Reel length → the user picks where the song starts */
   startForSeconds?: number;
+  /** A song shorter than the reel repeats (else the rest has no music) */
+  shortSongRepeats?: boolean;
   /** Called only after the copyright box was ticked */
   onPicked: (song: PickedPhoneSong) => void;
   onCancel?: () => void;
@@ -40,6 +42,7 @@ type Options = {
 export function usePhoneSong({
   check,
   startForSeconds,
+  shortSongRepeats,
   onPicked,
   onCancel,
 }: Options) {
@@ -126,6 +129,7 @@ export function usePhoneSong({
         visible={open}
         song={song}
         startForSeconds={startForSeconds}
+        shortSongRepeats={shortSongRepeats}
         onClose={() => {
           setOpen(false);
           onCancel?.();
