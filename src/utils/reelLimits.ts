@@ -10,6 +10,13 @@ export type ReelEstimateItem = {
 /** Shortest video allowed on Next (normal reel) / Save (auto reel) in the editor. */
 export const MIN_REEL_SECONDS = 3;
 
+/**
+ * Dragged trim handles and phones land a few ms off: 29.96 s counts as 30 s.
+ * The studio and the screens that take its video must use the same slack, or
+ * a video that "fits" there is refused here.
+ */
+export const REEL_LENGTH_SLACK_SECONDS = 0.05;
+
 /** Defaults when GET /api/media/limits has not resolved or failed. */
 export const REEL_LIMIT_FALLBACK = {
   max_seconds: 30,

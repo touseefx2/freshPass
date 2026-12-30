@@ -1775,6 +1775,9 @@
   "musicCoversVideo": "この範囲で動画全体をカバーします",
   "musicOnVideo": "動画の音楽",
   "musicRepeatSong": "{{index}} をリピート",
+  "musicRepeatToggle": "曲をリピート",
+  "musicShortRepeats": "この曲は {{length}} なので、動画が終わるまで繰り返し再生されます。",
+  "videoPosition": "動画の再生位置",
   "musicNoMusicHere": "音楽なし",
   "musicStopsInfo": "音楽は {{time}} で止まり、最後の {{rest}} は音楽なしです",
   "musicCreditShort": "アーティストのクレジットはキャプションに追加されます",
@@ -8430,5 +8433,15 @@
   "saeReadRecommendation": "おすすめを読む",
   "saeChooseProToShop": "購入するプロを選んでください。",
   "saeProRecommendationTitle": "{{name}}さんのおすすめ",
-  "saeSelectPro": "{{name}}さんを選ぶ"
+  "saeSelectPro": "{{name}}さんを選ぶ",
+  "phoneSongTitle": "自分の曲を使う",
+  "phoneSongConfirmTitle": "音楽の確認",
+  "phoneSongUse": "この曲を使う",
+  "phoneSongStartHint": "枠をドラッグして曲の開始位置を選択",
+  "phoneSongStartsAt": "{{time}}から開始",
+  "phoneSongYours": "あなたの曲",
+  "phoneSongUploading": "曲をアップロード中… {{percent}}%",
+  "phoneSongTooLarge": "音声ファイルは25 MB以下にしてください。",
+  "phoneSongTooLong": "リールの音声は5分以内にしてください。",
+  "reelNoSound": "音声なし"
 }

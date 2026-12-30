@@ -82,6 +82,9 @@ const createStyles = (theme: Theme) =>
     },
     durationBadge: {
       position: "absolute",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: moderateWidthScale(3),
       bottom: moderateHeightScale(6),
       right: moderateWidthScale(6),
       backgroundColor: theme.lightGreen4,
@@ -262,6 +265,14 @@ export default function MediaLibraryVideoTile({
 
       {durationLabel && video.status === "ready" && (
         <View style={styles.durationBadge}>
+          {video.audio_muted === true && (
+            <MaterialIcons
+              name="volume-off"
+              size={moderateWidthScale(11)}
+              color={theme.white}
+              accessibilityLabel={t("reelNoSound")}
+            />
+          )}
           <Text style={styles.durationText}>{durationLabel}</Text>
         </View>
       )}

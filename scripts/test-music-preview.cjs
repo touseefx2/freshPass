@@ -10,7 +10,7 @@ const js = ts.transpileModule(source, { compilerOptions: {
 } }).outputText;
 
 function mount() {
-  const plays = [], deleted = [], timers = new Set(), alerts = [];
+  const seeks = [], plays = [], deleted = [], timers = new Set(), alerts = [];
   let state, cleanup, release;
   class Sound {
     setOnPlaybackStatusUpdate(fn) { this.listener = fn; }
@@ -26,10 +26,11 @@ function mount() {
       return { isLoaded: true, isPlaying: this.uri !== "https://stall", positionMillis: 5, durationMillis: 10 };
     }
     async pauseAsync() { return { isLoaded: true, isPlaying: false }; }
+    async setPositionAsync(ms) { seeks.push(ms); return { isLoaded: true, isPlaying: true, positionMillis: ms, durationMillis: 10 }; }
     async unloadAsync() {}
   }
   const mocks = {
-    react: { useRef: current => ({current}), useState: initial => [initial, next => {state = next;}],
+    react: { useRef: current => ({current}), useState: initial => [initial, next => {state = typeof next === "function" ? next(state) : next;}],
       useEffect: effect => { cleanup = effect(); }, useCallback: fn => fn },
     "react-native": { Alert: {alert: (...args) => alerts.push(args)} },
     "react-i18next": {useTranslation: () => ({t: key => key})},
@@ -41,7 +42,7 @@ function mount() {
   const mod = {};
   new Function("__DEV__","exports","require","setTimeout","clearTimeout",js)(
     false, mod, key => mocks[key], fn => {timers.add(fn); return fn;}, fn => timers.delete(fn));
-  return {...mod.useMusicPreview(), plays, alerts, deleted, state: () => state,
+  return {...mod.useMusicPreview(), plays, seeks, alerts, deleted, state: () => state,
     expire: () => [...timers][0](), release: () => release(), unmount: () => cleanup()};
 }
 (async () => {
@@ -49,6 +50,9 @@ function mount() {
   await a.toggle("a", "https://a", "file://a");
   assert.deepEqual(a.plays, ["file://a"]);
   assert.equal(a.state().ratio, 0.5);
+  await a.seek(8);
+  assert.deepEqual(a.seeks, [8]);
+  assert.deepEqual([a.state().ratio, a.state().playing], [0.8, true]);
   await a.toggle("a", "https://a");
   assert.equal(a.state().playing, false);
   await a.toggle("a", "https://a");

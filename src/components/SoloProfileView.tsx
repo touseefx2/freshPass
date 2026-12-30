@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,6 +9,7 @@ import {
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
@@ -197,6 +197,8 @@ export default function SoloProfileView({
 }) {
   const isStaff = variant === "staff";
   const router = useRouter();
+  // The page scrolls while a tile is dragged near its edge
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   // Affiliate tools only while the admin switch is on (QA guide Part 1)
   const affiliateCommerceOn = useAffiliateCommerceEnabled();
   const shopEarnTiles = useShopEarnTiles();
@@ -398,7 +400,8 @@ export default function SoloProfileView({
   };
 
   return (
-    <ScrollView
+    <Animated.ScrollView
+      ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -505,7 +508,7 @@ export default function SoloProfileView({
         )}
         <ManagementTileGrid
           tiles={isStaff ? staffTiles : ownerTiles}
-          horizontalPadding={moderateWidthScale(16)}
+          scrollableRef={scrollRef}
         />
       </View>
       <Section
@@ -529,7 +532,7 @@ export default function SoloProfileView({
         />
       </View>
       <AppVersionLabel />
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

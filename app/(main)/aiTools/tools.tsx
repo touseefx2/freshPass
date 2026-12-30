@@ -33,7 +33,6 @@ import * as ImagePicker from "expo-image-picker";
 import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
 import { takeSelfie } from "@/src/components/selfieCamera";
 import PhotoEditorModal from "@/src/components/PhotoEditorModal";
-import * as DocumentPicker from "expo-document-picker";
 import {
   handleMediaLibraryPermission,
   handleCameraPermission,
@@ -63,6 +62,8 @@ import TryOnCategoryPicker, {
 } from "@/src/components/tryOnCategoryPicker";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import { AiToolsService } from "@/src/services/aiToolsService";
+import { rememberJobConfirmation } from "@/src/services/phoneMusicService";
+import { usePhoneSong } from "@/src/hooks/usePhoneSong";
 import Logger from "@/src/services/logger";
 import { ApiService } from "@/src/services/api";
 import { businessEndpoints, userEndpoints } from "@/src/services/endpoints";
@@ -680,41 +681,13 @@ export default function Tools() {
     setBackgroundMusic(null);
   }, []);
 
-  const handleSelectAudio = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["audio/mpeg", "audio/wav", "audio/mp4", "audio/x-m4a"],
-        copyToCacheDirectory: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets[0]) {
-        const audioFile = result.assets[0];
-        const fileName = audioFile.name || "audio_file";
-        const fileExtension = fileName.split(".").pop()?.toLowerCase();
-
-        // Validate file extension
-        const allowedExtensions = ["mp3", "wav", "m4a"];
-        if (fileExtension && !allowedExtensions.includes(fileExtension)) {
-          showBanner(
-            t("invalidFileType"),
-            t("invalidAudioFileType"),
-            "warning",
-            3000,
-          );
-          return;
-        }
-
-        setBackgroundMusic({
-          id: generateId(),
-          uri: audioFile.uri,
-          name: fileName,
-        });
-      }
-    } catch (error) {
-      Logger.error("Error selecting audio file:", error);
-      showBanner(t("error"), t("failedToSelectAudio"), "error", 3000);
-    }
-  }, [t, showBanner]);
+  // Added only after the copyright box is ticked; the answer is kept with the
+  // job and sent when the finished reel is saved (AI result → Publish)
+  const { pickPhoneSong, phoneSongSheet } = usePhoneSong({
+    check: "aiTool",
+    onPicked: (song) =>
+      setBackgroundMusic({ id: generateId(), uri: song.uri, name: song.name }),
+  });
 
   const openTryOnPurchase = useCallback(() => {
     dispatch(setTryOnPurchaseSuccessSource("tools"));
@@ -1070,6 +1043,9 @@ export default function Tools() {
           backgroundMusic?.name,
         );
         if (reelResponse?.job_id) {
+          if (backgroundMusic) {
+            void rememberJobConfirmation(reelResponse.job_id);
+          }
           const estimatedMinutes = reelResponse.estimated_time_seconds
             ? Math.max(1, Math.ceil(reelResponse.estimated_time_seconds / 60))
             : 5;
@@ -1123,8 +1099,8 @@ export default function Tools() {
 
   const openAudioPicker = useCallback(() => {
     Keyboard.dismiss();
-    void handleSelectAudio();
-  }, [handleSelectAudio]);
+    void pickPhoneSong();
+  }, [pickPhoneSong]);
 
   const renderPostContent = () => (
     <View style={styles.fieldContainer}>
@@ -1873,6 +1849,8 @@ export default function Tools() {
         onDecline={handleAiConsentDecline}
         onAppStoreConfigMissing={handleAiConsentAppStoreConfigMissing}
       />
+
+      {phoneSongSheet}
     </SafeAreaView>
   );
 }

@@ -189,6 +189,8 @@ export const userEndpoints = {
   pushToken: `/api/user/push-token`,
   /** GET: current mode + both AI balances · POST { mode }: switch business ↔ customer */
   mode: `/api/user/mode`,
+  /** GET: saved Profile tile order per role · PUT { role, order } */
+  tileOrder: `/api/user/tile-order`,
 };
 
 /**

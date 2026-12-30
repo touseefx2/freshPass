@@ -32,6 +32,7 @@ import {
 } from "@/src/services/createReelRequest";
 import GoldFrame from "@/src/components/GoldFrame";
 import { useGoldFrames } from "@/src/hooks/useGoldFrames";
+import { useTileOrderSync } from "@/src/hooks/useTileOrderSync";
 import { markGoldTapped } from "@/src/utils/goldFrames";
 import { setUserDetails } from "@/src/state/slices/userSlice";
 import {
@@ -161,6 +162,7 @@ export default function DashboardLayout() {
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // Gold frame on + while something inside the menu isn't done yet
   const gold = useGoldFrames();
+  useTileOrderSync();
 
   const [startAtReelPicker, setStartAtReelPicker] = useState(false);
   const isFocused = useIsFocused();

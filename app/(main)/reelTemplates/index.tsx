@@ -96,6 +96,10 @@ import RequirementsCard, {
 import DesignSlotCard from "@/src/components/reelFlow/designSlotCard";
 import DesignMusicField from "@/src/components/reelFlow/designMusicField";
 import { rememberCreateMusic } from "@/src/utils/autoReelCreateMusic";
+import {
+  forgetRefusedPhoneSong,
+  reelMusicFields,
+} from "@/src/services/phoneMusicService";
 import QuotaBanner from "@/src/components/reelFlow/quotaBanner";
 import ReelLimitReachedCard from "@/src/components/reelFlow/reelLimitReachedCard";
 import ProgressTracker from "@/src/components/reelFlow/progressTracker";
@@ -139,6 +143,7 @@ import {
   slotMeta,
   slotWhat,
 } from "@/src/utils/templateGallery";
+import { REEL_LENGTH_SLACK_SECONDS } from "@/src/utils/reelLimits";
 
 /**
  * AI auto reel — one task per screen:
@@ -400,9 +405,9 @@ export default function ReelTemplatesScreen() {
 
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   // One 0–100 bar: compressing fills 0–40, uploading 40–100
-  const [uploadPhase, setUploadPhase] = useState<"preparing" | "uploading">(
-    "uploading",
-  );
+  const [uploadPhase, setUploadPhase] = useState<
+    "preparing" | "uploading" | "song"
+  >("uploading");
 
   const selected = useMemo(
     () => templates.find((item) => item.id === selectedId) ?? null,
@@ -981,7 +986,8 @@ export default function ReelTemplatesScreen() {
       // Video design: the server fails short videos (source_too_short) —
       // say so now and stay here instead of uploading it
       const tooShort =
-        minVideoSeconds != null && result.durationMs / 1000 < minVideoSeconds;
+        minVideoSeconds != null &&
+        result.durationMs / 1000 < minVideoSeconds - REEL_LENGTH_SLACK_SECONDS;
       if (tooShort) {
         showBanner(
           t("flowAddVideoTitle"),
@@ -1135,7 +1141,7 @@ export default function ReelTemplatesScreen() {
     isAutoBuild &&
     minVideoSeconds != null &&
     sourceExactSeconds != null &&
-    sourceExactSeconds < minVideoSeconds;
+    sourceExactSeconds < minVideoSeconds - REEL_LENGTH_SLACK_SECONDS;
   const noCreditsLeft = credits != null && credits.remaining <= 0;
   // Video or photo design with no AI reels left this month → the pickers are
   // swapped for the "limit reached" card (media/limits and credits are one counter)
@@ -1221,6 +1227,25 @@ export default function ReelTemplatesScreen() {
       }
     },
     [showBanner, t],
+  );
+
+  /** The chosen music for the start request (a phone song is uploaded first). */
+  const prepareMusicFields = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        return await reelMusicFields(music ?? null, {
+          signal,
+          onUploadProgress: (percent) => {
+            setUploadPhase("song");
+            setUploadPercent(percent);
+          },
+        });
+      } finally {
+        setUploadPercent(null);
+        setUploadPhase("uploading");
+      }
+    },
+    [music],
   );
 
   // Cancels the running upload when the user leaves mid-upload
@@ -1311,6 +1336,10 @@ export default function ReelTemplatesScreen() {
         );
       }
       if (controller.signal.aborted) return;
+      const musicFields = needsMusicChoice
+        ? await prepareMusicFields(controller.signal)
+        : {};
+      if (controller.signal.aborted) return;
       setUploadPercent(null);
 
       const texts: Record<string, string> = {};
@@ -1326,7 +1355,7 @@ export default function ReelTemplatesScreen() {
         category_id: categoryId,
         ...(serviceId ? { service_id: serviceId } : {}),
         ...(trimmedCaption ? { caption: trimmedCaption } : {}),
-        ...(needsMusicChoice ? { music: music ?? null } : {}),
+        ...musicFields,
       });
       // Left while it was starting — don't pull them back
       if (controller.signal.aborted) return;
@@ -1351,6 +1380,7 @@ export default function ReelTemplatesScreen() {
       const slotErrs = keyedFieldErrors(error, "slot_media");
       const textErrs = keyedFieldErrors(error, "texts");
       const musicErr = musicFieldError(error);
+      forgetRefusedPhoneSong(music, error);
       if (Object.keys(slotErrs).length) {
         // Refused uploads go up again next time
         setSlotFiles((prev) => {
@@ -1403,6 +1433,7 @@ export default function ReelTemplatesScreen() {
     needsMusicChoice,
     passQuota,
     photosComplete,
+    prepareMusicFields,
     router,
     selected,
     serviceId,
@@ -1576,13 +1607,16 @@ export default function ReelTemplatesScreen() {
         autoBuildDefaultMusic != null &&
         music != null &&
         music.url === autoBuildDefaultMusic.url;
+      const musicFields =
+        autoBuildSilent && !keepsDefaultMusic
+          ? await prepareMusicFields(controller.signal)
+          : {};
+      if (controller.signal.aborted) return;
       const autoReel = await createAutoReel({
         media_asset_id: mediaId,
         template_id: selected.id,
         auto_build: true,
-        ...(autoBuildSilent && !keepsDefaultMusic
-          ? { music: music ?? null }
-          : {}),
+        ...musicFields,
       });
       // Review can't tell "kept the template's song" from "No music" — remember it
       if (autoBuildSilent && music !== undefined) {
@@ -1623,6 +1657,7 @@ export default function ReelTemplatesScreen() {
       }
       setStep(templateError ? "style" : "video");
       const musicErr = musicFieldError(error);
+      forgetRefusedPhoneSong(music, error);
       setMusicError(musicErr);
       // Any other 422 (e.g. no credits left) keeps the uploaded id
       const message =
@@ -1646,6 +1681,7 @@ export default function ReelTemplatesScreen() {
     loadTemplates,
     music,
     noCreditsLeft,
+    prepareMusicFields,
     refreshCredits,
     router,
     selected,
@@ -2608,6 +2644,8 @@ export default function ReelTemplatesScreen() {
       ? t("flowStartingReel")
       : uploadPhase === "preparing"
         ? t("autoReelCompressing", { percent: uploadPercent })
+        : uploadPhase === "song"
+        ? t("phoneSongUploading", { percent: uploadPercent })
         : needsPhotos
           ? t("designUploadingPhotosPercent", { percent: uploadPercent })
           : t("autoReelUploading", { percent: uploadPercent });

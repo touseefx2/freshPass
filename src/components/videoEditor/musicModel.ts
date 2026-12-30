@@ -44,6 +44,8 @@ export type MusicSlot = {
 export const MAX_MUSIC_SEGMENTS = 5;
 export const MIN_MUSIC_PART_MS = 1000;
 export const DEFAULT_MUSIC_VOLUME = 0.8;
+/** A gap this small at the end stays silent: a repeat there is only a blip. */
+export const MIN_REPEAT_GAP_MS = 250;
 
 export function newMusicSegment(input: {
   uri: string;
@@ -109,10 +111,11 @@ export function buildMusicSchedule(
   });
   const repeatIndex = segs.findIndex((s) => s.id === repeatId);
   const last = segs[repeatIndex];
-  if (last && at < videoMs) {
-    const part = segmentPart(last, 0);
+  if (last && videoMs - at > MIN_REPEAT_GAP_MS) {
+    // An automatic end repeats the song from its start point to its end
+    const part = segmentPart(last, videoMs);
     if (part.len >= MIN_MUSIC_PART_MS / 2) {
-      for (let r = 1; at < videoMs; r++) {
+      for (let r = 1; videoMs - at > MIN_REPEAT_GAP_MS; r++) {
         slots.push({
           key: `${last.id}#${r}`,
           segId: last.id,
@@ -136,6 +139,21 @@ export function musicPartsTotalMs(segs: MusicSegment[], videoMs: number): number
   let at = 0;
   for (const seg of segs) at += segmentPart(seg, videoMs - at).len;
   return at;
+}
+
+/**
+ * One song always plays for the whole reel: its part is as long as the reel
+ * (only the start is chosen) and never starts too late to fill it.
+ */
+export function fitSingleSong(segs: MusicSegment[], videoMs: number): MusicSegment[] {
+  if (segs.length !== 1 || videoMs <= 0) return segs;
+  const [seg] = segs;
+  const startMs =
+    seg.durationMs > 0
+      ? Math.min(seg.startMs, Math.max(0, seg.durationMs - videoMs))
+      : seg.startMs;
+  if (startMs === seg.startMs && seg.endMs === 0) return segs;
+  return [{ ...seg, startMs, endMs: 0 }];
 }
 
 /** Reel start of each song (in list order), even past the reel's end. */

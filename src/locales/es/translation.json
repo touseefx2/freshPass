@@ -1775,6 +1775,9 @@
   "musicCoversVideo": "Esta parte cubre todo el video",
   "musicOnVideo": "Música en tu video",
   "musicRepeatSong": "Repetir {{index}}",
+  "musicRepeatToggle": "Repetir canción",
+  "musicShortRepeats": "Esta canción dura {{length}}, así que se repite hasta que termina el video.",
+  "videoPosition": "Posición del video",
   "musicNoMusicHere": "Sin música",
   "musicStopsInfo": "La música termina en {{time}}, los últimos {{rest}} no tienen música",
   "musicCreditShort": "El crédito del artista se añade a tu descripción",
@@ -8482,5 +8485,15 @@
   "saeReadRecommendation": "Leer recomendación",
   "saeChooseProToShop": "Elige un profesional para comprar.",
   "saeProRecommendationTitle": "Recomendación de {{name}}",
-  "saeSelectPro": "Elegir a {{name}}"
+  "saeSelectPro": "Elegir a {{name}}",
+  "phoneSongTitle": "Usa tu propia canción",
+  "phoneSongConfirmTitle": "Confirma tu música",
+  "phoneSongUse": "Usar esta canción",
+  "phoneSongStartHint": "Arrastra el recuadro para elegir dónde empieza la canción",
+  "phoneSongStartsAt": "empieza en {{time}}",
+  "phoneSongYours": "Tu canción",
+  "phoneSongUploading": "Subiendo canción… {{percent}}%",
+  "phoneSongTooLarge": "Los archivos de audio deben pesar 25 MB o menos.",
+  "phoneSongTooLong": "El audio de un reel debe durar 5 minutos o menos.",
+  "reelNoSound": "Sin sonido"
 }

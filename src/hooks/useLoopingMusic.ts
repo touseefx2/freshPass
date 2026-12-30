@@ -10,8 +10,14 @@ import Logger from "@/src/services/logger";
  * Returns true only when the song couldn't be loaded (the caller can fall
  * back to the video's own sound); a failed start is simply tried again on
  * the next change.
+ * `startSeconds` (a song from the phone): plays from there and doesn't loop,
+ * like in the finished reel.
  */
-export function useLoopingMusic(url: string | null, playing: boolean): boolean {
+export function useLoopingMusic(
+  url: string | null,
+  playing: boolean,
+  startSeconds?: number,
+): boolean {
   const soundRef = useRef<Audio.Sound | null>(null);
   const playingRef = useRef(playing);
   playingRef.current = playing;
@@ -30,7 +36,11 @@ export function useLoopingMusic(url: string | null, playing: boolean): boolean {
       try {
         ({ sound } = await Audio.Sound.createAsync(
           { uri: url },
-          { isLooping: true, shouldPlay: false },
+          {
+            isLooping: startSeconds == null,
+            shouldPlay: false,
+            ...(startSeconds ? { positionMillis: startSeconds * 1000 } : {}),
+          },
         ));
       } catch (error) {
         Logger.warn("Preview music could not be loaded:", error);
@@ -56,7 +66,7 @@ export function useLoopingMusic(url: string | null, playing: boolean): boolean {
       soundRef.current = null;
       void sound?.unloadAsync().catch(() => {});
     };
-  }, [url]);
+  }, [url, startSeconds]);
 
   useEffect(() => {
     const sound = soundRef.current;

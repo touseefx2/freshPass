@@ -27,6 +27,8 @@ export type MediaVideo = {
   reel_id?: number | null;
   /** `auto_reel_source` for raw AI Auto Reel uploads (hidden from the library) */
   purpose?: MediaUploadPurpose | null;
+  /** FreshPass removed the sound (copyright); `playback_url` is already silent */
+  audio_muted?: boolean;
 };
 
 export type MediaListMeta = {
@@ -65,7 +67,8 @@ export type MediaDeleteResponse = {
 
 export type MediaUploadSourceType = "camera" | "device";
 
-export type MediaUploadPurpose = "auto_reel_source";
+/** `reel_audio`: a song from the user's phone (never shown in the library) */
+export type MediaUploadPurpose = "auto_reel_source" | "reel_audio";
 
 /** GET /api/media/limits — reel length + AI caps */
 export type MediaLimits = {

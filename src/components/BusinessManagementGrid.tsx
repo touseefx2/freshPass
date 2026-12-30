@@ -1,14 +1,14 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { Extrapolation, type AnimatedRef } from "react-native-reanimated";
+import Sortable, { type SortableGridRenderItem } from "react-native-sortables";
 import { useTranslation } from "react-i18next";
 import { useChallengeInvitationBadge } from "@/src/components/challenges/proChallengeParts";
 import { useAppDispatch, useAppSelector, useTheme } from "@/src/hooks/hooks";
@@ -16,12 +16,18 @@ import { useBusinessOrdersCount } from "@/src/hooks/useBusinessOrdersCount";
 import { useHiringPlanGate } from "@/src/hooks/useHiringPlanGate";
 import { useAffiliateCommerceEnabled } from "@/src/hooks/useAffiliateCommerceEnabled";
 import { useShopEarnAccess } from "@/src/hooks/useShopEarnAccess";
-import { markGoldTapped } from "@/src/state/slices/generalSlice";
+import { saveTileOrders } from "@/src/services/tileOrderService";
+import { markGoldTapped, setTileOrder } from "@/src/state/slices/generalSlice";
 import { canShowStaffManagement } from "@/src/state/slices/userSlice";
 import { Theme } from "@/src/theme/colors";
 import { moderateHeightScale, moderateWidthScale } from "@/src/theme/dimensions";
 import { fontSize, fonts } from "@/src/theme/fonts";
 import { goldTapOwner } from "@/src/utils/goldFrames";
+import {
+  applyTileOrder,
+  mergeTileOrder,
+  tileOrderOwner,
+} from "@/src/utils/tileOrder";
 
 const SETTINGS_ROUTE = "/(main)/dashboard/(account)/(businessProfileSettings)";
 /** Kept per user on this phone only (never sent to the server) */
@@ -106,20 +112,21 @@ export type ManagementTile = {
  * Tiles in 3 columns. Master Classes has its NEW look until the owner opens it
  * once; Orders shows the live count.
  *
- * @param horizontalPadding the parent's side padding, used to size the tiles
+ * Hold a tile and drag it to rearrange. The order is kept per login and role;
+ * `tiles` is the default order.
  */
 export function ManagementTileGrid({
   tiles,
-  horizontalPadding,
+  scrollableRef,
 }: {
   tiles: ManagementTile[];
-  horizontalPadding: number;
+  /** The page's Animated.ScrollView: it scrolls while a tile is dragged */
+  scrollableRef?: AnimatedRef<any>;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const theme = colors as Theme;
   const dispatch = useAppDispatch();
-  const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(theme), [colors]);
 
   const userId = useAppSelector((s) => s.user.id);
@@ -138,170 +145,241 @@ export function ManagementTileGrid({
     tiles.some((tile) => tile.key === "weeklyChallenge"),
   );
 
-  const gap = moderateWidthScale(8);
-  // Fixed width (not space-between) so a short last row stays left aligned
-  const tileWidth = Math.floor((width - horizontalPadding * 2 - gap * 2) / 3);
+  const orderOwner = tileOrderOwner(userRole, userId);
+  const savedOrder = useAppSelector((s) =>
+    orderOwner ? s.general.tileOrder?.[orderOwner] : undefined,
+  );
+  const orderedTiles = applyTileOrder(tiles, savedOrder);
 
-  return (
-    <View style={[styles.grid, { columnGap: gap }]}>
-      {tiles.map((tile) => {
-        const meta = TILE_META[tile.key];
-        const title = tile.title ?? t(meta.titleKey);
-        const featured = tile.key === "masterClasses" && !masterClassesOpened;
-        const badge =
-          tile.key === "orders"
-            ? ordersCount
-            : tile.key === "weeklyChallenge"
-              ? challengeCount
-              : 0;
-        const gold = meta.variant === "gold";
-        const iconBg =
-          meta.variant === "dark"
-            ? theme.darkGreen
-            : meta.variant === "accent"
-              ? theme.selectCard
-              : gold
-                ? theme.goldBorder
-                : theme.orangeBrown015;
-        const iconColor =
-          featured || meta.variant !== "cream" ? theme.white : theme.darkGreen;
-        const Icon: any =
-          meta.family === "community" ? MaterialCommunityIcons : MaterialIcons;
-        const a11yLabel = [
-          title,
-          tile.note,
-          tile.progress?.label,
-          tile.locked ? t("profileTileLocked") : null,
-          badge > 0 ? String(badge) : null,
-          featured ? t("mcNewTag") : null,
-        ]
-          .filter(Boolean)
-          .join(", ");
+  // Every tile is as tall as the tallest one, so rows stay even in any order.
+  // Measured on the content, whose height doesn't depend on the result.
+  // Kept per tile, so rows get shorter again when the tallest one does.
+  const [contentHeights, setContentHeights] = useState<Record<string, number>>(
+    {},
+  );
+  const contentHeight = Math.max(
+    0,
+    ...tiles.map((tile) => contentHeights[tile.key] ?? 0),
+  );
+  const faceHeight = Math.max(
+    MIN_FACE_HEIGHT,
+    contentHeight + (FACE_PADDING_Y + FACE_MAX_BORDER) * 2,
+  );
 
-        return (
-          <TouchableOpacity
-            key={tile.key}
-            onPress={() => {
-              if (tile.key === "masterClasses" && tapOwner) {
-                dispatch(
-                  markGoldTapped({
-                    owner: tapOwner,
-                    key: MASTER_CLASSES_OPENED_KEY,
-                  }),
-                );
-              }
-              tile.onPress();
-            }}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel={a11yLabel}
-            style={[styles.tileWrap, { width: tileWidth }]}
+  const handleDragEnd = ({ data }: { data: ManagementTile[] }) => {
+    if (!orderOwner) return;
+    if (data.every((tile, index) => tile.key === orderedTiles[index]?.key)) {
+      return;
+    }
+    dispatch(
+      setTileOrder({
+        owner: orderOwner,
+        keys: mergeTileOrder(
+          data.map((tile) => tile.key),
+          savedOrder,
+        ),
+      }),
+    );
+    void saveTileOrders();
+  };
+
+  const renderTile: SortableGridRenderItem<ManagementTile> = ({
+    item: tile,
+  }) => {
+    const meta = TILE_META[tile.key];
+    const title = tile.title ?? t(meta.titleKey);
+    const featured = tile.key === "masterClasses" && !masterClassesOpened;
+    const badge =
+      tile.key === "orders"
+        ? ordersCount
+        : tile.key === "weeklyChallenge"
+          ? challengeCount
+          : 0;
+    const gold = meta.variant === "gold";
+    const iconBg =
+      meta.variant === "dark"
+        ? theme.darkGreen
+        : meta.variant === "accent"
+          ? theme.selectCard
+          : gold
+            ? theme.goldBorder
+            : theme.orangeBrown015;
+    const iconColor =
+      featured || meta.variant !== "cream" ? theme.white : theme.darkGreen;
+    const Icon: any =
+      meta.family === "community" ? MaterialCommunityIcons : MaterialIcons;
+    const a11yLabel = [
+      title,
+      tile.note,
+      tile.progress?.label,
+      tile.locked ? t("profileTileLocked") : null,
+      badge > 0 ? String(badge) : null,
+      featured ? t("mcNewTag") : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const open = () => {
+      if (tile.key === "masterClasses" && tapOwner) {
+        dispatch(
+          markGoldTapped({
+            owner: tapOwner,
+            key: MASTER_CLASSES_OPENED_KEY,
+          }),
+        );
+      }
+      tile.onPress();
+    };
+
+    return (
+      <Sortable.Touchable
+        onTap={open}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}
+        // Screen readers can't do the tap gesture itself
+        accessibilityActions={[{ name: "activate" }]}
+        onAccessibilityAction={open}
+      >
+        <View style={styles.shadow}>
+          <View
+            style={[
+              styles.base,
+              featured && styles.baseFeatured,
+              gold && styles.baseGold,
+            ]}
           >
-            <View style={styles.shadow}>
+            <View
+              style={[
+                styles.face,
+                { minHeight: faceHeight },
+                featured && styles.faceFeatured,
+                gold && styles.faceGold,
+              ]}
+            >
               <View
-                style={[
-                  styles.base,
-                  featured && styles.baseFeatured,
-                  gold && styles.baseGold,
-                ]}
+                style={styles.faceContent}
+                onLayout={(event) => {
+                  const height = Math.ceil(event.nativeEvent.layout.height);
+                  setContentHeights((current) =>
+                    current[tile.key] === height
+                      ? current
+                      : { ...current, [tile.key]: height },
+                  );
+                }}
               >
-                <View
-                  style={[
-                    styles.face,
-                    featured && styles.faceFeatured,
-                    gold && styles.faceGold,
-                  ]}
-                >
-                  {featured ? (
+                {featured ? (
+                  <Icon
+                    name={meta.icon}
+                    size={moderateWidthScale(38)}
+                    color={theme.white}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.iconWrap,
+                      { backgroundColor: iconBg },
+                      meta.variant === "cream" && styles.iconWrapCream,
+                    ]}
+                  >
                     <Icon
                       name={meta.icon}
-                      size={moderateWidthScale(38)}
-                      color={theme.white}
+                      size={moderateWidthScale(24)}
+                      color={iconColor}
                     />
-                  ) : (
-                    <View
-                      style={[
-                        styles.iconWrap,
-                        { backgroundColor: iconBg },
-                        meta.variant === "cream" && styles.iconWrapCream,
-                      ]}
-                    >
-                      <Icon
-                        name={meta.icon}
-                        size={moderateWidthScale(24)}
-                        color={iconColor}
-                      />
-                    </View>
-                  )}
+                  </View>
+                )}
+                <Text
+                  style={[styles.title, featured && styles.titleFeatured]}
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  {title}
+                </Text>
+                {tile.note ? (
                   <Text
-                    style={[styles.title, featured && styles.titleFeatured]}
+                    style={styles.note}
                     numberOfLines={2}
                     maxFontSizeMultiplier={1.2}
                   >
-                    {title}
+                    {tile.note}
                   </Text>
-                  {tile.note ? (
+                ) : null}
+                {tile.progress ? (
+                  <View style={styles.progressBlock}>
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          {
+                            width: `${Math.round(
+                              Math.max(0, Math.min(1, tile.progress.ratio)) *
+                                100,
+                            )}%`,
+                          },
+                        ]}
+                      />
+                    </View>
                     <Text
-                      style={styles.note}
-                      numberOfLines={2}
+                      style={styles.progressLabel}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
                       maxFontSizeMultiplier={1.2}
                     >
-                      {tile.note}
+                      {tile.progress.label}
                     </Text>
-                  ) : null}
-                  {tile.progress ? (
-                    <View style={styles.progressBlock}>
-                      <View style={styles.progressTrack}>
-                        <View
-                          style={[
-                            styles.progressFill,
-                            {
-                              width: `${Math.round(
-                                Math.max(0, Math.min(1, tile.progress.ratio)) *
-                                  100,
-                              )}%`,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text
-                        style={styles.progressLabel}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.8}
-                        maxFontSizeMultiplier={1.2}
-                      >
-                        {tile.progress.label}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
+                  </View>
+                ) : null}
               </View>
-              {tile.locked ? (
-                <View style={styles.lockBadge} pointerEvents="none">
-                  <MaterialIcons
-                    name="lock"
-                    size={moderateWidthScale(13)}
-                    color={theme.lightGreen5}
-                  />
-                </View>
-              ) : null}
-              {featured ? (
-                <View style={styles.newTag} pointerEvents="none">
-                  <Text style={styles.newTagText}>{t("mcNewTag")}</Text>
-                </View>
-              ) : null}
-              {badge > 0 ? (
-                <View style={styles.badge} pointerEvents="none">
-                  <Text style={styles.badgeText}>
-                    {badge > 9 ? "9+" : badge}
-                  </Text>
-                </View>
-              ) : null}
             </View>
-          </TouchableOpacity>
-        );
-      })}
+          </View>
+          {tile.locked ? (
+            <View style={styles.lockBadge} pointerEvents="none">
+              <MaterialIcons
+                name="lock"
+                size={moderateWidthScale(13)}
+                color={theme.lightGreen5}
+              />
+            </View>
+          ) : null}
+          {featured ? (
+            <View style={styles.newTag} pointerEvents="none">
+              <Text style={styles.newTagText}>{t("mcNewTag")}</Text>
+            </View>
+          ) : null}
+          {badge > 0 ? (
+            <View style={styles.badge} pointerEvents="none">
+              <Text style={styles.badgeText}>
+                {badge > 9 ? "9+" : badge}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </Sortable.Touchable>
+    );
+  };
+
+  return (
+    <View style={styles.grid}>
+      <Sortable.Grid
+        data={orderedTiles}
+        renderItem={renderTile}
+        columns={3}
+        columnGap={moderateWidthScale(8)}
+        rowGap={moderateHeightScale(10)}
+        sortEnabled={!!orderOwner}
+        hapticsEnabled
+        dragActivationDelay={250}
+        activeItemScale={1.05}
+        inactiveItemOpacity={1}
+        onDragEnd={handleDragEnd}
+        scrollableRef={scrollableRef}
+        // Calm page scroll: a tile picked up low on the screen mustn't race off
+        autoScrollActivationOffset={50}
+        autoScrollMaxVelocity={450}
+        autoScrollExtrapolation={Extrapolation.CLAMP}
+      />
     </View>
   );
 }
@@ -335,9 +413,9 @@ export function useShopEarnTiles(): ManagementTile[] {
 
 /** Business plan owner: every Business Management item on the Profile page. */
 export default function BusinessManagementGrid({
-  horizontalPadding,
+  scrollableRef,
 }: {
-  horizontalPadding: number;
+  scrollableRef?: AnimatedRef<any>;
 }) {
   const router = useRouter();
   // Affiliate tools only while the admin switch is on (QA guide Part 1)
@@ -427,26 +505,26 @@ export default function BusinessManagementGrid({
 
   return (
     <>
-      <ManagementTileGrid tiles={tiles} horizontalPadding={horizontalPadding} />
+      <ManagementTileGrid tiles={tiles} scrollableRef={scrollableRef} />
       {planModals}
     </>
   );
 }
 
 const TILE_RADIUS = moderateWidthScale(14);
+const MIN_FACE_HEIGHT = Math.ceil(moderateHeightScale(112));
+const FACE_PADDING_Y = moderateHeightScale(10);
+/** Border of the gold / featured tiles */
+const FACE_MAX_BORDER = 2;
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
+    // The drag library counts positions from the left; in Arabic a mirrored
+    // grid would drop tiles in the wrong column
     grid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      rowGap: moderateHeightScale(10),
-    },
-    tileWrap: {
-      alignSelf: "stretch",
+      direction: "ltr",
     },
     shadow: {
-      flex: 1,
       borderRadius: TILE_RADIUS,
       ...Platform.select({
         ios: {
@@ -460,7 +538,6 @@ const createStyles = (theme: Theme) =>
       }),
     },
     base: {
-      flex: 1,
       borderRadius: TILE_RADIUS,
       paddingBottom: moderateHeightScale(2.5),
       backgroundColor: theme.lightGreen16,
@@ -472,25 +549,25 @@ const createStyles = (theme: Theme) =>
       backgroundColor: theme.goldenBuy,
     },
     face: {
-      flex: 1,
-      minHeight: moderateHeightScale(112),
-      alignItems: "center",
       justifyContent: "center",
-      gap: moderateHeightScale(5),
       paddingHorizontal: moderateWidthScale(4),
-      paddingVertical: moderateHeightScale(10),
+      paddingVertical: FACE_PADDING_Y,
       borderRadius: TILE_RADIUS,
       borderWidth: 1,
       borderColor: theme.lightGreen1,
       backgroundColor: theme.background,
     },
+    faceContent: {
+      alignItems: "center",
+      gap: moderateHeightScale(5),
+    },
     faceFeatured: {
       backgroundColor: theme.darkGreen,
-      borderWidth: 2,
+      borderWidth: FACE_MAX_BORDER,
       borderColor: theme.orangeBrown,
     },
     faceGold: {
-      borderWidth: 2,
+      borderWidth: FACE_MAX_BORDER,
       borderColor: theme.goldBorder,
     },
     progressBlock: {

@@ -45,7 +45,7 @@ export function useMusicPreview() {
     if (old) void dispose(old);
   }, []);
 
-  const toggle = useCallback(async (id: string, url: string, local?: string, offline = false) => {
+  const toggle = useCallback(async (id: string, url: string, local?: string, offline = false, startMs = 0) => {
     const previous = current.current;
     const sources: ("local" | "stream" | "cache")[] = [];
     if (local) sources.push("local");
@@ -115,6 +115,7 @@ export function useMusicPreview() {
         // Load paused so a late network response cannot start a discarded song.
         await s.sound.loadAsync({ uri }, {
           shouldPlay: false, isMuted: false, volume: 1, progressUpdateIntervalMillis: 250,
+          ...(startMs > 0 ? { positionMillis: startMs } : null),
         }, false);
         if (current.current !== s) return void dispose(s);
         s.sound.setOnPlaybackStatusUpdate((status) => update(s, status));
@@ -142,5 +143,17 @@ export function useMusicPreview() {
     await start(previous);
   }, [stopPreview, t]);
 
-  return { ...state, toggle, stopPreview };
+  /** Jump in the song that's loaded now; it keeps playing (or stays paused). */
+  const seek = useCallback(async (ms: number) => {
+    const s = current.current;
+    if (!s || s.loading) return;
+    try {
+      const status = await s.sound.setPositionAsync(ms);
+      if (current.current !== s || !status.isLoaded) return;
+      setState((prev) => ({ ...prev,
+        ratio: status.durationMillis ? status.positionMillis / status.durationMillis : 0 }));
+    } catch {} // A newer jump took over
+  }, []);
+
+  return { ...state, toggle, seek, stopPreview };
 }

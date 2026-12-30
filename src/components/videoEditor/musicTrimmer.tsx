@@ -39,6 +39,8 @@ type Props = {
   large?: boolean;
   /** "light" = dark waveform and text on a white sheet (Reel Studio). */
   tone?: "dark" | "light";
+  /** The box can only be moved (picking where the song starts). */
+  fixedLength?: boolean;
 };
 
 const BAR_W = 3;
@@ -191,6 +193,7 @@ export default function MusicTrimmer({
   onChange,
   large = false,
   tone = "dark",
+  fixedLength = false,
 }: Props) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -214,8 +217,8 @@ export default function MusicTrimmer({
   const e = draft?.e ?? endMs;
 
   // PanResponder is created once — read live values through a ref.
-  const live = useRef({ s, e, dur, track, disabled, onDragStart, onChange });
-  live.current = { s, e, dur, track, disabled, onDragStart, onChange };
+  const live = useRef({ s, e, dur, track, disabled, onDragStart, onChange, fixedLength });
+  live.current = { s, e, dur, track, disabled, onDragStart, onChange, fixedLength };
   const grab = useRef<{ mode: Drag; s: number; e: number; x: number }>({
     mode: "none",
     s: 0,
@@ -251,6 +254,8 @@ export default function MusicTrimmer({
         if (Math.abs(x - left) <= EDGE_GRAB && x <= (left + right) / 2) mode = "start";
         else if (Math.abs(x - right) <= EDGE_GRAB) mode = "end";
         else if (x > left && x < right) mode = "move";
+        // Its edges move the whole box too
+        if (live.current.fixedLength && mode !== "none") mode = "move";
         grab.current = { mode, s: s0, e: e0, x };
         live.current.onDragStart();
       },
@@ -349,7 +354,7 @@ export default function MusicTrimmer({
         <Text style={styles.scaleText}>{formatMs(musicDurationMs)}</Text>
       </View>
       </View>
-      <Text style={styles.hint}>{t("musicTrimHint")}</Text>
+      <Text style={styles.hint}>{t(fixedLength ? "phoneSongStartHint" : "musicTrimHint")}</Text>
     </View>
   );
 }

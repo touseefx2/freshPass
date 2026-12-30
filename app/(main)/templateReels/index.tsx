@@ -104,6 +104,10 @@ import {
   normalizeReelTemplateMediaFields,
 } from "@/src/types/reels";
 import DesignMusicField from "@/src/components/reelFlow/designMusicField";
+import {
+  forgetRefusedPhoneSong,
+  reelMusicFields,
+} from "@/src/services/phoneMusicService";
 import { isLikelyVideoUri } from "@/src/utils/prepareImageForUpload";
 import {
   formatMusicName,
@@ -1045,6 +1049,23 @@ export default function ReelTemplatesScreen() {
         });
         mediaIds.push(uploadedId);
       }
+      // Template's own song (or nothing picked) → left out, the server keeps
+      // it; a library track, "No music" (null) or a phone song is sent
+      const keepsTemplateMusic =
+        music === undefined ||
+        (music != null && !!selected.music && music.url === selected.music.url);
+      const musicFields = keepsTemplateMusic
+        ? {}
+        : await reelMusicFields(music, {
+            signal: controller.signal,
+            onUploadProgress: (percent) =>
+              setUploadProgress({
+                current: 1,
+                total: 1,
+                percent,
+                phase: "uploading",
+              }),
+          });
       setUploadProgress(null);
       // Left before generate → don't start the reel (nothing is counted)
       if (controller.signal.aborted) return;
@@ -1055,19 +1076,13 @@ export default function ReelTemplatesScreen() {
         if (value) textsPayload[field] = value;
       }
 
-      // Template's own song (or nothing picked) → left out, the server keeps
-      // it; a library track or "No music" (null) is sent. `music` and
-      // `music_asset_id` can't go together.
-      const keepsTemplateMusic =
-        music === undefined ||
-        (music != null && !!selected.music && music.url === selected.music.url);
       const result = await generateReelFromTemplate({
         template_id: selected.id,
         media_asset_ids: mediaIds,
         texts: textsPayload,
         category_id: categoryId,
         caption: captionWithMusicCredit(caption, musicCreditText),
-        ...(keepsTemplateMusic ? { music_asset_id: null } : { music }),
+        ...musicFields,
       });
 
       // Same success popup as Generate Post / Collage — notify when ready.
@@ -1091,6 +1106,7 @@ export default function ReelTemplatesScreen() {
       };
       const reelLimitError = fieldError("reel");
       const musicErr = musicFieldError(error);
+      forgetRefusedPhoneSong(music, error);
       setMusicError(musicErr);
       if (reelLimitError) void loadReelLimits();
       // Server refused the files — next tap uploads every slot again

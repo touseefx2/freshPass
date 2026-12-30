@@ -94,6 +94,7 @@ import TextWithEmoji from "@/src/components/textWithEmoji";
 import VerifiedTick from "@/src/components/freshy/VerifiedTick";
 import ReelsSwipeGuide from "@/src/components/reelsSwipeGuide";
 import ReelsFeedSkeleton from "@/src/components/reelsFeedSkeleton";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
 import ReelReportSheet, {
   type ReportTarget,
 } from "@/src/components/reelReportSheet";
@@ -192,6 +193,7 @@ function mapOwnerReelToFeedReel(
       duration_seconds: video.duration_seconds ?? null,
       width: video.width ?? null,
       height: video.height ?? null,
+      audio_muted: video.audio_muted === true,
     },
     category: owner.category,
     service: owner.service,
@@ -212,6 +214,7 @@ function mapOwnerReelToFeedReel(
     viewer: { liked: false, saved: false, following: false },
     featured_member: owner.featured_member ?? null,
     posted_by_member: owner.posted_by_member ?? false,
+    is_mine: owner.is_mine,
     affiliate_code: owner.affiliate_code ?? null,
     retailer_product: ownerReelRetailerProduct(
       owner.retailer_product,
@@ -222,6 +225,24 @@ function mapOwnerReelToFeedReel(
   };
 }
 
+
+/**
+ * How far to move the video from the middle of the page, so its top edge
+ * starts under the header instead of running through the tabs. A phone too
+ * short for that gets the video from the very top. 0 = size not known.
+ */
+function reelVideoShift(
+  width: number | null | undefined,
+  height: number | null | undefined,
+  pageHeight: number,
+  headerBottom: number,
+): number {
+  if (!width || !height) return 0;
+  const shownHeight = Math.min(pageHeight, (SCREEN_WIDTH * height) / width);
+  const free = pageHeight - shownHeight;
+  const top = free < headerBottom ? 0 : Math.max(headerBottom, free / 2);
+  return Math.round(top - free / 2);
+}
 
 function formatReelTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -252,6 +273,10 @@ const createStyles = (theme: Theme) =>
       ...StyleSheet.absoluteFillObject,
       width: "100%",
       height: "100%",
+    },
+    backdropShade: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: `${theme.black}59`,
     },
     tapLayer: { ...StyleSheet.absoluteFillObject, zIndex: 1 },
     centerPlayPause: {
@@ -1263,6 +1288,8 @@ type ReelItemProps = {
   onComment: (reel: FeedReel) => void;
   onShare: (reel: FeedReel) => void;
   onMore: (reel: FeedReel) => void;
+  /** Own-reels feed: set when this user may delete the reel */
+  onDelete?: (reel: FeedReel) => void;
   onFollow: (reel: FeedReel) => void;
   onProfile: (reel: FeedReel) => void;
   /** Staff row under the business: opens that staff's profile. */
@@ -1311,6 +1338,7 @@ function ReelFeedItemBase({
   onComment,
   onShare,
   onMore,
+  onDelete,
   onFollow,
   onProfile,
   onPostedBy,
@@ -1875,19 +1903,39 @@ function ReelFeedItemBase({
       : null;
   const seekProgress =
     duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
-  const videoW = reel.video?.width ?? 0;
-  const videoH = reel.video?.height ?? 0;
-  // Portrait / 9:16 always cover the phone. Only letterbox true landscape.
-  const contentFit =
-    videoW > 0 && videoH > 0 && videoW / videoH >= 1.2 ? "contain" : "cover";
+  const headerTop =
+    topInset + FEED_TABS_TOP + (isPreview ? moderateHeightScale(28) : 0);
+  const videoShift = reelVideoShift(
+    reel.video?.width,
+    reel.video?.height,
+    itemHeight,
+    headerTop + TOP_ICON_SIZE + moderateHeightScale(6),
+  );
+  const videoPosition = { top: videoShift, bottom: -videoShift };
 
   return (
     <View style={[styles.item, { height: itemHeight }]}>
+      {posterUrl ? (
+        // The reel's own picture, blurred, in place of black bars around it
+        <>
+          <AppImage
+            uri={posterUrl}
+            style={styles.poster}
+            resizeMode="cover"
+            blurRadius={30}
+            transition={0}
+            fallback={<View />}
+          />
+          <View style={styles.backdropShade} />
+        </>
+      ) : null}
       {playbackUrl && playerLoaded ? (
         <VideoView
           player={player}
-          style={styles.video}
-          contentFit={contentFit}
+          style={[styles.video, videoPosition]}
+          // Whole video, never zoomed (client 12-30): phones are taller than
+          // 9:16, so filling the screen cut logos and text off the sides
+          contentFit="contain"
           nativeControls={false}
           // SurfaceView + overlays often freeze playback on Android.
           {...(Platform.OS === "android"
@@ -1899,8 +1947,8 @@ function ReelFeedItemBase({
       {showPoster && posterUrl ? (
         <AppImage
           uri={posterUrl}
-          style={styles.poster}
-          resizeMode={contentFit}
+          style={[styles.poster, videoPosition]}
+          resizeMode="contain"
           transition={0}
         />
       ) : null}
@@ -1973,10 +2021,7 @@ function ReelFeedItemBase({
         style={[
           styles.topBar,
           {
-            top:
-              topInset +
-              moderateHeightScale(6) +
-              (isPreview ? moderateHeightScale(28) : 0),
+            top: headerTop,
           },
         ]}
       >
@@ -2047,6 +2092,20 @@ function ReelFeedItemBase({
           >
             <MaterialIcons
               name="more-vert"
+              size={moderateWidthScale(20)}
+              color={theme.white}
+            />
+          </TouchableOpacity>
+        ) : onDelete ? (
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => onDelete(reel)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={t("deleteReel")}
+          >
+            <MaterialIcons
+              name="delete-outline"
               size={moderateWidthScale(20)}
               color={theme.white}
             />
@@ -2383,6 +2442,22 @@ function ReelFeedItemBase({
                     : t("srFeaturingMember", { name: featuredMemberName })}
                 </Text>
               </TouchableOpacity>
+            )}
+
+            {/* FreshPass removed the sound (copyright) */}
+            {reel.video?.audio_muted === true && (
+              <View style={styles.metaRow}>
+                <View style={styles.metaItem}>
+                  <MaterialIcons
+                    name="volume-off"
+                    size={moderateWidthScale(14)}
+                    color={theme.white85}
+                  />
+                  <Text style={styles.metaText} numberOfLines={1}>
+                    {t("reelNoSound")}
+                  </Text>
+                </View>
+              </View>
             )}
 
             {(cityState || !!categoryName) && !freshyLook && !challenge && (
@@ -3076,7 +3151,6 @@ export default function ReelsFeedScreen() {
   const isOwnerMode =
     params.mode === "owner" && (isBusiness || user.userRole === "staff");
   const shouldOpenComments = params.open_comments === "1";
-  const fromNotification = params.from_notification === "1";
   // Challenges is a customer tab; business opens the pro screen instead
   const initialTab: FeedTabKey =
     params.tab === "following"
@@ -3111,6 +3185,9 @@ export default function ReelsFeedScreen() {
     index: number;
   } | null>(null);
   const [reels, setReels] = useState<FeedReel[]>([]);
+  const reelsRef = useRef(reels);
+  reelsRef.current = reels;
+  const listRef = useRef<FlatList<FeedReel>>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -3340,9 +3417,7 @@ export default function ReelsFeedScreen() {
             city: location.city,
             state: location.state,
           };
-          const pageToLoad = append
-            ? Math.max(2, Number(nextCursor) || 2)
-            : 1;
+          const pageToLoad = append ? Number(nextCursor) || 2 : 1;
           const { reels: pageReels, meta } = await listMyReels(
             pageToLoad,
             "published",
@@ -3515,9 +3590,9 @@ export default function ReelsFeedScreen() {
             }
             if (isStale()) return;
           }
-          if (firstReelGone && fromNotification) {
-            // Deleted / unpublished / removed: say so instead of opening
-            // the general feed
+          if (firstReelGone) {
+            // Deleted / unpublished / removed, or its business was closed:
+            // say so and go back instead of opening the general feed
             showBanner(t("reelsSvcReelNotFound"), "", "error", 3000);
             // Cold start from a push has nothing behind it → Home
             if (router.canGoBack()) router.back();
@@ -3604,7 +3679,6 @@ export default function ReelsFeedScreen() {
       ensureOwnerBusinessLocation,
       feedTab,
       firstReelId,
-      fromNotification,
       isOwnerMode,
       isPreviewMode,
       ownerBusinessId,
@@ -4457,6 +4531,33 @@ export default function ReelsFeedScreen() {
     else resetToDashboardHome();
   }, [router, showSwipeGuide]);
 
+  const confirmDeleteReel = useDeleteReel();
+  const handleDeleteReel = useCallback(
+    (reel: FeedReel) =>
+      confirmDeleteReel(reel.id, () => {
+        const index = reelsRef.current.findIndex((r) => r.id === reel.id);
+        const rest = reelsRef.current.filter((r) => r.id !== reel.id);
+        if (!rest.length) {
+          goBack();
+          return;
+        }
+        // The next reel takes its place; after the last one, the one before
+        const next = Math.min(Math.max(index, 0), rest.length - 1);
+        setReels(rest);
+        setActiveId(rest[next].id);
+        listRef.current?.scrollToOffset({
+          offset: next * pageHeight,
+          animated: false,
+        });
+        // The server's pages moved up by one: read the last page again, so
+        // the reel that slipped into it isn't skipped
+        setCursor((page) =>
+          page ? String(Math.max(1, Number(page) - 1)) : page,
+        );
+      }),
+    [confirmDeleteReel, goBack, pageHeight],
+  );
+
   // Block Android hardware back + iOS swipe-back while guide is open
   useEffect(() => {
     if (!showSwipeGuide) return;
@@ -5018,6 +5119,7 @@ export default function ReelsFeedScreen() {
         <View style={{ flex: 1 }}>
           <FlatList
             key={feedListKey}
+            ref={listRef}
             data={reels}
             initialScrollIndex={
               restoreScroll?.key === feedListKey &&
@@ -5094,6 +5196,11 @@ export default function ReelsFeedScreen() {
                 onComment={handleComment}
                 onShare={handleShare}
                 onMore={handleMore}
+                onDelete={
+                  isOwnerMode && canChangeReel(item, user.userRole)
+                    ? handleDeleteReel
+                    : undefined
+                }
                 onFollow={handleFollow}
                 onProfile={openProfile}
                 onPostedBy={openPostedBy}
