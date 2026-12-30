@@ -226,6 +226,24 @@ function mapOwnerReelToFeedReel(
 }
 
 
+/**
+ * How far to move the video from the middle of the page, so its top edge
+ * starts under the header instead of running through the tabs. A phone too
+ * short for that gets the video from the very top. 0 = size not known.
+ */
+function reelVideoShift(
+  width: number | null | undefined,
+  height: number | null | undefined,
+  pageHeight: number,
+  headerBottom: number,
+): number {
+  if (!width || !height) return 0;
+  const shownHeight = Math.min(pageHeight, (SCREEN_WIDTH * height) / width);
+  const free = pageHeight - shownHeight;
+  const top = free < headerBottom ? 0 : Math.max(headerBottom, free / 2);
+  return Math.round(top - free / 2);
+}
+
 function formatReelTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const total = Math.floor(seconds);
@@ -255,6 +273,10 @@ const createStyles = (theme: Theme) =>
       ...StyleSheet.absoluteFillObject,
       width: "100%",
       height: "100%",
+    },
+    backdropShade: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: `${theme.black}59`,
     },
     tapLayer: { ...StyleSheet.absoluteFillObject, zIndex: 1 },
     centerPlayPause: {
@@ -1881,19 +1903,39 @@ function ReelFeedItemBase({
       : null;
   const seekProgress =
     duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
-  const videoW = reel.video?.width ?? 0;
-  const videoH = reel.video?.height ?? 0;
-  // Portrait / 9:16 always cover the phone. Only letterbox true landscape.
-  const contentFit =
-    videoW > 0 && videoH > 0 && videoW / videoH >= 1.2 ? "contain" : "cover";
+  const headerTop =
+    topInset + FEED_TABS_TOP + (isPreview ? moderateHeightScale(28) : 0);
+  const videoShift = reelVideoShift(
+    reel.video?.width,
+    reel.video?.height,
+    itemHeight,
+    headerTop + TOP_ICON_SIZE + moderateHeightScale(6),
+  );
+  const videoPosition = { top: videoShift, bottom: -videoShift };
 
   return (
     <View style={[styles.item, { height: itemHeight }]}>
+      {posterUrl ? (
+        // The reel's own picture, blurred, in place of black bars around it
+        <>
+          <AppImage
+            uri={posterUrl}
+            style={styles.poster}
+            resizeMode="cover"
+            blurRadius={30}
+            transition={0}
+            fallback={<View />}
+          />
+          <View style={styles.backdropShade} />
+        </>
+      ) : null}
       {playbackUrl && playerLoaded ? (
         <VideoView
           player={player}
-          style={styles.video}
-          contentFit={contentFit}
+          style={[styles.video, videoPosition]}
+          // Whole video, never zoomed (client 12-30): phones are taller than
+          // 9:16, so filling the screen cut logos and text off the sides
+          contentFit="contain"
           nativeControls={false}
           // SurfaceView + overlays often freeze playback on Android.
           {...(Platform.OS === "android"
@@ -1905,8 +1947,8 @@ function ReelFeedItemBase({
       {showPoster && posterUrl ? (
         <AppImage
           uri={posterUrl}
-          style={styles.poster}
-          resizeMode={contentFit}
+          style={[styles.poster, videoPosition]}
+          resizeMode="contain"
           transition={0}
         />
       ) : null}
@@ -1979,10 +2021,7 @@ function ReelFeedItemBase({
         style={[
           styles.topBar,
           {
-            top:
-              topInset +
-              moderateHeightScale(6) +
-              (isPreview ? moderateHeightScale(28) : 0),
+            top: headerTop,
           },
         ]}
       >
