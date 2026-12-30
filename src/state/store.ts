@@ -66,6 +66,8 @@ const generalPersistConfig = {
     "recentSearches",
     "dismissedSetupReminders",
     "goldTapped",
+    "tileOrder",
+    "unsavedTileOrders",
   ], // Only persist these fields
 };
 

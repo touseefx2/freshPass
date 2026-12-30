@@ -23,6 +23,7 @@ import { useDealsPlanGate } from "@/src/hooks/useDealsPlanGate";
 import DashboardHeader from "@/src/components/DashboardHeader";
 import { MaterialIcons, MaterialCommunityIcons, Entypo } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { ApiService } from "@/src/services/api";
 import Logger from "@/src/services/logger";
 import { userEndpoints } from "@/src/services/endpoints";
@@ -738,6 +739,8 @@ export default function AccountScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { showBanner } = useNotificationContext();
+  // The page scrolls while a tile is dragged near its edge
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [buyPlanModalVisible, setBuyPlanModalVisible] = useState(false);
   const [affiliationPlanVisible, setAffiliationPlanVisible] = useState(false);
@@ -1189,7 +1192,8 @@ export default function AccountScreen() {
     return (
       <View style={styles.container}>
         <DashboardHeader />
-        <ScrollView
+        <Animated.ScrollView
+          ref={scrollRef}
           style={styles.content}
           contentContainerStyle={styles.contentContainer}
           showsVerticalScrollIndicator={false}
@@ -1226,9 +1230,7 @@ export default function AccountScreen() {
               {t("bmSubtitle")}
             </Text>
           </View>
-          <BusinessManagementGrid
-            horizontalPadding={moderateWidthScale(16)}
-          />
+          <BusinessManagementGrid scrollableRef={scrollRef} />
 
           {/* Account settings section */}
           <View style={styles.sectionHeaderBlock}>
@@ -1258,7 +1260,7 @@ export default function AccountScreen() {
             })}
           </View>
           <AppVersionLabel />
-        </ScrollView>
+        </Animated.ScrollView>
 
         <BuyBusinessPlanModal
           visible={buyPlanModalVisible}
@@ -1406,7 +1408,8 @@ export default function AccountScreen() {
       ) : (
         <DashboardHeader />
       )}
-      <ScrollView
+      <Animated.ScrollView
+        ref={scrollRef}
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
@@ -1444,7 +1447,7 @@ export default function AccountScreen() {
             </View>
             <ManagementTileGrid
               tiles={activityTiles}
-              horizontalPadding={moderateWidthScale(16)}
+              scrollableRef={scrollRef}
             />
           </>
         ) : null}
@@ -1475,7 +1478,7 @@ export default function AccountScreen() {
           })}
         </View>
         <AppVersionLabel />
-      </ScrollView>
+      </Animated.ScrollView>
 
       <BuyBusinessPlanModal
         visible={buyPlanModalVisible}

@@ -136,6 +136,13 @@ export interface GeneralState {
    * logout so the glow doesn't come back on the next login)
    */
   goldTapped: Record<string, string[]>;
+  /**
+   * Profile page tiles in the order the user dragged them to, by "role:userId"
+   * (persisted copy of the server's). Missing = the default order.
+   */
+  tileOrder: Record<string, string[]>;
+  /** "role:userId" of the orders the server doesn't have yet (persisted) */
+  unsavedTileOrders: string[];
 }
 
 export interface ChatContactItem {
@@ -212,6 +219,8 @@ const initialState: GeneralState = {
   chatTryOnPreselectedUrls: [],
   dismissedSetupReminders: [],
   goldTapped: {},
+  tileOrder: {},
+  unsavedTileOrders: [],
 };
 
 const generalSlice = createSlice({
@@ -461,6 +470,40 @@ const generalSlice = createSlice({
     setGoldTapped(state, action: PayloadAction<Record<string, string[]>>) {
       state.goldTapped = action.payload;
     },
+    /** Profile tiles were dragged into a new order */
+    setTileOrder(
+      state,
+      action: PayloadAction<{ owner: string; keys: string[] }>,
+    ) {
+      const { owner, keys } = action.payload;
+      state.tileOrder = { ...state.tileOrder, [owner]: keys };
+      if (!state.unsavedTileOrders?.includes(owner)) {
+        state.unsavedTileOrders = [...(state.unsavedTileOrders ?? []), owner];
+      }
+    },
+    /** The server has this order, unless the user dragged again meanwhile */
+    markTileOrderSaved(
+      state,
+      action: PayloadAction<{ owner: string; keys: string[] }>,
+    ) {
+      const { owner, keys } = action.payload;
+      if (state.tileOrder?.[owner]?.join() !== keys.join()) return;
+      state.unsavedTileOrders = (state.unsavedTileOrders ?? []).filter(
+        (item) => item !== owner,
+      );
+    },
+    /** Orders from the server; null = never changed, so the default order */
+    setLoadedTileOrders(
+      state,
+      action: PayloadAction<Record<string, string[] | null>>,
+    ) {
+      const next = { ...state.tileOrder };
+      Object.entries(action.payload).forEach(([owner, keys]) => {
+        if (keys) next[owner] = keys;
+        else delete next[owner];
+      });
+      state.tileOrder = next;
+    },
     setBookingTryOnSelectionForJob(
       state,
       action: PayloadAction<{ jobId: string; urls: string[] }>,
@@ -601,6 +644,8 @@ const generalSlice = createSlice({
       state.chatAttachmentUrls = [];
       state.chatTryOnPreselectedUrls = [];
       state.dismissedSetupReminders = [];
+      state.tileOrder = {};
+      state.unsavedTileOrders = [];
     },
   },
 });
@@ -650,6 +695,9 @@ export const {
   dismissSetupReminder,
   markGoldTapped,
   setGoldTapped,
+  setTileOrder,
+  markTileOrderSaved,
+  setLoadedTileOrders,
   resetSetupReminders,
   setIsFirstShowTryOn,
   setHasSeenReelsSwipeGuide,
