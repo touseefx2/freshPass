@@ -8735,5 +8735,15 @@
   "saeReadRecommendation": "اقرأ التوصية",
   "saeChooseProToShop": "اختر محترفًا للتسوّق.",
   "saeProRecommendationTitle": "توصية {{name}}",
-  "saeSelectPro": "اختر {{name}}"
+  "saeSelectPro": "اختر {{name}}",
+  "phoneSongTitle": "استخدم أغنيتك الخاصة",
+  "phoneSongConfirmTitle": "أكّد موسيقاك",
+  "phoneSongUse": "استخدم هذه الأغنية",
+  "phoneSongStartHint": "اسحب المربع لاختيار مكان بدء الأغنية",
+  "phoneSongStartsAt": "تبدأ عند {{time}}",
+  "phoneSongYours": "أغنيتك",
+  "phoneSongUploading": "جارٍ رفع الأغنية… {{percent}}%",
+  "phoneSongTooLarge": "يجب ألا يتجاوز حجم الملف الصوتي 25 ميغابايت.",
+  "phoneSongTooLong": "يجب ألا تتجاوز مدة صوت الريل 5 دقائق.",
+  "reelNoSound": "بدون صوت"
 }

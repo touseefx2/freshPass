@@ -17,7 +17,6 @@ import {
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { CloseIcon, LeafLogo } from "@/assets/icons";
-import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
@@ -66,7 +65,8 @@ import {
   handleMediaLibraryPermission,
 } from "@/src/services/mediaPermissionService";
 import type { MediaUploadSourceType } from "@/src/types/media";
-import { ensureLocalMediaFileUri } from "@/src/utils/localMediaUri";
+import { usePhoneSong } from "@/src/hooks/usePhoneSong";
+import { markExportedMusic, playableMusicUrl } from "@/src/utils/phoneMusic";
 import {
   exportReelProject,
   ReelClipUnreadableError,
@@ -2026,7 +2026,13 @@ export default function ReelStudioScreen() {
 
   // ── AI auto reel: the chosen song plays with the preview ──────────
   // Preview only — it isn't put in the file (the server adds it to the reel).
-  const reelSongUrl = reelMusicOptions ? (reelMusic?.url ?? null) : null;
+  const reelSongUrl = reelMusicOptions ? playableMusicUrl(reelMusic) : null;
+  // A phone song starts where the user chose and doesn't repeat
+  const reelSongStartMs = reelMusic?.phone
+    ? reelMusic.phone.startSeconds * 1000
+    : null;
+  const reelSongStartRef = useRef(reelSongStartMs);
+  reelSongStartRef.current = reelSongStartMs;
   const reelSongRef = useRef<Audio.Sound | null>(null);
   const reelSongDurationRef = useRef(0);
   const syncReelSong = useCallback(async (reelMs: number) => {
@@ -2038,7 +2044,17 @@ export default function ReelStudioScreen() {
         return;
       }
       const duration = reelSongDurationRef.current;
-      await snd.setPositionAsync(duration > 0 ? reelMs % duration : reelMs);
+      const phoneStart = reelSongStartRef.current;
+      if (phoneStart != null) {
+        const at = phoneStart + reelMs;
+        if (duration > 0 && at >= duration) {
+          await snd.pauseAsync();
+          return;
+        }
+        await snd.setPositionAsync(at);
+      } else {
+        await snd.setPositionAsync(duration > 0 ? reelMs % duration : reelMs);
+      }
       await snd.playAsync();
     } catch {}
   }, []);
@@ -2057,7 +2073,7 @@ export default function ReelStudioScreen() {
         });
         const { sound, status } = await Audio.Sound.createAsync(
           { uri: reelSongUrl },
-          { shouldPlay: false, isLooping: true },
+          { shouldPlay: false, isLooping: reelSongStartRef.current == null },
         );
         if (cancelled) {
           await sound.unloadAsync();
@@ -2075,7 +2091,7 @@ export default function ReelStudioScreen() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reelSongUrl]);
+  }, [reelSongUrl, reelSongStartMs]);
   useEffect(
     () => () => {
       reelSongRef.current?.unloadAsync().catch(() => {});
@@ -2413,32 +2429,12 @@ export default function ReelStudioScreen() {
     [pushHistory],
   );
 
-  const pickMusic = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["audio/*"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (result.canceled || !result.assets?.[0]) {
-        setMusicPickMode(null);
-        return;
-      }
-      const asset = result.assets[0];
-      const localMusic = await ensureLocalMediaFileUri(
-        asset.uri,
-        (asset.name || "music.mp3").split(".").pop() || "mp3",
-      );
-      await placeMusic({
-        uri: localMusic,
-        name: asset.name || t("backgroundMusic"),
-        credit: null,
-      });
-    } catch (error) {
-      Logger.error("Music pick failed:", error);
-      showBanner(t("error"), t("failedToSelectMusic"), "error", 2500);
-    }
-  }, [placeMusic, showBanner, t]);
+  const { pickPhoneSong, phoneSongSheet } = usePhoneSong({
+    check: "any",
+    onPicked: (song) =>
+      void placeMusic({ uri: song.uri, name: song.name, credit: null }),
+    onCancel: () => setMusicPickMode(null),
+  });
 
   /** Free library pick. Copies into cache so removing the download later can't break export. */
   const applyLibraryTrack = useCallback(
@@ -2468,6 +2464,11 @@ export default function ReelStudioScreen() {
     setMusicLibraryOpen(true);
   }, []);
 
+  /** A song preview / sheet of the auto reel music field has the sound. */
+  const pauseForMusicField = useCallback((audioBusy: boolean) => {
+    if (audioBusy) setPlaying(false);
+  }, []);
+
   /** "Add music" / "+" / swap → sheet (library / phone). */
   const openMusicSource = useCallback(
     (mode: "add" | "replace" | null) => {
@@ -2484,10 +2485,13 @@ export default function ReelStudioScreen() {
       // Pickers can't present while the sheet's Modal is still dismissing (iOS).
       setTimeout(() => {
         if (source === "library") openMusicLibrary();
-        else void pickMusic();
+        else {
+          setPlaying(false);
+          void pickPhoneSong();
+        }
       }, 400);
     },
-    [openMusicLibrary, pickMusic],
+    [openMusicLibrary, pickPhoneSong],
   );
 
   const removeSelectedMusic = useCallback(() => {
@@ -3126,6 +3130,12 @@ export default function ReelStudioScreen() {
       }
     }
 
+    markExportedMusic(
+      videoUri,
+      musicTracks.filter((m) => musicSchedule.some((s) => s.segId === m.id)),
+      clips,
+    );
+
     return {
       key: exportKey,
       uri: videoUri,
@@ -3147,6 +3157,7 @@ export default function ReelStudioScreen() {
     dismissKeyboard,
     exportKey,
     exporting,
+    musicSchedule,
     musicTracks,
     mutedClipCount,
     overlayText,
@@ -3906,6 +3917,7 @@ export default function ReelStudioScreen() {
             <DesignMusicField
               value={reelMusic}
               onChange={setReelMusic}
+              onAudioBusyChange={pauseForMusicField}
               lengthSeconds={reelMusicOptions.lengthSeconds}
               disabled={busy}
               compact={!reelMusicOptions.defaultMusic}
@@ -4833,6 +4845,8 @@ export default function ReelStudioScreen() {
         }}
         onSelect={(track) => void applyLibraryTrack(track)}
       />
+
+      {phoneSongSheet}
     </View>
   );
 }

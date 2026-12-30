@@ -45,7 +45,7 @@ export function useMusicPreview() {
     if (old) void dispose(old);
   }, []);
 
-  const toggle = useCallback(async (id: string, url: string, local?: string, offline = false) => {
+  const toggle = useCallback(async (id: string, url: string, local?: string, offline = false, startMs = 0) => {
     const previous = current.current;
     const sources: ("local" | "stream" | "cache")[] = [];
     if (local) sources.push("local");
@@ -115,6 +115,7 @@ export function useMusicPreview() {
         // Load paused so a late network response cannot start a discarded song.
         await s.sound.loadAsync({ uri }, {
           shouldPlay: false, isMuted: false, volume: 1, progressUpdateIntervalMillis: 250,
+          ...(startMs > 0 ? { positionMillis: startMs } : null),
         }, false);
         if (current.current !== s) return void dispose(s);
         s.sound.setOnPlaybackStatusUpdate((status) => update(s, status));

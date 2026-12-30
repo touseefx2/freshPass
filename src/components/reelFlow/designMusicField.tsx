@@ -23,10 +23,17 @@ import {
   moderateWidthScale,
 } from "@/src/theme/dimensions";
 import MusicLibrarySheet from "@/src/components/videoEditor/musicLibrarySheet";
+import SourcePickerSheet from "@/src/components/videoEditor/sourcePickerSheet";
 import { OptionRow, SectionLabel } from "@/src/components/reelFlow/flowParts";
+import { usePhoneSong } from "@/src/hooks/usePhoneSong";
 import type { LibraryTrack } from "@/src/services/musicLibraryService";
 import type { AutoReelMusic } from "@/src/types/reels";
 import { getDownloadedTracks } from "@/src/services/musicLibraryService";
+import {
+  formatSongTime,
+  phoneSongToMusic,
+  playableMusicUrl,
+} from "@/src/utils/phoneMusic";
 
 /**
  * Silent design (`has_sound: false`): the user must pick a library track or
@@ -35,9 +42,14 @@ import { getDownloadedTracks } from "@/src/services/musicLibraryService";
  * it disables "Pick a track"; unchecking goes back to not chosen.
  * The server adds the music credit to the caption — the app doesn't.
  * `compact`: one card (label, choice, "No music" chip) for busy screens.
- * `defaultMusic` (the template's own song): "Select music" with three
- * choices — that song (selected to start), a library track or No music.
+ * `defaultMusic` (the template's own song): "Select music" with that song
+ * (selected to start), a library track, a song from the phone or No music.
+ * Phone songs (`value.phone`) are added after the copyright confirmation and
+ * get no credit; the screen uploads them with `reelMusicFields`.
  */
+
+/** Box shown on the song when the reel's length isn't known */
+const FALLBACK_REEL_SECONDS = 15;
 
 export function trackToAutoReelMusic(track: LibraryTrack): AutoReelMusic {
   return {
@@ -53,6 +65,8 @@ export function trackToAutoReelMusic(track: LibraryTrack): AutoReelMusic {
 /** Same song: same link, or the same title and artist (a link can differ) */
 function isSameSong(a: AutoReelMusic, b: AutoReelMusic): boolean {
   if (a.url === b.url) return true;
+  // A phone file can happen to have a template song's name
+  if (a.phone || b.phone) return false;
   const norm = (text?: string | null) => (text ?? "").trim().toLowerCase();
   return (
     !!norm(a.title) &&
@@ -287,12 +301,17 @@ export default function DesignMusicField({
   // Last library pick (not the template's song) — its row keeps it to tap again.
   // The template's song can arrive after `value` (review loads it), so it's
   // also left out where the row reads this, not only here
+  const isLibraryValue =
+    !!value &&
+    !value.phone &&
+    !(defaultMusic && isSameSong(value, defaultMusic));
   const lastLibraryRef = useRef<AutoReelMusic | null>(
-    value && !(defaultMusic && isSameSong(value, defaultMusic)) ? value : null,
+    isLibraryValue ? value : null,
   );
-  if (value && !(defaultMusic && isSameSong(value, defaultMusic))) {
-    lastLibraryRef.current = value;
-  }
+  if (isLibraryValue) lastLibraryRef.current = value;
+  // Same for the song from the phone
+  const lastPhoneRef = useRef<AutoReelMusic | null>(value?.phone ? value : null);
+  if (value?.phone) lastPhoneRef.current = value;
 
   // ── Preview of the picked track ───────────────────────────────────
   const { id: previewUrl, loading: previewLoading, playing: previewPlaying,
@@ -310,12 +329,47 @@ export default function DesignMusicField({
   }, [valueUrl, sheetOpen, stopPreview]);
 
   const togglePreview = useCallback(
-    (url: string) => toggle(url, url, localTracks.current.get(url)),
+    (track: AutoReelMusic) =>
+      track.phone?.uri
+        ? toggle(
+            track.url,
+            track.phone.uri,
+            track.phone.uri,
+            true,
+            track.phone.startSeconds * 1000,
+          )
+        : toggle(track.url, track.url, localTracks.current.get(track.url)),
     [toggle],
   );
 
-  // Previews here and the library sheet take the sound from the screen's music
-  const audioBusy = previewUrl != null || sheetOpen;
+  // ── Song from the phone ───────────────────────────────────────────
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const { pickPhoneSong, editPhoneSong, phoneSongOpen, phoneSongSheet } =
+    usePhoneSong({
+      check: "upload",
+      startForSeconds: lengthSeconds || FALLBACK_REEL_SECONDS,
+      onPicked: (song) => {
+        // Same file with another start: its preview must start over
+        void stopPreview();
+        onChange(phoneSongToMusic(song));
+      },
+    });
+  const openPhonePicker = () => {
+    void stopPreview();
+    void pickPhoneSong();
+  };
+  const phoneSubtitle = (music: AutoReelMusic) =>
+    music.phone && music.phone.startSeconds > 0
+      ? `${t("musicFromPhone")} · ${t("phoneSongStartsAt", {
+          time: formatSongTime(music.phone.startSeconds),
+        })}`
+      : t("musicFromPhone");
+  const subtitleOf = (music: AutoReelMusic) =>
+    music.phone ? phoneSubtitle(music) : music.artist;
+
+  // Previews here and the sheets take the sound from the screen's music
+  const audioBusy =
+    previewUrl != null || sheetOpen || sourceOpen || phoneSongOpen;
   useEffect(() => {
     onAudioBusyChange?.(audioBusy);
   }, [audioBusy, onAudioBusyChange]);
@@ -326,12 +380,24 @@ export default function DesignMusicField({
     : null;
 
   const renderPlayButton = (track: AutoReelMusic, small = false) => {
+    // A phone song of an earlier session: the server gives no link to play
+    if (!playableMusicUrl(track)) {
+      return (
+        <View style={small ? styles.smallIcon : styles.cardIcon}>
+          <MaterialIcons
+            name="music-note"
+            size={moderateWidthScale(small ? 20 : 24)}
+            color={theme.selectCard}
+          />
+        </View>
+      );
+    }
     const mine = previewUrl === track.url;
     const playing = mine && previewPlaying;
     return (
       <TouchableOpacity
         activeOpacity={0.8}
-        onPress={() => void togglePreview(track.url)}
+        onPress={() => void togglePreview(track)}
         disabled={disabled || (mine && previewLoading)}
         // Small one: 38 + slop ≥ 44pt to tap
         hitSlop={small ? 8 : 6}
@@ -366,6 +432,37 @@ export default function DesignMusicField({
       minDurationMs={lengthSeconds ? Math.ceil(lengthSeconds) * 1000 : null}
     />
   );
+  // One-card layouts: the card asks where the music comes from first
+  const sourceSheet = (
+    <SourcePickerSheet<"library" | "phone">
+      tone="light"
+      visible={sourceOpen}
+      title={t("musicSelectTitle")}
+      options={[
+        {
+          key: "library",
+          icon: "library-music",
+          title: t("musicFromLibrary"),
+          sub: t("musicFromLibrarySub"),
+        },
+        {
+          key: "phone",
+          icon: "smartphone",
+          title: t("musicFromPhone"),
+          sub: t("musicSourcePhoneSub"),
+        },
+      ]}
+      onClose={() => setSourceOpen(false)}
+      onPick={(source) => {
+        setSourceOpen(false);
+        // Pickers can't present while this sheet is still closing (iOS)
+        setTimeout(() => {
+          if (source === "library") setSheetOpen(true);
+          else openPhonePicker();
+        }, 400);
+      }}
+    />
+  );
 
   if (defaultMusic) {
     const isDefault = !!value && isSameSong(value, defaultMusic);
@@ -377,6 +474,8 @@ export default function DesignMusicField({
         : null;
     const libraryOn =
       !!value && !!libraryTrack && value.url === libraryTrack.url;
+    const phoneTrack = lastPhoneRef.current;
+    const phoneOn = !!value?.phone;
     const tileOff = disabled || noMusic;
     const row = ({
       selected,
@@ -430,6 +529,13 @@ export default function DesignMusicField({
         color={theme.darkGreen}
       />
     );
+    const uncheckedIcon = (
+      <MaterialIcons
+        name="radio-button-unchecked"
+        size={moderateWidthScale(22)}
+        color={theme.lightGreen}
+      />
+    );
     return (
       <View style={styles.wrap}>
         <View style={styles.header}>
@@ -467,11 +573,7 @@ export default function DesignMusicField({
               isDefault && !noMusic ? (
                 checkIcon
               ) : (
-                <MaterialIcons
-                  name="radio-button-unchecked"
-                  size={moderateWidthScale(22)}
-                  color={theme.lightGreen}
-                />
+                uncheckedIcon
               ),
             title: defaultMusic.title,
             subtitle: [t("musicTemplateSong"), defaultMusic.artist]
@@ -509,15 +611,7 @@ export default function DesignMusicField({
                 >
                   <Text style={styles.changeText}>{t("change")}</Text>
                 </TouchableOpacity>
-                {libraryOn && !noMusic ? (
-                  checkIcon
-                ) : (
-                  <MaterialIcons
-                    name="radio-button-unchecked"
-                    size={moderateWidthScale(22)}
-                    color={theme.lightGreen}
-                  />
-                )}
+                {libraryOn && !noMusic ? checkIcon : uncheckedIcon}
               </>
             ) : (
               <MaterialIcons
@@ -535,22 +629,81 @@ export default function DesignMusicField({
             onPress: () =>
               libraryTrack ? onChange(libraryTrack) : setSheetOpen(true),
           })}
+          <View style={styles.choiceDivider} />
+          {row({
+            selected: phoneOn,
+            role: phoneTrack ? "radio" : "button",
+            leading: phoneTrack ? (
+              renderPlayButton(phoneTrack, true)
+            ) : (
+              <View style={styles.smallIcon}>
+                <MaterialIcons
+                  name="smartphone"
+                  size={moderateWidthScale(20)}
+                  color={theme.selectCard}
+                />
+              </View>
+            ),
+            trailing: phoneTrack ? (
+              <>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={openPhonePicker}
+                  disabled={tileOff}
+                  hitSlop={8}
+                  style={styles.changeButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t("change")}, ${t("musicFromPhone")}`}
+                >
+                  <Text style={styles.changeText}>{t("change")}</Text>
+                </TouchableOpacity>
+                {phoneOn ? checkIcon : uncheckedIcon}
+              </>
+            ) : (
+              <MaterialIcons
+                name="chevron-right"
+                size={moderateWidthScale(24)}
+                color={theme.darkGreen}
+              />
+            ),
+            title: phoneTrack ? phoneTrack.title : t("musicFromPhone"),
+            subtitle: phoneTrack
+              ? phoneSubtitle(phoneTrack)
+              : t("musicSourcePhoneSub"),
+            onPress: () => {
+              if (!phoneTrack) {
+                openPhonePicker();
+              } else if (phoneOn && phoneTrack.phone?.uri) {
+                // Already selected: choose another start point
+                void stopPreview();
+                editPhoneSong({
+                  uri: phoneTrack.phone.uri,
+                  name: phoneTrack.title,
+                  durationMs: phoneTrack.phone.durationMs,
+                  startSeconds: phoneTrack.phone.startSeconds,
+                });
+              } else {
+                onChange(phoneTrack);
+              }
+            },
+          })}
         </View>
         {error ? (
           <Text style={styles.error} accessibilityRole="alert">
             {error}
           </Text>
-        ) : value ? (
+        ) : value && !value.phone ? (
           <Text style={styles.note}>{t("designMusicCreditNote")}</Text>
         ) : null}
         {librarySheet}
+        {phoneSongSheet}
       </View>
     );
   }
 
   if (compact) {
     const valueText = value
-      ? [value.title, value.artist].filter(Boolean).join(" · ")
+      ? [value.title, subtitleOf(value)].filter(Boolean).join(" · ")
       : noMusic
         ? t("designNoMusicSub")
         : lengthSeconds
@@ -558,10 +711,10 @@ export default function DesignMusicField({
           : t("designMusicPickTrack");
     return (
       <View style={styles.wrap}>
-        {/* Card opens the library (also from No music — picking a track replaces it) */}
+        {/* Card asks library / phone (also from No music — picking a track replaces it) */}
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setSheetOpen(true)}
+          onPress={() => setSourceOpen(true)}
           disabled={disabled}
           style={[
             styles.card,
@@ -617,10 +770,12 @@ export default function DesignMusicField({
           <Text style={styles.error} accessibilityRole="alert">
             {error}
           </Text>
-        ) : value ? (
+        ) : value && !value.phone ? (
           <Text style={styles.note}>{t("designMusicCreditNote")}</Text>
         ) : null}
+        {sourceSheet}
         {librarySheet}
+        {phoneSongSheet}
       </View>
     );
   }
@@ -652,12 +807,12 @@ export default function DesignMusicField({
         icon="library-music"
         iconNode={playButton}
         title={value ? value.title : t("designMusicPickTrack")}
-        subtitle={value ? value.artist : lengthLabel}
+        subtitle={value ? subtitleOf(value) : lengthLabel}
         done={!!value}
-        onPress={() => setSheetOpen(true)}
+        onPress={() => setSourceOpen(true)}
         disabled={disabled || noMusic}
       />
-      {value ? (
+      {value && !value.phone ? (
         <Text style={styles.hint}>{t("designMusicCreditNote")}</Text>
       ) : null}
       {error ? (
@@ -665,7 +820,9 @@ export default function DesignMusicField({
           {error}
         </Text>
       ) : null}
+      {sourceSheet}
       {librarySheet}
+      {phoneSongSheet}
     </View>
   );
 }

@@ -36,6 +36,11 @@ import { ApiService } from "@/src/services/api";
 import { aiRequestsEndpoints, chatEndpoints } from "@/src/services/endpoints";
 import { importVideoFromAi } from "@/src/services/mediaLibraryService";
 import {
+  isJobConfirmed,
+  rememberJobConfirmation,
+} from "@/src/services/phoneMusicService";
+import PhoneSongSheet from "@/src/components/reelFlow/phoneSongSheet";
+import {
   getGenerationStatus,
   getMyReel,
   unpublishReel,
@@ -1115,8 +1120,13 @@ export default function AiResults() {
     [downloadMedia, normalized?.socialMedia?.jobType],
   );
 
+  /** The server wants the copyright confirmation for the reel's own song */
+  const [copyrightSheetOpen, setCopyrightSheetOpen] = useState(false);
+  const usesOwnMusic =
+    normalized?.socialMedia?.music?.source?.toLowerCase() === "uploaded";
+
   /** Classic AI reel: import video then publish. Shotstack: draft reel already exists. */
-  const handlePublishAsReel = useCallback(async () => {
+  const publishAsReel = useCallback(async (justConfirmed: boolean) => {
     if (publishingAsReel) return;
     if (reelId) {
       router.push({
@@ -1128,21 +1138,31 @@ export default function AiResults() {
     if (!jobId) return;
     setPublishingAsReel(true);
     try {
-      const video = await importVideoFromAi(jobId);
+      // Ticked when the song was picked. Not known here (other phone, older
+      // app) → the server answers 422 and the box is shown below
+      const video = await importVideoFromAi(
+        jobId,
+        justConfirmed || (usesOwnMusic && (await isJobConfirmed(jobId))),
+      );
       router.push({
         pathname: "/(main)/publishReel" as any,
         params: { mediaAssetId: String(video.id) },
       });
     } catch (error: any) {
+      if (error?.data?.errors?.copyright_confirmed) {
+        setCopyrightSheetOpen(true);
+        return;
+      }
       const message =
         error?.data?.errors?.job_id?.[0] ||
+        error?.data?.errors?.copyright_wording_version?.[0] ||
         error?.message ||
         t("failedToPublishAsReel");
       showBanner(t("error"), message, "error", 4000);
     } finally {
       setPublishingAsReel(false);
     }
-  }, [jobId, reelId, publishingAsReel, router, showBanner, t]);
+  }, [jobId, reelId, publishingAsReel, router, showBanner, t, usesOwnMusic]);
 
   // Published: take the reel off FreshPass (same call as the media library)
   const handleUnpublish = useCallback(async () => {
@@ -1864,7 +1884,7 @@ export default function AiResults() {
               ) : (
                 <TouchableOpacity
                   style={styles.publishReelChip}
-                  onPress={handlePublishAsReel}
+                  onPress={() => void publishAsReel(false)}
                   disabled={publishingAsReel}
                   activeOpacity={0.7}
                   accessibilityRole="button"
@@ -2760,6 +2780,18 @@ export default function AiResults() {
             </TouchableOpacity>
           </View>
         )}
+
+      <PhoneSongSheet
+        visible={copyrightSheetOpen}
+        song={null}
+        onClose={() => setCopyrightSheetOpen(false)}
+        onConfirm={async () => {
+          setCopyrightSheetOpen(false);
+          if (!jobId) return;
+          await rememberJobConfirmation(jobId);
+          void publishAsReel(true);
+        }}
+      />
     </View>
   );
 }

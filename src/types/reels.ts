@@ -1,5 +1,6 @@
 import type { MediaVideo } from "@/src/types/media";
 import type { ShopProduct } from "@/src/types/shopProduct";
+import type { PhoneSong } from "@/src/utils/phoneMusic";
 import type {
   OwnerReelRetailerProduct,
   ReelRetailerProduct,
@@ -95,6 +96,8 @@ export type ReelVideo = {
   duration_seconds?: number | null;
   width?: number | null;
   height?: number | null;
+  /** FreshPass removed the sound (copyright); `playback_url` is already silent */
+  audio_muted?: boolean;
 };
 
 /** Linked promotion on a reel (returned by backend when active/open) */
@@ -503,10 +506,7 @@ export type GenerateReelPayload = {
   texts: Record<string, string>;
   category_id: number;
   caption: string;
-  music_asset_id?: number | null;
-  /** Library track, or null = no music. Left out = the template's song. Not with music_asset_id. */
-  music?: AutoReelMusic | null;
-};
+} & Partial<ReelMusicFields>;
 
 export type GenerateReelResponse = {
   reel_id: number;
@@ -739,6 +739,8 @@ export type AutoReelDesign = {
   choices?: Record<string, AutoReelChoice | null> | null;
   /** Music in the current reel (null = none); not sent on older reels */
   music?: AutoReelMusic | null;
+  /** The user's own song in the current reel (null = none) */
+  phone_music?: { media_asset_id: number; start_seconds?: number | null } | null;
   /** Auto build: stages the AI couldn't find (empty when all were found) */
   missing_stages?: string[] | null;
   /** Auto build: message to show when stages are missing */
@@ -755,7 +757,28 @@ export type AutoReelMusic = {
   license: string;
   license_version: string | null;
   source_url: string | null;
+  /**
+   * App only: a song from the user's phone (`url` is then its local file).
+   * Never sent as `music` — build the request with `reelMusicFields`.
+   */
+  phone?: PhoneSong;
 };
+
+/**
+ * Music in a create / build / generate request: a library track, null = no
+ * music, or an uploaded phone song with the copyright confirmation (never both).
+ * All left out = the template's song / the reel's current music.
+ */
+export type ReelMusicFields =
+  | { music: AutoReelMusic | null; phone_music_asset_id?: never }
+  | {
+      music?: never;
+      phone_music_asset_id: number;
+      /** Second of the song the reel starts from (left out = the beginning) */
+      music_start_seconds?: number;
+      copyright_confirmed: true;
+      copyright_wording_version: string;
+    };
 
 /**
  * POST /api/auto-reels/{id}/build — from `review`: one choice per photo/video
@@ -765,8 +788,7 @@ export type AutoReelMusic = {
 export type BuildAutoReelPayload = {
   slots?: Record<string, { at: number } | { media_asset_id: number }>;
   texts?: Record<string, string>;
-  music?: AutoReelMusic | null;
-};
+} & Partial<ReelMusicFields>;
 
 /** Draft reel attached to a ready auto reel */
 export type AutoReelDraft = {
@@ -872,9 +894,7 @@ export type CreateAutoReelPayload = {
   /** Photo designs: uploaded media id per slot key */
   slot_media?: Record<string, number>;
   texts?: Record<string, string>;
-  /** Photo designs that are silent */
-  music?: AutoReelMusic | null;
-};
+} & Partial<ReelMusicFields>;
 
 /**
  * Owner can change any reel in the business; staff only the ones they made
@@ -958,11 +978,25 @@ export function keyedFieldErrors(
   return out;
 }
 
-/** 422 on `music`, `music.url`, `music.license`… */
+/** 422 fields about a phone song and its copyright confirmation */
+const PHONE_MUSIC_ERROR_FIELDS: readonly string[] = [
+  "phone_music_asset_id",
+  "music_start_seconds",
+  "copyright_confirmed",
+  "copyright_wording_version",
+];
+
+/** 422 on `music`, `music.url`, `music.license`… or on a phone song */
 export function musicFieldError(error: any): string | null {
   const errors = error?.data?.errors ?? {};
   for (const [field, value] of Object.entries(errors)) {
-    if (field !== "music" && !field.startsWith("music.")) continue;
+    if (
+      field !== "music" &&
+      !field.startsWith("music.") &&
+      !PHONE_MUSIC_ERROR_FIELDS.includes(field)
+    ) {
+      continue;
+    }
     const message = Array.isArray(value) ? value[0] : value;
     if (typeof message === "string") return message;
   }

@@ -8434,5 +8434,15 @@
   "saeReadRecommendation": "Read recommendation",
   "saeChooseProToShop": "Choose a pro to shop.",
   "saeProRecommendationTitle": "{{name}}'s recommendation",
-  "saeSelectPro": "Choose {{name}}"
+  "saeSelectPro": "Choose {{name}}",
+  "phoneSongTitle": "Use your own song",
+  "phoneSongConfirmTitle": "Confirm your music",
+  "phoneSongUse": "Use this song",
+  "phoneSongStartHint": "Drag the box to choose where the song starts",
+  "phoneSongStartsAt": "starts at {{time}}",
+  "phoneSongYours": "Your song",
+  "phoneSongUploading": "Uploading song… {{percent}}%",
+  "phoneSongTooLarge": "Audio files must be 25 MB or smaller.",
+  "phoneSongTooLong": "Audio for a reel must be 5 minutes or shorter.",
+  "reelNoSound": "No sound"
 }

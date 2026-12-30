@@ -16,7 +16,6 @@ import {
 import type { TextInput as TextInputType } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { CloseIcon } from "@/assets/icons";
-import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { launchImageLibraryAsync, launchCameraAsync } from "@/src/utils/mediaPicker";
@@ -62,7 +61,8 @@ import {
   handleMediaLibraryPermission,
 } from "@/src/services/mediaPermissionService";
 import type { MediaUploadSourceType } from "@/src/types/media";
-import { ensureLocalMediaFileUri } from "@/src/utils/localMediaUri";
+import { usePhoneSong } from "@/src/hooks/usePhoneSong";
+import { markExportedMusic } from "@/src/utils/phoneMusic";
 import { MIN_REEL_SECONDS, REEL_LIMIT_FALLBACK } from "@/src/utils/reelLimits";
 import ClipTimeline from "@/src/components/videoEditor/clipTimeline";
 import ClipEditor from "@/src/components/videoEditor/clipEditor";
@@ -2057,29 +2057,11 @@ export default function EditVideoScreen() {
     [pushHistory],
   );
 
-  const pickMusic = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["audio/*"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      const localMusic = await ensureLocalMediaFileUri(
-        asset.uri,
-        (asset.name || "music.mp3").split(".").pop() || "mp3",
-      );
-      await placeMusic({
-        uri: localMusic,
-        name: asset.name || t("backgroundMusic"),
-        credit: null,
-      });
-    } catch (error) {
-      Logger.error("Music pick failed:", error);
-      showBanner(t("error"), t("failedToSelectMusic"), "error", 2500);
-    }
-  }, [placeMusic, showBanner, t]);
+  const { pickPhoneSong, phoneSongSheet } = usePhoneSong({
+    check: "any",
+    onPicked: (song) =>
+      void placeMusic({ uri: song.uri, name: song.name, credit: null }),
+  });
 
   /** Free library pick. Copies into cache so removing the download later can't break export. */
   const applyLibraryTrack = useCallback(
@@ -2659,6 +2641,11 @@ export default function EditVideoScreen() {
         setExportProgress(0);
       }
     }
+    markExportedMusic(
+      videoUri,
+      musicTracks.filter((m) => musicSchedule.some((s) => s.segId === m.id)),
+      clips,
+    );
     if (isSaveMode && params.requestId) {
       // Keep a copy on the phone, then hand the file back — no publish here.
       let savedToGallery = false;
@@ -2722,6 +2709,7 @@ export default function EditVideoScreen() {
     exporting,
     isSaveMode,
     maxSeconds,
+    musicSchedule,
     musicTracks,
     mutedClipCount,
     overlayText,
@@ -3360,7 +3348,10 @@ export default function EditVideoScreen() {
                       <View style={styles.musicAddDivider} />
                       <TouchableOpacity
                         style={styles.musicPhoneBtn}
-                        onPress={() => void pickMusic()}
+                        onPress={() => {
+                          setPlaying(false);
+                          void pickPhoneSong();
+                        }}
                         disabled={busy}
                         activeOpacity={0.75}
                         accessibilityRole="button"
@@ -3833,6 +3824,8 @@ export default function EditVideoScreen() {
         onClose={() => setMusicLibraryOpen(false)}
         onSelect={(track) => void applyLibraryTrack(track)}
       />
+
+      {phoneSongSheet}
     </View>
   );
 }

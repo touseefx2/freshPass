@@ -8430,5 +8430,15 @@
   "saeReadRecommendation": "おすすめを読む",
   "saeChooseProToShop": "購入するプロを選んでください。",
   "saeProRecommendationTitle": "{{name}}さんのおすすめ",
-  "saeSelectPro": "{{name}}さんを選ぶ"
+  "saeSelectPro": "{{name}}さんを選ぶ",
+  "phoneSongTitle": "自分の曲を使う",
+  "phoneSongConfirmTitle": "音楽の確認",
+  "phoneSongUse": "この曲を使う",
+  "phoneSongStartHint": "枠をドラッグして曲の開始位置を選択",
+  "phoneSongStartsAt": "{{time}}から開始",
+  "phoneSongYours": "あなたの曲",
+  "phoneSongUploading": "曲をアップロード中… {{percent}}%",
+  "phoneSongTooLarge": "音声ファイルは25 MB以下にしてください。",
+  "phoneSongTooLong": "リールの音声は5分以内にしてください。",
+  "reelNoSound": "音声なし"
 }

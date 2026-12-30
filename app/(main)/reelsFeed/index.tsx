@@ -192,6 +192,7 @@ function mapOwnerReelToFeedReel(
       duration_seconds: video.duration_seconds ?? null,
       width: video.width ?? null,
       height: video.height ?? null,
+      audio_muted: video.audio_muted === true,
     },
     category: owner.category,
     service: owner.service,
@@ -2385,6 +2386,22 @@ function ReelFeedItemBase({
               </TouchableOpacity>
             )}
 
+            {/* FreshPass removed the sound (copyright) */}
+            {reel.video?.audio_muted === true && (
+              <View style={styles.metaRow}>
+                <View style={styles.metaItem}>
+                  <MaterialIcons
+                    name="volume-off"
+                    size={moderateWidthScale(14)}
+                    color={theme.white85}
+                  />
+                  <Text style={styles.metaText} numberOfLines={1}>
+                    {t("reelNoSound")}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {(cityState || !!categoryName) && !freshyLook && !challenge && (
               <View style={styles.metaRow}>
                 {!!cityState && (
@@ -3076,7 +3093,6 @@ export default function ReelsFeedScreen() {
   const isOwnerMode =
     params.mode === "owner" && (isBusiness || user.userRole === "staff");
   const shouldOpenComments = params.open_comments === "1";
-  const fromNotification = params.from_notification === "1";
   // Challenges is a customer tab; business opens the pro screen instead
   const initialTab: FeedTabKey =
     params.tab === "following"
@@ -3515,9 +3531,9 @@ export default function ReelsFeedScreen() {
             }
             if (isStale()) return;
           }
-          if (firstReelGone && fromNotification) {
-            // Deleted / unpublished / removed: say so instead of opening
-            // the general feed
+          if (firstReelGone) {
+            // Deleted / unpublished / removed, or its business was closed:
+            // say so and go back instead of opening the general feed
             showBanner(t("reelsSvcReelNotFound"), "", "error", 3000);
             // Cold start from a push has nothing behind it → Home
             if (router.canGoBack()) router.back();
@@ -3604,7 +3620,6 @@ export default function ReelsFeedScreen() {
       ensureOwnerBusinessLocation,
       feedTab,
       firstReelId,
-      fromNotification,
       isOwnerMode,
       isPreviewMode,
       ownerBusinessId,

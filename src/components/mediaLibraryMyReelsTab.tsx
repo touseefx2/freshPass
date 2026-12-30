@@ -978,6 +978,18 @@ export default function MediaLibraryMyReelsTab({
                   </Text>
                 </View>
               )}
+              {item.video?.audio_muted === true && (
+                <View style={styles.promoIndicator}>
+                  <MaterialIcons
+                    name="volume-off"
+                    size={moderateWidthScale(11)}
+                    color={theme.selectCard}
+                  />
+                  <Text style={styles.promoIndicatorText} numberOfLines={1}>
+                    {t("reelNoSound")}
+                  </Text>
+                </View>
+              )}
               {/* FreshPass's note after a review / take-down, or why a live
                   product reel isn't showing right now */}
               {item.status === "draft" && item.review?.note ? (

@@ -138,6 +138,12 @@ export type NotificationSubType =
   | "posting_restored"
   | "account_suspended"
   | "account_restored"
+  // Copyright (type "moderation"; data.reel_id, strikes: also strikes, reel_action, suspended_until)
+  | "reel_muted"
+  | "reel_unmuted"
+  | "copyright_strike"
+  | "copyright_strike_reversed"
+  | "account_banned"
   | "staff_removed"
   | "staff_paused"
   | "staff_restored"
@@ -184,6 +190,24 @@ const MODERATION_SUB_TYPES: string[] = [
   "posting_restored",
   "account_suspended",
   "account_restored",
+  "reel_muted",
+  "reel_unmuted",
+  "copyright_strike",
+  "copyright_strike_reversed",
+  "account_banned",
+];
+
+/** The server signed this account out: suspended, or closed for good. */
+const SIGNED_OUT_SUB_TYPES: string[] = ["account_suspended", "account_banned"];
+
+/** Moderation alerts about one reel (`data.reel_id`): a tap opens it. */
+const MODERATED_REEL_SUB_TYPES: string[] = [
+  "moderation_warning",
+  "posting_suspended",
+  "reel_muted",
+  "reel_unmuted",
+  "copyright_strike",
+  "copyright_strike_reversed",
 ];
 
 /** A business removed this user from its team (type and sub_type both). */
@@ -418,8 +442,9 @@ async function openAwaitingOutcomes(fromInAppList?: boolean): Promise<void> {
  * - type "product" (website /open?type=product&model_id&ref; customer): ref = affiliate code → click reported
  *   (errors ignored) → marketplace product; guest → ref kept for after sign-in, product opens
  * - type "affiliate_payouts" (Stripe onboarding return /open link; customer) → affiliate/payouts (refetch signal)
- * - type "moderation" (push: subType only): warning / posting_suspended + reel_id → reelsFeed (404 → stay);
- *   account_suspended → sign out if still signed in; restored → nothing
+ * - type "moderation" (push: subType only): warning / posting_suspended / reel_muted / reel_unmuted /
+ *   copyright_strike(_reversed) + reel_id → reelsFeed (404 → stay);
+ *   account_suspended / account_banned → sign out if still signed in; restored → nothing
  * - type "staff_removed" (removed from a team; model_id = old business, never opened): signed out → sign-in as
  *   business; old staff session still held → sign out → sign-in; business not set up → completeProfile; no plan → plan picker
  * - type "staff_paused" | "staff_restored" (staff; business moved to Solo / back to Business) → refetch status → Home
@@ -699,7 +724,7 @@ export async function navigateFromPushNotification(
 
   // Already signed out by the server — no mode switch (it needs a token)
   if (
-    getNotificationSubType(data) === "account_suspended" ||
+    SIGNED_OUT_SUB_TYPES.includes(getNotificationSubType(data) ?? "") ||
     isStaffRemovedNotification(data)
   ) {
     navigateFromNotificationData(router, data, navOptions);
@@ -785,7 +810,7 @@ export function navigateFromNotificationData(
   const subType = getNotificationSubType(data);
 
   if (type === "moderation") {
-    if (subType === "account_suspended") {
+    if (SIGNED_OUT_SUB_TYPES.includes(subType ?? "")) {
       // The server deleted the token; if this device still holds it, sign
       // out now (no API call) and land on the sign-in screen.
       if (store.getState().user.accessToken) {
@@ -794,10 +819,7 @@ export function navigateFromNotificationData(
       return;
     }
     const reelId = pickNumber(data, "reel_id");
-    if (
-      (subType === "moderation_warning" || subType === "posting_suspended") &&
-      reelId != null
-    ) {
+    if (MODERATED_REEL_SUB_TYPES.includes(subType ?? "") && reelId != null) {
       openReelPlayer(router, reelId);
     }
     // posting_restored / account_restored: nothing to open (row is marked read)

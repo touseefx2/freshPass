@@ -38,7 +38,16 @@ import {
   type BuildAutoReelPayload,
 } from "@/src/types/reels";
 import { isUploadCancelled } from "@/src/utils/uploadCancel";
-import { createMusicFor } from "@/src/utils/autoReelCreateMusic";
+import {
+  createMusicFor,
+  rememberCreateMusic,
+} from "@/src/utils/autoReelCreateMusic";
+import {
+  forgetRefusedPhoneSong,
+  phoneMusicFromServer,
+  reelMusicFields,
+} from "@/src/services/phoneMusicService";
+import { playableMusicUrl } from "@/src/utils/phoneMusic";
 import {
   cutSlotVideo,
   localSlotVideoUri,
@@ -162,7 +171,9 @@ function sameMusic(
 ) {
   if (a === undefined || b === undefined) return false;
   if (a === null || b === null) return a === b;
-  return a.url === b.url;
+  return (
+    a.url === b.url && a.phone?.startSeconds === b.phone?.startSeconds
+  );
 }
 
 function sameMoment(a: number, b: number) {
@@ -409,9 +420,22 @@ export default function DesignReview({
   const hasMusicKey = !!design && "music" in design;
   const templateMusic = templateSound?.music ?? null;
   const templateLoaded = templateSound != null;
-  const [knownStartMusic] = useState<AutoReelMusic | null | undefined>(() =>
-    design?.music ? design.music : createMusicFor(autoReel.id),
-  );
+  const [knownStartMusic] = useState<AutoReelMusic | null | undefined>(() => {
+    if (design?.music) return design.music;
+    const remembered = createMusicFor(autoReel.id);
+    if (design?.phone_music?.media_asset_id != null) {
+      return phoneMusicFromServer(
+        design.phone_music,
+        t("phoneSongYours"),
+        remembered,
+      );
+    }
+    // A finished reel the server says has no phone song (any more)
+    if (edit && remembered?.phone && design && "phone_music" in design) {
+      return undefined;
+    }
+    return remembered;
+  });
   const startMusic: AutoReelMusic | null | undefined =
     knownStartMusic !== undefined
       ? knownStartMusic
@@ -490,10 +514,12 @@ export default function DesignReview({
   // picked, the reel is being built or another screen is in front
   const focused = useIsFocused();
   useLoopingMusic(
-    showMusic && music ? music.url : null,
+    showMusic ? playableMusicUrl(music) : null,
     focused && !musicFieldBusy && !cutting && !movingSlot && !building,
+    music?.phone?.startSeconds,
   );
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [uploadingSong, setUploadingSong] = useState(false);
 
   // Frames for the picks — taken from the uploaded video at each moment
   const [frames, setFrames] = useState<Record<string, string>>({});
@@ -746,14 +772,24 @@ export default function DesignReview({
       // keeps the reel's music.
       const keepsTemplateSong =
         !!templateMusic && !!music && music.url === templateMusic.url;
-      const musicPayload: Pick<BuildAutoReelPayload, "music"> = edit
+      // A phone song only the server has (picked on another device) stays
+      // unless it's changed
+      const keepsSavedPhoneSong = !!music?.phone && !music.phone.uri;
+      const sendsMusic = edit
         ? showMusic && musicChanged
-          ? { music: music ?? null }
-          : {}
-        : silent && !keepsTemplateSong
-          ? { music: music ?? null }
-          : {};
-      const basePayload: BuildAutoReelPayload = {
+        : silent && !keepsTemplateSong && !keepsSavedPhoneSong;
+      const musicPayload = sendsMusic
+        ? await reelMusicFields(music ?? null, {
+            signal: controller.signal,
+            onUploadProgress: (percent) => {
+              setUploadingSong(true);
+              setUploadPercent(percent);
+            },
+          })
+        : {};
+      if (controller.signal.aborted) return;
+      setUploadPercent(null);
+      const basePayload: Pick<BuildAutoReelPayload, "slots" | "texts"> = {
         // Edit: no `slots` / `texts` at all when none changed
         ...(edit && !Object.keys(payloadSlots).length
           ? {}
@@ -774,14 +810,16 @@ export default function DesignReview({
         // A refused build makes nothing and uses no credit, so one more try
         // is safe.
         const leftOutSong =
-          !("music" in musicPayload) &&
+          !sendsMusic &&
           !!music &&
+          !music.phone &&
           (silent || (edit && showMusic));
         if (!leftOutSong || !musicFieldError(error)) throw error;
         if (controller.signal.aborted) return;
         data = await buildAutoReel(autoReel.id, { ...basePayload, music });
       }
       accepted = true;
+      if (sendsMusic) rememberCreateMusic(autoReel.id, music ?? null);
       onBuilt(data);
     } catch (error: any) {
       if (controller.signal.aborted || isUploadCancelled(error)) return;
@@ -789,6 +827,7 @@ export default function DesignReview({
       const slotErrs = keyedFieldErrors(error, "slots");
       const textErrs = keyedFieldErrors(error, "texts");
       const musicErr = musicFieldError(error);
+      forgetRefusedPhoneSong(music, error);
       // A refused own file goes up again next time (a kept one keeps its id)
       setChoices((prev) => {
         const next = { ...prev };
@@ -823,6 +862,7 @@ export default function DesignReview({
       // After a 202 the reel is being made — no second build from this screen
       if (!accepted) buildingRef.current = false;
       setUploadPercent(null);
+      setUploadingSong(false);
       setBuilding(false);
     }
   }, [
@@ -1353,7 +1393,10 @@ export default function DesignReview({
           progress={
             uploadPercent != null
               ? {
-                  label: t("autoReelUploading", { percent: uploadPercent }),
+                  label: t(
+                    uploadingSong ? "phoneSongUploading" : "autoReelUploading",
+                    { percent: uploadPercent },
+                  ),
                   percent: uploadPercent,
                 }
               : null

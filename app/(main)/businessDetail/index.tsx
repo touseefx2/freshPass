@@ -46,6 +46,8 @@ import {
   moderateWidthScale,
   widthScale,
 } from "@/src/theme/dimensions";
+import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import { resetToDashboardHome } from "@/src/utils/navigation";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import {
   OpenFullIcon,
@@ -1733,6 +1735,7 @@ export default function BusinessDetailScreen() {
   const theme = colors as Theme;
   const styles = useMemo(() => createStyles(theme), [colors]);
   const router = useRouter();
+  const { showBanner } = useNotificationContext();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
@@ -2033,6 +2036,13 @@ export default function BusinessDetailScreen() {
         setOwnerWorkImages(null);
       }
     } catch (err: any) {
+      if (err?.status === 404) {
+        // Business closed / removed: say so and go back
+        showBanner(err.message || t("csubLoadBusinessFailed"), "", "error", 3000);
+        if (router.canGoBack()) router.back();
+        else resetToDashboardHome();
+        return;
+      }
       setError(err.message || t("csubLoadBusinessFailed"));
       setOwnerWorkImages(null);
     } finally {

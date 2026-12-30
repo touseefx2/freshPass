@@ -7,6 +7,7 @@ import { store } from "@/src/state/store";
 import { uploadMaxSeconds } from "@/src/utils/reelLimits";
 import { getVideoMetaData } from "react-native-compressor";
 import { UploadCancelledError } from "@/src/utils/uploadCancel";
+import { COPYRIGHT_FIELDS, hasOwnMusicFile } from "@/src/utils/phoneMusic";
 import { prepareVideoForUpload, prepareImageForUpload } from "@/src/utils/prepareImageForUpload";
 import type {
   MediaDeleteResponse,
@@ -84,11 +85,16 @@ export async function getVideo(id: number | string): Promise<MediaVideo> {
 /**
  * Copy a completed Generate Reel AI job into the business video library (R-19).
  * Returns status "ready" immediately — no polling required.
+ * `ownMusicConfirmed`: the reel has the user's own song and they ticked the
+ * copyright box (without it the server answers 422 on `copyright_confirmed`).
  */
-export async function importVideoFromAi(jobId: string): Promise<MediaVideo> {
+export async function importVideoFromAi(
+  jobId: string,
+  ownMusicConfirmed = false,
+): Promise<MediaVideo> {
   const response = await ApiService.post<MediaItemResponse>(
     mediaEndpoints.fromAi,
-    { job_id: jobId },
+    { job_id: jobId, ...(ownMusicConfirmed ? COPYRIGHT_FIELDS : {}) },
   );
   if (!response?.data) {
     throw new Error(response?.message || i18n.t("mediaLibSaveToLibraryFailed"));
@@ -342,6 +348,15 @@ export function uploadVideo(
       if (dims.height != null) {
         formData.append("height", String(dims.height));
       }
+      // Edited here with a song from the phone (confirmed when it was picked)
+      if (hasOwnMusicFile(params.uri)) {
+        formData.append("has_own_music", "1");
+        formData.append("copyright_confirmed", "1");
+        formData.append(
+          "copyright_wording_version",
+          COPYRIGHT_FIELDS.copyright_wording_version,
+        );
+      }
 
       const baseUrl = BASE_URL.endsWith("/")
         ? BASE_URL.slice(0, -1)
@@ -552,5 +567,108 @@ export function uploadImage(
     } catch (error) {
       reject(error);
     }
+  });
+}
+
+/** Phone songs for reels: server limits (POST /api/media, purpose `reel_audio`) */
+export const MAX_REEL_AUDIO_BYTES = 25 * 1024 * 1024;
+export const MAX_REEL_AUDIO_SECONDS = 300;
+
+const REEL_AUDIO_MIME_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+};
+
+/** "mp3" | "m4a" | "wav", or null when the server wouldn't accept the file. */
+export function reelAudioExtension(
+  fileName: string,
+  mimeType?: string | null,
+): string | null {
+  const ext = fileName.includes(".")
+    ? fileName.split(".").pop()!.toLowerCase()
+    : "";
+  if (ext in REEL_AUDIO_MIME_TYPES) return ext;
+  // Android can hand over a name without its extension
+  if (ext && /^[a-z0-9]{2,4}$/.test(ext)) return null;
+  const mime = mimeType?.toLowerCase() ?? "";
+  if (/audio\/(mpeg|mp3)$/.test(mime)) return "mp3";
+  if (/audio\/(mp4|m4a|x-m4a)$/.test(mime)) return "m4a";
+  if (/audio\/(wav|x-wav|wave|vnd\.wave)$/.test(mime)) return "wav";
+  return null;
+}
+
+/**
+ * Upload a song from the phone for a reel. Ready at once; the server reads the
+ * length itself, so no duration / size fields are sent.
+ */
+export async function uploadReelAudio(
+  params: { uri: string; fileName: string; signal?: AbortSignal },
+  onProgress?: (percent: number) => void,
+): Promise<MediaVideo> {
+  if (!(await checkInternetConnection())) {
+    throw Object.assign(new Error(i18n.t("mediaLibNoInternet")), {
+      isNoInternet: true,
+    });
+  }
+  const accessToken = getAccessToken();
+  if (!accessToken) throw new Error(i18n.t("mediaLibNotAuthenticated"));
+  if (params.signal?.aborted) throw new UploadCancelledError();
+
+  const ext =
+    reelAudioExtension(params.fileName) ??
+    reelAudioExtension(params.uri.split("/").pop() ?? "") ??
+    "mp3";
+  const formData = new FormData();
+  formData.append("file", {
+    uri: params.uri,
+    type: REEL_AUDIO_MIME_TYPES[ext],
+    name: `song.${ext}`,
+  } as any);
+  formData.append("source_type", "device");
+  formData.append("purpose", "reel_audio" satisfies MediaUploadPurpose);
+
+  const baseUrl = BASE_URL.endsWith("/") ? BASE_URL.slice(0, -1) : BASE_URL;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${baseUrl}${mediaEndpoints.upload}`, true);
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return;
+      onProgress?.(
+        Math.min(100, Math.round((event.loaded / event.total) * 100)),
+      );
+    };
+    xhr.onload = () => {
+      let json: any = null;
+      try {
+        json = JSON.parse(xhr.responseText || "{}");
+      } catch (error) {
+        Logger.error("Failed to parse song upload response:", error);
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && json?.data?.id != null) {
+        resolve(json.data as MediaVideo);
+        return;
+      }
+      const message =
+        json?.errors?.file?.[0] ||
+        json?.message ||
+        i18n.t("mediaLibUploadFailedStatus", { status: xhr.status });
+      reject(
+        Object.assign(new Error(message), {
+          status: xhr.status,
+          response: json,
+        }),
+      );
+    };
+    xhr.onerror = () => reject(new Error(i18n.t("mediaLibUploadNetworkError")));
+    xhr.ontimeout = () => reject(new Error(i18n.t("mediaLibUploadTimedOut")));
+    xhr.onabort = () => reject(new UploadCancelledError());
+    xhr.timeout = 5 * 60 * 1000;
+    const onAbort = () => xhr.abort();
+    params.signal?.addEventListener("abort", onAbort);
+    xhr.onloadend = () => params.signal?.removeEventListener("abort", onAbort);
+    xhr.send(formData);
   });
 }
