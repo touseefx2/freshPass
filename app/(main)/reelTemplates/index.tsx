@@ -143,6 +143,7 @@ import {
   slotMeta,
   slotWhat,
 } from "@/src/utils/templateGallery";
+import { REEL_LENGTH_SLACK_SECONDS } from "@/src/utils/reelLimits";
 
 /**
  * AI auto reel — one task per screen:
@@ -985,7 +986,8 @@ export default function ReelTemplatesScreen() {
       // Video design: the server fails short videos (source_too_short) —
       // say so now and stay here instead of uploading it
       const tooShort =
-        minVideoSeconds != null && result.durationMs / 1000 < minVideoSeconds;
+        minVideoSeconds != null &&
+        result.durationMs / 1000 < minVideoSeconds - REEL_LENGTH_SLACK_SECONDS;
       if (tooShort) {
         showBanner(
           t("flowAddVideoTitle"),
@@ -1139,7 +1141,7 @@ export default function ReelTemplatesScreen() {
     isAutoBuild &&
     minVideoSeconds != null &&
     sourceExactSeconds != null &&
-    sourceExactSeconds < minVideoSeconds;
+    sourceExactSeconds < minVideoSeconds - REEL_LENGTH_SLACK_SECONDS;
   const noCreditsLeft = credits != null && credits.remaining <= 0;
   // Video or photo design with no AI reels left this month → the pickers are
   // swapped for the "limit reached" card (media/limits and credits are one counter)

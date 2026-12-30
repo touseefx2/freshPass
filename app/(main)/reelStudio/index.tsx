@@ -71,7 +71,11 @@ import {
   exportReelProject,
   ReelClipUnreadableError,
 } from "@/src/utils/reelExport";
-import { MIN_REEL_SECONDS, uploadMaxSeconds } from "@/src/utils/reelLimits";
+import {
+  MIN_REEL_SECONDS,
+  REEL_LENGTH_SLACK_SECONDS,
+  uploadMaxSeconds,
+} from "@/src/utils/reelLimits";
 import StickerLayer, {
   type StickerTransformPatch,
 } from "@/src/components/videoEditor/stickerLayer";
@@ -3006,7 +3010,7 @@ export default function ReelStudioScreen() {
     if (clips.length === 0) return false;
     const clipSeconds = totalMs / 1000;
     // Small tolerance: phones report lengths a few ms off.
-    if (clipSeconds < minReelSeconds - 0.05) {
+    if (clipSeconds < minReelSeconds - REEL_LENGTH_SLACK_SECONDS) {
       Alert.alert(
         t("reelNeedMoreVideoTitle"),
         templateMinSeconds
@@ -4542,7 +4546,8 @@ export default function ReelStudioScreen() {
     const isTrim = step === "trim";
     // Clips add up to less than the reel needs (small tolerance as in validateLength)
     const trimTooShort =
-      clips.length > 0 && totalMs / 1000 < minReelSeconds - 0.05;
+      clips.length > 0 &&
+      totalMs / 1000 < minReelSeconds - REEL_LENGTH_SLACK_SECONDS;
     const trimMissingLabel = formatVideoDuration(
       Math.max(1, Math.ceil(minReelSeconds - totalMs / 1000)),
     );
