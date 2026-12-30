@@ -173,6 +173,8 @@ export type FeedReel = {
   posted_by?: ReelPostedBy | null;
   /** Posted by the admin (ads / news) — lives only in the Freshy section */
   is_freshy?: boolean;
+  /** Own-reels feed only: the logged-in user made it (see `canChangeReel`) */
+  is_mine?: boolean;
   distance_mi?: number | null;
   stats: ReelStats;
   viewer: ReelViewer;

@@ -46,6 +46,8 @@ import {
   unpublishReel,
 } from "@/src/services/reelsService";
 import { canChangeReel } from "@/src/types/reels";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
+import { resetToDashboardHome } from "@/src/utils/navigation";
 import type {
   GenerationStatusResponse,
   OwnerReel,
@@ -852,6 +854,7 @@ export default function AiResults() {
   const [reelStatus, setReelStatus] = useState<ReelStatus | null>(null);
   const [reelIsMine, setReelIsMine] = useState<boolean | undefined>(undefined);
   const [unpublishing, setUnpublishing] = useState(false);
+  const confirmDeleteReel = useDeleteReel();
   const userRole = useAppSelector((s: any) => s.user.userRole);
   // Staff may only change reels they made (backend answers 403 otherwise)
   const canChangeThisReel = canChangeReel({ is_mine: reelIsMine }, userRole);
@@ -1195,6 +1198,14 @@ export default function AiResults() {
       },
     ]);
   }, [handleUnpublish, t, unpublishing]);
+
+  const handleDeleteReel = useCallback(() => {
+    if (!reelId) return;
+    confirmDeleteReel(reelId, () => {
+      if (router.canGoBack()) router.back();
+      else resetToDashboardHome();
+    });
+  }, [confirmDeleteReel, reelId, router]);
 
   const handleCopy = async (text: string) => {
     try {
@@ -1912,6 +1923,22 @@ export default function AiResults() {
                   )}
                 </TouchableOpacity>
               )}
+              {reelId && reelStatus && canChangeThisReel ? (
+                <TouchableOpacity
+                  style={styles.reelDeleteIconButton}
+                  onPress={handleDeleteReel}
+                  disabled={unpublishing}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("deleteReel")}
+                >
+                  <MaterialIcons
+                    name="delete-outline"
+                    size={moderateWidthScale(20)}
+                    color={theme.red}
+                  />
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 style={styles.reelShareIconButton}
                 onPress={() =>

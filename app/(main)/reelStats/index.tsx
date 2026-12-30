@@ -10,7 +10,7 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { LinearGradient } from "expo-linear-gradient";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialIcons } from "@expo/vector-icons";
 import { useAppSelector, useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { fontSize, fonts } from "@/src/theme/fonts";
@@ -22,7 +22,9 @@ import StackHeader from "@/src/components/StackHeader";
 import ReelCommentsSheet from "@/src/components/reelCommentsSheet";
 import TextWithEmoji from "@/src/components/textWithEmoji";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
 import Logger from "@/src/services/logger";
+import { resetToDashboardHome } from "@/src/utils/navigation";
 import {
   getBusinessReelStats,
   getReelStats,
@@ -533,6 +535,7 @@ export default function ReelStatsScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const { showBanner } = useNotificationContext();
+  const confirmDeleteReel = useDeleteReel();
   const params = useLocalSearchParams<{ id?: string; mine?: string }>();
   const reelId = params.id ? Number(params.id) : null;
   // Owner's "My reels" → only their own; staff always get their own from the server
@@ -717,9 +720,33 @@ export default function ReelStatsScreen() {
   const selected = selectedDay != null ? days[selectedDay] : null;
   const sparkDays = days.slice(-30);
 
+  // Business owner only: the stats don't say whose reel it is, so staff
+  // delete their own from My Reels
+  const canDelete = !!reelId && !!stats && userRole === "business";
+  const handleDelete = () => {
+    if (!reelId) return;
+    confirmDeleteReel(reelId, () => {
+      if (router.canGoBack()) router.back();
+      else resetToDashboardHome();
+    });
+  };
+
   return (
     <View style={styles.safeArea}>
-      <StackHeader title={title} />
+      <StackHeader
+        title={title}
+        rightIcon={
+          canDelete ? (
+            <MaterialIcons
+              name="delete-outline"
+              size={moderateWidthScale(22)}
+              color={theme.white}
+            />
+          ) : undefined
+        }
+        onRightPress={handleDelete}
+        rightAccessibilityLabel={t("deleteReel")}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

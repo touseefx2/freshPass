@@ -28,10 +28,10 @@ import {
   widthScale,
 } from "@/src/theme/dimensions";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
 import Logger from "@/src/services/logger";
 import { getMediaLimits } from "@/src/services/mediaLibraryService";
 import {
-  deleteReel,
   getBusinessReelStats,
   getGenerationStatus,
   listMyReels,
@@ -440,6 +440,7 @@ export default function MediaLibraryMyReelsTab({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { showBanner } = useNotificationContext();
+  const confirmDeleteReel = useDeleteReel();
   const dispatch = useAppDispatch();
   const userRole = useAppSelector((state) => state.user.userRole);
   const businessStatus = useAppSelector(
@@ -647,31 +648,13 @@ export default function MediaLibraryMyReelsTab({
 
 
   const confirmDelete = useCallback(
-    (reel: OwnerReel) => {
-      Alert.alert(t("deleteReel"), t("deleteReelConfirm"), [
-        { text: t("cancel"), style: "cancel" },
-        {
-          text: t("delete"),
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await deleteReel(reel.id);
-              setReels((prev) => prev.filter((r) => r.id !== reel.id));
-              showBanner(t("success"), t("reelDeleted"), "success", 2500);
-              fetchSummary();
-            } catch (error: any) {
-              showBanner(
-                t("error"),
-                error?.message || t("failedToDeleteReel"),
-                "error",
-                3000,
-              );
-            }
-          },
-        },
-      ]);
-    },
-    [fetchSummary, showBanner, t],
+    (reel: OwnerReel) =>
+      confirmDeleteReel(reel.id, (deleted) => {
+        setReels((prev) => prev.filter((r) => r.id !== reel.id));
+        fetchSummary();
+        if (!deleted) fetchPage(1, false);
+      }),
+    [confirmDeleteReel, fetchPage, fetchSummary],
   );
 
   const handlePublishToggle = useCallback(

@@ -246,6 +246,15 @@ export const createStyles = (theme: Theme) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    reelDeleteIconButton: {
+      width: moderateWidthScale(40),
+      height: moderateWidthScale(40),
+      borderRadius: moderateWidthScale(8),
+      borderWidth: 1,
+      borderColor: theme.red,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     downloadButtonPrimaryText: {
       fontSize: fontSize.size13,
       fontFamily: fonts.fontMedium,

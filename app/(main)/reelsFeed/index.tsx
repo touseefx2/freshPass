@@ -94,6 +94,7 @@ import TextWithEmoji from "@/src/components/textWithEmoji";
 import VerifiedTick from "@/src/components/freshy/VerifiedTick";
 import ReelsSwipeGuide from "@/src/components/reelsSwipeGuide";
 import ReelsFeedSkeleton from "@/src/components/reelsFeedSkeleton";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
 import ReelReportSheet, {
   type ReportTarget,
 } from "@/src/components/reelReportSheet";
@@ -213,6 +214,7 @@ function mapOwnerReelToFeedReel(
     viewer: { liked: false, saved: false, following: false },
     featured_member: owner.featured_member ?? null,
     posted_by_member: owner.posted_by_member ?? false,
+    is_mine: owner.is_mine,
     affiliate_code: owner.affiliate_code ?? null,
     retailer_product: ownerReelRetailerProduct(
       owner.retailer_product,
@@ -1264,6 +1266,8 @@ type ReelItemProps = {
   onComment: (reel: FeedReel) => void;
   onShare: (reel: FeedReel) => void;
   onMore: (reel: FeedReel) => void;
+  /** Own-reels feed: set when this user may delete the reel */
+  onDelete?: (reel: FeedReel) => void;
   onFollow: (reel: FeedReel) => void;
   onProfile: (reel: FeedReel) => void;
   /** Staff row under the business: opens that staff's profile. */
@@ -1312,6 +1316,7 @@ function ReelFeedItemBase({
   onComment,
   onShare,
   onMore,
+  onDelete,
   onFollow,
   onProfile,
   onPostedBy,
@@ -2048,6 +2053,20 @@ function ReelFeedItemBase({
           >
             <MaterialIcons
               name="more-vert"
+              size={moderateWidthScale(20)}
+              color={theme.white}
+            />
+          </TouchableOpacity>
+        ) : onDelete ? (
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => onDelete(reel)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={t("deleteReel")}
+          >
+            <MaterialIcons
+              name="delete-outline"
               size={moderateWidthScale(20)}
               color={theme.white}
             />
@@ -3127,6 +3146,9 @@ export default function ReelsFeedScreen() {
     index: number;
   } | null>(null);
   const [reels, setReels] = useState<FeedReel[]>([]);
+  const reelsRef = useRef(reels);
+  reelsRef.current = reels;
+  const listRef = useRef<FlatList<FeedReel>>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -3356,9 +3378,7 @@ export default function ReelsFeedScreen() {
             city: location.city,
             state: location.state,
           };
-          const pageToLoad = append
-            ? Math.max(2, Number(nextCursor) || 2)
-            : 1;
+          const pageToLoad = append ? Number(nextCursor) || 2 : 1;
           const { reels: pageReels, meta } = await listMyReels(
             pageToLoad,
             "published",
@@ -4472,6 +4492,33 @@ export default function ReelsFeedScreen() {
     else resetToDashboardHome();
   }, [router, showSwipeGuide]);
 
+  const confirmDeleteReel = useDeleteReel();
+  const handleDeleteReel = useCallback(
+    (reel: FeedReel) =>
+      confirmDeleteReel(reel.id, () => {
+        const index = reelsRef.current.findIndex((r) => r.id === reel.id);
+        const rest = reelsRef.current.filter((r) => r.id !== reel.id);
+        if (!rest.length) {
+          goBack();
+          return;
+        }
+        // The next reel takes its place; after the last one, the one before
+        const next = Math.min(Math.max(index, 0), rest.length - 1);
+        setReels(rest);
+        setActiveId(rest[next].id);
+        listRef.current?.scrollToOffset({
+          offset: next * pageHeight,
+          animated: false,
+        });
+        // The server's pages moved up by one: read the last page again, so
+        // the reel that slipped into it isn't skipped
+        setCursor((page) =>
+          page ? String(Math.max(1, Number(page) - 1)) : page,
+        );
+      }),
+    [confirmDeleteReel, goBack, pageHeight],
+  );
+
   // Block Android hardware back + iOS swipe-back while guide is open
   useEffect(() => {
     if (!showSwipeGuide) return;
@@ -5033,6 +5080,7 @@ export default function ReelsFeedScreen() {
         <View style={{ flex: 1 }}>
           <FlatList
             key={feedListKey}
+            ref={listRef}
             data={reels}
             initialScrollIndex={
               restoreScroll?.key === feedListKey &&
@@ -5109,6 +5157,11 @@ export default function ReelsFeedScreen() {
                 onComment={handleComment}
                 onShare={handleShare}
                 onMore={handleMore}
+                onDelete={
+                  isOwnerMode && canChangeReel(item, user.userRole)
+                    ? handleDeleteReel
+                    : undefined
+                }
                 onFollow={handleFollow}
                 onProfile={openProfile}
                 onPostedBy={openPostedBy}
