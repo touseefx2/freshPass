@@ -15,9 +15,9 @@ import Button from "@/src/components/button";
 import StackHeader from "@/src/components/StackHeader";
 import { useNotificationContext } from "@/src/contexts/NotificationContext";
 import { useTheme } from "@/src/hooks/hooks";
+import { useDeleteReel } from "@/src/hooks/useDeleteReel";
 import Logger from "@/src/services/logger";
 import {
-  deleteReel,
   getGenerationStatus,
   publishReel,
 } from "@/src/services/reelsService";
@@ -169,7 +169,7 @@ export default function ReelGenerationScreen() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
+  const confirmDeleteReel = useDeleteReel();
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef = useRef(false);
 
@@ -249,25 +249,11 @@ export default function ReelGenerationScreen() {
     }
   }, [publishing, reelId, router, showBanner, t]);
 
-  const handleDiscard = useCallback(async () => {
-    if (!reelId || discarding) return;
-    setDiscarding(true);
-    try {
-      await deleteReel(reelId);
-      showBanner(t("success"), t("reelDiscarded"), "success", 2000);
-      router.back();
-    } catch (error: any) {
-      Logger.error("Failed to discard reel:", error);
-      showBanner(
-        t("error"),
-        error?.message || t("failedToDiscardReel"),
-        "error",
-        3000,
-      );
-    } finally {
-      setDiscarding(false);
-    }
-  }, [discarding, reelId, router, showBanner, t]);
+  // Discard removes the reel for good, so it asks like every other delete
+  const handleDiscard = useCallback(() => {
+    if (!reelId) return;
+    confirmDeleteReel(reelId, () => router.back());
+  }, [confirmDeleteReel, reelId, router]);
 
   const handleRetry = useCallback(() => {
     router.back();
@@ -327,11 +313,10 @@ export default function ReelGenerationScreen() {
               <TouchableOpacity
                 style={styles.secondaryButton}
                 onPress={handleDiscard}
-                disabled={discarding}
                 activeOpacity={0.85}
               >
                 <Text style={styles.secondaryButtonText}>
-                  {discarding ? t("pleaseWait") : t("discard")}
+                  {t("discard")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -350,16 +335,16 @@ export default function ReelGenerationScreen() {
                 title={t("publish")}
                 onPress={handlePublish}
                 loading={publishing}
-                disabled={publishing || discarding}
+                disabled={publishing}
               />
               <TouchableOpacity
                 style={styles.secondaryButton}
                 onPress={handleDiscard}
-                disabled={discarding || publishing}
+                disabled={publishing}
                 activeOpacity={0.85}
               >
                 <Text style={styles.secondaryButtonText}>
-                  {discarding ? t("pleaseWait") : t("discard")}
+                  {t("discard")}
                 </Text>
               </TouchableOpacity>
             </View>
