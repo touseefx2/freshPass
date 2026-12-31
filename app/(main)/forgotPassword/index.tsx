@@ -12,7 +12,7 @@ import { useTheme } from "@/src/hooks/hooks";
 import { Theme } from "@/src/theme/colors";
 import { createStyles } from "./styles";
 import RegisterHeader from "@/src/components/registerHeader";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { ApiService } from "@/src/services/api";
 import { businessEndpoints } from "@/src/services/endpoints";
 import FloatingInput from "@/src/components/floatingInput";
@@ -25,6 +25,7 @@ export default function ForgotPassword() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { showBanner } = useNotificationContext();
+  const navigation = useNavigation();
   const params = useLocalSearchParams<{ email?: string }>();
   const initialEmail = typeof params.email === "string" ? params.email : "";
   const theme = colors as Theme;
@@ -67,6 +68,10 @@ export default function ForgotPassword() {
             "If an account exists for that email, a password reset link has been sent.",
         });
       showBanner(t("forgotPassword"), message, "success", 5000);
+      // Back to login; the banner stays on top. Skip if the user already left.
+      if (navigation.isFocused()) {
+        router.dismissTo("/(main)/login");
+      }
     } catch (error: any) {
       const message =
         error?.message ||
@@ -77,7 +82,7 @@ export default function ForgotPassword() {
     } finally {
       setIsLoading(false);
     }
-  }, [email, t, showBanner]);
+  }, [email, t, showBanner, navigation]);
 
   const isFormValid =
     email.trim().length > 0 && validateEmail(email.trim()).isValid;
