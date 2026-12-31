@@ -222,7 +222,7 @@ function InfoRow({
   const content = (
     <>
       <View style={styles.infoListIcon}>{icon}</View>
-      <Text style={styles.infoListLabel} numberOfLines={1}>
+      <Text style={styles.infoListLabel} numberOfLines={2}>
         {label}
       </Text>
       <View style={styles.infoListValueWrap}>{children}</View>

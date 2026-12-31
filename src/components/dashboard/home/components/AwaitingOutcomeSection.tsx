@@ -449,7 +449,7 @@ export default function AwaitingOutcomeSection({
                       color={theme.darkGreen}
                     />
                     <Text numberOfLines={1} style={styles.infoText}>
-                      Barber: {item.staffName}
+                      {t("barber")}: {item.staffName}
                     </Text>
                   </View>
                   <Entypo
