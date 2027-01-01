@@ -735,15 +735,10 @@
     "@babel/plugin-transform-modules-commonjs" "^7.29.7"
     "@babel/plugin-transform-typescript" "^7.29.7"
 
-"@babel/runtime@^7.18.6", "@babel/runtime@^7.20.0", "@babel/runtime@^7.25.0", "@babel/runtime@^7.29.2":
+"@babel/runtime@^7.18.6", "@babel/runtime@^7.20.0", "@babel/runtime@^7.25.0", "@babel/runtime@^7.27.1", "@babel/runtime@^7.29.2":
   version "7.29.7"
   resolved "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.7.tgz"
   integrity sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==
-
-"@babel/runtime@^7.27.1":
-  version "7.29.17"
-  resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-7.29.17.tgz#d29deab6ea554c2638814a861d4ecdb7bbe08acf"
-  integrity sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==
 
 "@babel/template@^7.25.0", "@babel/template@^7.28.6", "@babel/template@^7.29.7", "@babel/template@^7.3.3":
   version "7.29.7"
@@ -1918,11 +1913,11 @@
     "@jridgewell/sourcemap-codec" "^1.4.14"
 
 "@napi-rs/wasm-runtime@^1.1.4":
-  version "1.2.5"
-  resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.5.tgz#8c728c07e2543d80e55ccb34158c4ae9d6bd13e8"
-  integrity sha512-HshSvXzmBxNzqejd3k/KemgQ3hdREUYFRRrgxOZ+gPljDIsO2SDZrVZMd4Z/HsxudQbE62OVyVFE8z9BCurfjA==
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.1.tgz#437dfdf88086b5680a4a3b3e6b004f6e02264760"
+  integrity sha512-HwDMQm8QfcE7bkg1ufyYB6N+cQ6weleHcU7WDwqviUmO5NLdxQCVd+TSXuLuor5moiGiH74mYsJUNhyI21wjzQ==
   dependencies:
-    "@tybys/wasm-util" "^0.10.3"
+    "@tybys/wasm-util" "^0.11.0"
 
 "@nodelib/fs.scandir@2.1.5":
   version "2.1.5"
@@ -1950,17 +1945,17 @@
   resolved "https://registry.npmjs.org/@nolyfill/is-core-module/-/is-core-module-1.0.39.tgz"
   integrity sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==
 
-"@posthog/core@^1.72.0":
-  version "1.72.0"
-  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.72.0.tgz#886295844904c9cd97a50e785d3ee9adab747394"
-  integrity sha512-bE2UohLar84aP2WnGyTAJi3+BWD1SAHF1VICKr9dsWB8L2JHyO2YJK8uG3WMVcGLi6Sr6fO/+XScagpCxSulrg==
+"@posthog/core@^1.75.0":
+  version "1.75.0"
+  resolved "https://registry.npmjs.org/@posthog/core/-/core-1.75.0.tgz"
+  integrity sha512-bzw4kgaUHmWqNvnJ01YD/mhxh+O75+D0uau+qV/0VoDFDD/RzUNDra2sHOqePqwuf/d/i5n1JEoaYZ6VtIBN3w==
   dependencies:
-    "@posthog/types" "^1.428.1"
+    "@posthog/types" "^1.430.2"
 
-"@posthog/types@^1.428.1":
-  version "1.428.1"
-  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.428.1.tgz#c25f7361b32c0ec8498e3624e4d7a015a2f99da7"
-  integrity sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==
+"@posthog/types@^1.430.2":
+  version "1.430.3"
+  resolved "https://registry.npmjs.org/@posthog/types/-/types-1.430.3.tgz"
+  integrity sha512-4Qfyr0sgThBKQ3T5qUervtcomrYz0sNwLgsUzbJQxjj1iO/BM6cCH4WLCAO/J7sdQbrE7QzuiTiAUE/Hpne23g==
 
 "@protobufjs/aspromise@^1.1.1", "@protobufjs/aspromise@^1.1.2":
   version "1.1.2"
@@ -2505,12 +2500,10 @@
   dependencies:
     defer-to-connect "^2.0.0"
 
-"@tybys/wasm-util@^0.10.3":
-  version "0.10.4"
-  resolved "https://registry.yarnpkg.com/@tybys/wasm-util/-/wasm-util-0.10.4.tgz#3e85ecb266f9d1722250e89bc69528615720b154"
-  integrity sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==
-  dependencies:
-    tslib "^2.4.0"
+"@tybys/wasm-util@^0.11.0":
+  version "0.11.3"
+  resolved "https://registry.yarnpkg.com/@tybys/wasm-util/-/wasm-util-0.11.3.tgz#fff372bad233568fd0c94938fa3d1aa5be2a6c2a"
+  integrity sha512-XH2aTATkLWMdOSvCl33Ntplqo75WQThGtsY1Qo7Fw7tMVh4HimC06fVYlZnErRZbBUNvmK5caxo3CZJxyHTsiQ==
 
 "@types/babel__core@^7.1.14":
   version "7.20.5"
@@ -4525,14 +4518,14 @@ expo-build-properties@~1.0.10:
 
 expo-camera@~17.0.10:
   version "17.0.10"
-  resolved "https://registry.yarnpkg.com/expo-camera/-/expo-camera-17.0.10.tgz#b3a217f0eb811a6e3522c2aff9f42be578aa6456"
+  resolved "https://registry.npmjs.org/expo-camera/-/expo-camera-17.0.10.tgz"
   integrity sha512-w1RBw83mAGVk4BPPwNrCZyFop0VLiVSRE3c2V9onWbdFwonpRhzmB4drygG8YOUTl1H3wQvALJHyMPTbgsK1Jg==
   dependencies:
     invariant "^2.2.4"
 
 expo-clipboard@~8.0.8:
   version "8.0.8"
-  resolved "https://registry.yarnpkg.com/expo-clipboard/-/expo-clipboard-8.0.8.tgz#5e52054a4bbaebef090ec6fe5eaa200072ff94f7"
+  resolved "https://registry.npmjs.org/expo-clipboard/-/expo-clipboard-8.0.8.tgz"
   integrity sha512-VKoBkHIpZZDJTB0jRO4/PZskHdMNOEz3P/41tmM6fDuODMpqhvyWK053X0ebspkxiawJX9lX33JXHBCvVsTTOA==
 
 expo-constants@~18.0.13:
@@ -4592,14 +4585,9 @@ expo-eas-client@~1.0.8:
   resolved "https://registry.npmjs.org/expo-eas-client/-/expo-eas-client-1.0.8.tgz"
   integrity sha512-5or11NJhSeDoHHI6zyvQDW2cz/yFyE+1Cz8NTs5NK8JzC7J0JrkUgptWtxyfB6Xs/21YRNifd3qgbBN3hfKVgA==
 
-expo-file-system@~19.0.23:
-  version "19.0.23"
-  resolved "https://registry.npmjs.org/expo-file-system/-/expo-file-system-19.0.23.tgz"
-  integrity sha512-MeGkid9OeNILfT/qonaXHp4f2c15xaB28U/bcN7pqZej0Kx0+6+V7e9ZIXpPHm07zVatxA+QkMTPQEGfmvVOxA==
-
-expo-file-system@~19.0.24:
+expo-file-system@~19.0.23, expo-file-system@~19.0.24:
   version "19.0.24"
-  resolved "https://registry.yarnpkg.com/expo-file-system/-/expo-file-system-19.0.24.tgz#71e6872e1b7a41890f8631842e9f1e631846b5ae"
+  resolved "https://registry.npmjs.org/expo-file-system/-/expo-file-system-19.0.24.tgz"
   integrity sha512-hZs0Ng+coNjx7YJ8MPwfJpoU1SRul6OZ9LZycFzozUeoR+denbyr944YrMP9NVn+Zf1tdC7p0K0zgah3ZySOYg==
 
 expo-font@14.0.11, expo-font@~14.0.12:
@@ -4670,7 +4658,7 @@ expo-linking@~8.0.11:
 
 expo-localization@~17.0.9:
   version "17.0.9"
-  resolved "https://registry.yarnpkg.com/expo-localization/-/expo-localization-17.0.9.tgz#92b2827a4b68e42c0cd0ad1d3f1abf0ebe50a4a0"
+  resolved "https://registry.npmjs.org/expo-localization/-/expo-localization-17.0.9.tgz"
   integrity sha512-k5eYHr7iLMob3M8cHH6bgDrDRmqnZG8xKGLhpx8ST+LsFXmSgYpJ/t0VwWm0gz64C/K669XhObdG3D6QwCGqhw==
   dependencies:
     rtl-detect "^1.0.2"
@@ -4779,7 +4767,7 @@ expo-status-bar@~3.0.9:
 
 expo-store-review@~9.0.9:
   version "9.0.9"
-  resolved "https://registry.yarnpkg.com/expo-store-review/-/expo-store-review-9.0.9.tgz#7ad05f63175ddbecef78edc32b45fd745e36caa7"
+  resolved "https://registry.npmjs.org/expo-store-review/-/expo-store-review-9.0.9.tgz"
   integrity sha512-99vS7edXlKzPcdjrzVlMQWc4zOyq4khQfFjhNqJgpGP+AgRn4U0LaZkHIrVjmzolryD3rcHJSiUQH9Vi0sD0MQ==
 
 expo-structured-headers@~5.0.0:
@@ -4839,7 +4827,7 @@ expo-video@~3.0.16:
 
 expo-web-browser@~15.0.11:
   version "15.0.11"
-  resolved "https://registry.yarnpkg.com/expo-web-browser/-/expo-web-browser-15.0.11.tgz#6a8134e2398031ef79c89f516b15a18103903ef5"
+  resolved "https://registry.npmjs.org/expo-web-browser/-/expo-web-browser-15.0.11.tgz"
   integrity sha512-r2LS4Ro6DgUPZkcaEfgt8mp9eJuoA93x11Jh7S6utFe0FEzvUNn2yFhxg8XVwESaaHGt2k5V8LuK36rsp0BeIw==
 
 expo@~54.0.32:
@@ -7374,13 +7362,13 @@ postcss@~8.4.32:
     source-map-js "^1.2.1"
 
 posthog-react-native@^5.1.0:
-  version "5.1.0"
-  resolved "https://registry.yarnpkg.com/posthog-react-native/-/posthog-react-native-5.1.0.tgz#ae76ea2cab1a02a44d88038802b65d234fda790f"
-  integrity sha512-mKPd7HKANsuGWu/Ara85+5QMtH3dnWsV9DzqivNx+nyBtsgplU2+l4VHZOUKnjpkaZtagCEwfamMkSAmYfTQrQ==
+  version "5.7.0"
+  resolved "https://registry.npmjs.org/posthog-react-native/-/posthog-react-native-5.7.0.tgz"
+  integrity sha512-YAYGmljRcqqx3RGzGKOnjMhmhrLk8cfGv6GLC8cOOT33jJqDAI6M/QtDdGkAW9PoenrR/lfsxQHM5e4gmLW70Q==
   dependencies:
     "@babel/runtime" "^7.27.1"
-    "@posthog/core" "^1.72.0"
-    "@posthog/types" "^1.428.1"
+    "@posthog/core" "^1.75.0"
+    "@posthog/types" "^1.430.2"
 
 prelude-ls@^1.2.1:
   version "1.2.1"
@@ -7635,7 +7623,7 @@ react-native-gesture-handler@~2.28.0:
 
 react-native-haptic-feedback@>=2.0.0:
   version "3.0.0"
-  resolved "https://registry.npmjs.org/react-native-haptic-feedback/-/react-native-haptic-feedback-3.0.0.tgz#a1e144c491885e65917cafb0c17d4ad2891ecc7e"
+  resolved "https://registry.npmjs.org/react-native-haptic-feedback/-/react-native-haptic-feedback-3.0.0.tgz"
   integrity sha512-yxBQFHhXU8S0xupGtzDRToGw5yMWezUdLzxtlx2Oi9YpjPwprWZWCw8foPt0S2t84B0ZikzZYyOHiMSXIelUxg==
 
 react-native-iap@^15.3.1:
@@ -7706,7 +7694,7 @@ react-native-screens@~4.16.0:
 
 react-native-share@^12.3.1:
   version "12.3.1"
-  resolved "https://registry.yarnpkg.com/react-native-share/-/react-native-share-12.3.1.tgz#beb36cf2d589335f93adc6f22bd34c8a950964b3"
+  resolved "https://registry.npmjs.org/react-native-share/-/react-native-share-12.3.1.tgz"
   integrity sha512-mRVRie0qKbtj+jWqJ2POPkeSd8SxnMp6aazFZVmq8ZbkUGtQLENR/L58ky8zH4VUEF/WYRmdBiBHWHVtzOewtQ==
 
 react-native-size-matters@^0.4.2:
@@ -7721,7 +7709,7 @@ react-native-skeleton-placeholder@^5.2.4:
 
 react-native-sortables@1.10.1:
   version "1.10.1"
-  resolved "https://registry.npmjs.org/react-native-sortables/-/react-native-sortables-1.10.1.tgz#1093522f4d6fe441fd293257a2523d6bfad15d23"
+  resolved "https://registry.npmjs.org/react-native-sortables/-/react-native-sortables-1.10.1.tgz"
   integrity sha512-3M+OnzE2zgN2meECvd5cGQrm5oFQSQ34HPm3DSLAo8Xaif9+Zvtv5V4uX8u/HmBtI+v1gEuw7rjuYWqvUhZB9Q==
   optionalDependencies:
     react-native-haptic-feedback ">=2.0.0"
@@ -8079,7 +8067,7 @@ rimraf@^3.0.2:
 
 rtl-detect@^1.0.2:
   version "1.1.2"
-  resolved "https://registry.yarnpkg.com/rtl-detect/-/rtl-detect-1.1.2.tgz#ca7f0330af5c6bb626c15675c642ba85ad6273c6"
+  resolved "https://registry.npmjs.org/rtl-detect/-/rtl-detect-1.1.2.tgz"
   integrity sha512-PGMBq03+TTG/p/cRB7HCLKJ1MgDIi07+QU1faSjiYRfmY5UsAttV9Hs08jDAHVwcOwmVLcSJkpwyfXszVjWfIQ==
 
 run-parallel@^1.1.9:
@@ -8759,10 +8747,15 @@ tsconfig-paths@^3.15.0:
     minimist "^1.2.6"
     strip-bom "^3.0.0"
 
-tslib@^2.0.0, tslib@^2.1.0, tslib@^2.4.0:
+tslib@^2.0.0, tslib@^2.1.0:
   version "2.8.1"
   resolved "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz"
   integrity sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==
+
+tslib@^2.4.0:
+  version "2.9.1"
+  resolved "https://registry.yarnpkg.com/tslib/-/tslib-2.9.1.tgz#8986213ba2f17f38ba39a7c43d0e565a9134ff5f"
+  integrity sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==
 
 tweetnacl@^1.0.3:
   version "1.0.3"

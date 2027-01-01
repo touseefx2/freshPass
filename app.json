@@ -2,7 +2,7 @@
   "expo": {
     "name": "FreshPass",
     "slug": "fresh-pass",
-    "version": "1.1.6",
+    "version": "1.1.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "com.freshpass",
@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "requireFullScreen": true,
       "bundleIdentifier": "com.freshpass",
-      "buildNumber": "139",
+      "buildNumber": "140",
       "googleServicesFile": "./GoogleService-Info.plist",
       "associatedDomains": [
         "applinks:getfreshpass.com"
@@ -55,7 +55,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.freshpass",
-      "versionCode": 139,
+      "versionCode": 140,
       "allowBackup": false,
       "config": {
         "googleMaps": {
@@ -290,7 +290,7 @@
       }
     },
     "owner": "fresh-pass-org",
-    "runtimeVersion": "1.1.6",
+    "runtimeVersion": "1.1.7",
     "updates": {
       "url": "https://u.expo.dev/a60362a5-ab12-4c36-8266-068fcb6ea83e",
       "checkAutomatically": "ON_LOAD",
