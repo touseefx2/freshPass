@@ -92,7 +92,9 @@ const VOICE_RECEPTIONIST_CONFIG = {
   /** After agent stops, send silence for this long to avoid echo before sending user mic (ms). */
   echoGuardMs: 450,
   /** When queue is empty and no AgentAudioDone, treat turn done after this (ms). */
-  agentDoneFallbackMs: 900,
+  agentDoneFallbackMs: 1500,
+  /** A clip that never reports its end is treated as finished this long after its real length (ms). */
+  clipEndGraceMs: 2000,
   /** Delay before showing "Processing..." after AgentThinking (ms). Lets user finish sentence after a short breath without mode switching. */
   thinkingDebounceMs: 1200,
   /** Not used when playing full response at once; kept for reference. */
@@ -510,6 +512,16 @@ export const VoiceReceptionistContent = forwardRef<
     [],
   );
 
+  /** Agent finished on this phone (not just sent by the server): open the mic. */
+  const finishAgentTurn = useCallback(() => {
+    isPlayingRef.current = false;
+    isAgentSpeakingRef.current = false;
+    setIsAgentSpeaking(false);
+    userMicUnblockAfterRef.current =
+      Date.now() + VOICE_RECEPTIONIST_CONFIG.echoGuardMs;
+    setAgentStatus(isListeningRef.current ? "listening" : "idle");
+  }, []);
+
   const playNextInQueue = useCallback(async () => {
     if (isClosedRef.current) return;
     if (isPlayingRef.current) return;
@@ -532,7 +544,10 @@ export const VoiceReceptionistContent = forwardRef<
     } else {
       nextUri = audioQueueRef.current.shift() ?? null;
       if (!nextUri) {
+        // Audio that arrived during the last clip: play it before ending the turn
+        flushPendingAgentTextRef.current();
         await flushPendingAudio();
+        if (isClosedRef.current) return;
         if (isPlayingRef.current || audioQueueRef.current.length > 0) {
           return;
         }
@@ -552,13 +567,7 @@ export const VoiceReceptionistContent = forwardRef<
           }, VOICE_RECEPTIONIST_CONFIG.agentDoneFallbackMs);
           return;
         }
-        isPlayingRef.current = false;
-        isAgentSpeakingRef.current = false;
-        setIsAgentSpeaking(false);
-        userMicUnblockAfterRef.current =
-          Date.now() + VOICE_RECEPTIONIST_CONFIG.echoGuardMs;
-        flushPendingAgentTextRef.current();
-        setAgentStatus(isListeningRef.current ? "listening" : "idle");
+        finishAgentTurn();
         return;
       }
       isPlayingRef.current = true;
@@ -589,6 +598,23 @@ export const VoiceReceptionistContent = forwardRef<
           await sound.playAsync();
         } catch {}
       }
+      const endClip = () => {
+        // Already ended, or replaced by an interruption / hang up
+        if (soundRef.current !== sound) return;
+        clearTimeout(clipWatchdog);
+        soundRef.current = null;
+        isPlayingRef.current = false;
+        // Start next chunk immediately – do NOT wait for unload (causes 1 sec gap)
+        playNextInQueue().catch(() => {});
+        sound.unloadAsync().catch(() => {});
+      };
+      // The mic stays closed until the clip ends, so a missed end event (e.g.
+      // a phone call) must not leave it closed. Base64 WAV, 32 bytes per ms.
+      const clipMs = (uriToPlay.length * 3) / 4 / 32;
+      const clipWatchdog = setTimeout(
+        endClip,
+        clipMs + VOICE_RECEPTIONIST_CONFIG.clipEndGraceMs,
+      );
       sound.setOnPlaybackStatusUpdate(async (status) => {
         if (!status.isLoaded) return;
         const pos = status.positionMillis ?? 0;
@@ -615,13 +641,7 @@ export const VoiceReceptionistContent = forwardRef<
             })
             .catch(() => {});
         }
-        if (status.didJustFinish) {
-          soundRef.current = null;
-          isPlayingRef.current = false;
-          // Start next chunk immediately – do NOT wait for unload (causes 1 sec gap)
-          playNextInQueue().catch(() => {});
-          sound.unloadAsync().catch(() => {});
-        }
+        if (status.didJustFinish) endClip();
       });
     } catch (err) {
       Logger.error(
@@ -693,7 +713,6 @@ export const VoiceReceptionistContent = forwardRef<
         audioQueueRef.current.length === 0
       ) {
         flushPendingAgentTextRef.current();
-        agentAudioDoneForTurnRef.current = true;
         flushPendingAudio().catch(() => {});
       }
     }, VOICE_RECEPTIONIST_CONFIG.playAfterChunksStopMs);
@@ -1079,20 +1098,15 @@ export const VoiceReceptionistContent = forwardRef<
                 clearTimeout(noAudioFallbackTimeoutRef.current);
                 noAudioFallbackTimeoutRef.current = null;
               }
+              // The server has SENT everything; the phone may still be playing
+              // it. playNextInQueue ends the turn after the last clip.
               agentAudioDoneForTurnRef.current = true;
-              isAgentSpeakingRef.current = false;
-              setIsAgentSpeaking(false);
-              userMicUnblockAfterRef.current =
-                Date.now() + VOICE_RECEPTIONIST_CONFIG.echoGuardMs;
               flushPendingAgentTextRef.current();
               flushPendingAudio().catch(() => {});
-              if (pendingCheckoutRef.current) {
-                initiateCheckoutHandoff();
-              } else {
-                setTimeout(() => {
-                  setAgentStatus(isListeningRef.current ? "listening" : "idle");
-                }, 800);
+              if (!isPlayingRef.current && audioQueueRef.current.length === 0) {
+                finishAgentTurn();
               }
+              if (pendingCheckoutRef.current) initiateCheckoutHandoff();
               break;
             case "Error": {
               const errorMsg =
@@ -1121,6 +1135,7 @@ export const VoiceReceptionistContent = forwardRef<
         try {
           const buf = Buffer.from(trimmed, "base64");
           if (buf.byteLength > 0) {
+            agentAudioDoneForTurnRef.current = false;
             setHasReceivedFirstAgentResponse(true);
             if (!isAgentSpeakingRef.current) {
               isAgentSpeakingRef.current = true;
@@ -1140,6 +1155,7 @@ export const VoiceReceptionistContent = forwardRef<
           Logger.error("Failed to decode voice agent audio string", err);
         }
       } else if (data instanceof ArrayBuffer) {
+        agentAudioDoneForTurnRef.current = false;
         setHasReceivedFirstAgentResponse(true);
         if (!isAgentSpeakingRef.current) {
           isAgentSpeakingRef.current = true;
@@ -1152,7 +1168,7 @@ export const VoiceReceptionistContent = forwardRef<
         }
       }
     },
-    [enqueuePcmChunk, flushChunksToWavAndQueue, flushPendingAudio, initiateCheckoutHandoff, t],
+    [enqueuePcmChunk, flushChunksToWavAndQueue, finishAgentTurn, flushPendingAudio, initiateCheckoutHandoff, t],
   );
 
   const connectWebSocket = useCallback(async () => {
