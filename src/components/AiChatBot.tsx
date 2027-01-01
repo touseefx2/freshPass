@@ -66,6 +66,7 @@ import AiThirdPartyConsentModal, {
 import {
   setAiChatDataConsentAccepted,
   setAiVoiceDataConsentAccepted,
+  setGuestModeModalVisible,
 } from "@/src/state/slices/generalSlice";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -805,6 +806,12 @@ const AiChatBot: React.FC = () => {
 
   const handleSelectOption = useCallback(
     (mode: "ai_chat_bot" | "ai_receptionist") => {
+      // Voice calls need a login (the AI service refuses guests)
+      if (mode === "ai_receptionist" && (isGuest || !accessToken)) {
+        setMenuExpanded(false);
+        dispatch(setGuestModeModalVisible(true));
+        return;
+      }
       if (mode === "ai_receptionist" && !aiVoiceDataConsentAccepted) {
         pendingVoiceModeRef.current = true;
         setConsentModalVariant("voice");
@@ -813,7 +820,7 @@ const AiChatBot: React.FC = () => {
       }
       openAssistantChat(mode);
     },
-    [aiVoiceDataConsentAccepted, openAssistantChat],
+    [accessToken, aiVoiceDataConsentAccepted, dispatch, isGuest, openAssistantChat],
   );
 
   const handleCloseChat = useCallback(() => {

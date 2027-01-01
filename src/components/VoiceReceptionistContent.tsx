@@ -41,7 +41,8 @@ import {
   type Service,
 } from "@/src/state/slices/bsnsSlice";
 import { ApiService } from "@/src/services/api";
-import { businessEndpoints } from "@/src/services/endpoints";
+import { businessEndpoints, voiceEndpoints } from "@/src/services/endpoints";
+import { formatCampaignDate } from "@/src/components/campaigns/campaignParts";
 import {
   assignAnyoneStaff,
   normalizeStartTime,
@@ -1163,15 +1164,47 @@ export const VoiceReceptionistContent = forwardRef<
     isClosedRef.current = false;
     setError(null);
     setAgentStatus("connecting");
+
+    // A refused socket gives no reason, so ask for the balance first.
+    let balance: { remaining_seconds?: number; resets_on?: string } | undefined;
+    try {
+      const res = await ApiService.get(voiceEndpoints.balance, {
+        timeout: 10000,
+      });
+      balance = res?.data;
+    } catch (err: any) {
+      // Dead login / suspended: ApiService already signs the user out.
+      if (err?.isSessionExpired || err?.isAccountSuspended) {
+        setError(err.message);
+        setAgentStatus("idle");
+        throw err;
+      }
+      // Any other failure must not block the call; the socket decides.
+      Logger.warn("[VoiceReceptionist] Balance check failed", err);
+    }
+    // Chat was closed while the balance was loading
+    if (isClosedRef.current) throw new Error("Voice call closed.");
+    if (
+      typeof balance?.remaining_seconds === "number" &&
+      balance.remaining_seconds <= 0
+    ) {
+      const date = formatCampaignDate(balance.resets_on);
+      setError(
+        date
+          ? `${t("voiceNoMinutesLeft")} ${t("bcbAllowanceResets", { date })}`
+          : t("voiceNoMinutesLeft"),
+      );
+      setAgentStatus("idle");
+      throw new Error("No voice minutes left.");
+    }
+
     await new Promise<void>((resolve, reject) => {
       try {
         const ws = new WebSocket(websocketUrl);
         wsRef.current = ws;
         ws.onopen = () => {
-          Logger.log(
-            "[VoiceReceptionist] WebSocket connected to voice agent",
-            websocketUrl,
-          );
+          // Never log the URL: it carries the user's login token
+          Logger.log("[VoiceReceptionist] WebSocket connected to voice agent");
           setIsConnected(true);
           setAgentStatus("idle");
           isAgentSpeakingRef.current = false;

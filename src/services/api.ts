@@ -158,9 +158,9 @@ const processQueue = (
 };
 
 /**
- * Get access token from Redux userSlice
+ * Get access token from Redux userSlice (login only, never the guest token)
  */
-const getAccessToken = (): string | null => {
+export const getAccessToken = (): string | null => {
   try {
     const state = store.getState();
     return state.user?.accessToken || null;

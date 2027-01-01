@@ -766,6 +766,13 @@ export const clientChatEndpoints = {
 };
 
 /**
+ * Freshy voice endpoints (main FreshPass API)
+ */
+export const voiceEndpoints = {
+  balance: `/api/voice/balance`,
+};
+
+/**
  * Explore / search endpoints
  */
 export const exploreEndpoints = {

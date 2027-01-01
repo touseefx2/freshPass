@@ -164,8 +164,7 @@ Stripe publishable key, IAP product IDs, and trial days are loaded from Firebase
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `EXPO_PUBLIC_AITOOL_API_BASE_URL` | Optional | AI tools microservice base URL |
-| `EXPO_PUBLIC_AI_API_BEARER_TOKEN` | Optional | Bearer token for AI API |
-| `EXPO_PUBLIC_WEBHOOK_URL` | Optional | AI voice agent WebSocket URL |
+| `EXPO_PUBLIC_WEBHOOK_URL` | Optional | AI voice agent WebSocket URL, without any key (the app adds `user_token`) |
 | `EXPO_PUBLIC_TERMS_URL` | Optional | Terms & conditions page URL |
 | `EXPO_PUBLIC_PRIVACY_URL` | Optional | Privacy policy page URL |
 

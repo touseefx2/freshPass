@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import {
   API_BASE_URL,
   checkInternetConnection,
+  getAccessToken,
   getApiBearerToken,
 } from "./api";
 import {
@@ -21,9 +22,8 @@ import {
   prepareVideoForUpload,
 } from "@/src/utils/prepareImageForUpload";
 
-// Get AI Tool base URL and token from environment
+// Get AI Tool base URL from environment
 const AI_TOOL_BASE_URL = process.env.EXPO_PUBLIC_AITOOL_API_BASE_URL || "";
-const AI_API_BEARER_TOKEN = process.env.EXPO_PUBLIC_AI_API_BEARER_TOKEN || "";
 
 // Create axios instance for AI tools with different baseURL
 const aiToolClient: AxiosInstance = axios.create({
@@ -31,8 +31,15 @@ const aiToolClient: AxiosInstance = axios.create({
   timeout: 300000, // 5 minutes
   headers: {
     "Content-Type": "multipart/form-data",
-    Authorization: `Bearer ${AI_API_BEARER_TOKEN}`,
   },
+});
+
+// The user's own login, read for every request: it changes on login, logout
+// and account switch. The AI service refuses the guest token.
+aiToolClient.interceptors.request.use((config) => {
+  const token = getAccessToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
 });
 
 /**
@@ -190,7 +197,7 @@ const getErrorMessage = (error: any): string => {
         i18n.t("apiSvcErrInvalidRequest")
       );
     case 401:
-      return i18n.t("apiSvcErrUnauthorizedToken");
+      return i18n.t("apiSvcErrSessionExpired");
     case 403:
       return i18n.t("apiSvcErrNoPermission");
     case 404:
